@@ -112,7 +112,6 @@ export class Hud {
   private readonly homeTalk = el<HTMLSelectElement>('home-talk');
   private readonly homeMute = el<HTMLInputElement>('home-mute');
   private readonly homeVolume = el<HTMLInputElement>('home-volume');
-  private readonly soundChip = el<HTMLButtonElement>('sound-toggle');
   private readonly brand = el('brand');
   private readonly popBox = el('pop');
   private readonly popChip = el<HTMLButtonElement>('pop-chip');
@@ -261,11 +260,6 @@ export class Hud {
       this.sound.volume = Number(this.homeVolume.value) / 100;
       // Moving the slider is asking to hear something.
       if (this.sound.muted && this.sound.volume > 0) this.sound.muted = false;
-      this.showSound();
-      actions.ui('click');
-    });
-    this.soundChip.addEventListener('click', () => {
-      this.sound.muted = !this.sound.muted;
       this.showSound();
       actions.ui('click');
     });
@@ -527,15 +521,12 @@ export class Hud {
     if (!shown || before !== html) this.placeCard();
   }
 
-  /** The three sound controls say the same thing: the checkbox, the slider and the chip of the top bar. */
+  /** The settings keep the checkbox and slider in sync. */
   private showSound(): void {
     const muted = this.sound.muted;
     const percent = Math.round(this.sound.volume * 100);
     this.homeMute.checked = muted;
     if (this.homeVolume.value !== String(percent)) this.homeVolume.value = String(percent);
-    this.soundChip.textContent = muted || percent === 0 ? '🔇' : '🔊';
-    this.soundChip.title = muted ? 'Remettre le son' : 'Couper le son';
-    this.soundChip.setAttribute('aria-pressed', String(muted));
   }
 
   private get asIdea(): boolean {
