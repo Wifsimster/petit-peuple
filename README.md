@@ -10,9 +10,9 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 [![Dernière version](https://img.shields.io/github/v/release/Wifsimster/petit-peuple?label=version&color=e0a322)](https://github.com/Wifsimster/petit-peuple/releases/latest)
 [![Tests et publication](https://img.shields.io/github/actions/workflow/status/Wifsimster/petit-peuple/release.yml?branch=main&label=tests)](https://github.com/Wifsimster/petit-peuple/actions)
 
-### [⬇️ Télécharger pour Windows](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.msi)
+### [⬇️ Télécharger PetitPeuple.exe](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.exe)
 
-<sub>PC Intel ou AMD · rien d'autre à installer · se met à jour tout seul</sub>
+<sub>Windows, PC Intel ou AMD · un seul fichier à double-cliquer · rien à installer · se met à jour tout seul</sub>
 
 ![Une ville de Petit Peuple](docs/ville.png)
 
@@ -32,7 +32,7 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 | | |
 | :-: | :-: |
 | ![Le menu](docs/menu.png) | ![L'introduction](docs/introduction.png) |
-| **Un vrai menu** : continuer, nouvelle partie, charger, paramètres | **Une introduction** courte, puis une visite guidée facultative |
+| **Un vrai menu** (touche Échap) : continuer, nouvelle partie, sauvegarder, paramètres | **Une introduction** courte, puis une visite guidée facultative |
 | ![L'hiver](docs/hiver.png) | ![La fiche d'un colon](docs/colon.png) |
 | **Un monde qui résiste, doucement** : saisons, aléas, anciens | **Des colons qui sont quelqu'un** : caractère, métier, famille, mémoire |
 | ![Le sanctuaire](docs/sanctuaire.png) | ![La civilisation](docs/civilisation.png) |
@@ -54,8 +54,8 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 
 | | |
 | --- | --- |
-| **Windows (presque tous les PC)** | [`PetitPeuple-x64.msi`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.msi) : double-clique, puis lance « Petit Peuple » depuis le Bureau. |
-| **Sans installation** | [`PetitPeuple-win-x64.zip`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-win-x64.zip) : dézippe et lance `Petit Peuple.cmd`. |
+| **Jouer tout de suite** | [`PetitPeuple-x64.exe`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.exe) : un seul fichier, double-clique dessus. |
+| **Avec raccourcis Bureau et menu Démarrer** | [`PetitPeuple-x64.msi`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.msi) : l'installeur Windows. |
 | **PC Snapdragon (ARM64)** | Les fichiers `arm64` de la [page des versions](https://github.com/Wifsimster/petit-peuple/releases/latest). Sur un autre PC, Windows les refuse. |
 
 Le jeu s'ouvre dans ton navigateur ; une petite fenêtre noire reste ouverte pendant la partie. Rien n'est signé : au premier lancement, Windows peut afficher un avertissement (« Informations complémentaires », puis « Exécuter quand même »). À chaque lancement, le jeu vérifie s'il existe une version plus récente et s'installe tout seul.

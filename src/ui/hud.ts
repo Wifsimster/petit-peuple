@@ -262,7 +262,7 @@ export class Hud {
     });
     this.showSound();
     el('home-new').addEventListener('click', () => {
-      if (!confirm('Commencer un monde tout neuf ? La partie en cours reste dans « Charger une partie ».')) return;
+      if (!confirm('Commencer un monde tout neuf ? La partie en cours reste dans « Sauvegarder / Charger ».')) return;
       this.fresh = true;
       this.homeDialog.close();
     });

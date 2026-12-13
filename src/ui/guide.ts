@@ -76,8 +76,7 @@ const STOPS: readonly Stop[] = [
   { target: '#say', title: 'Leur parler', text: 'Écris-leur en français, comme tu veux : « cueillez les baies », « comment ça va ? ». Plus tard, un sanctuaire permettra de vraies conversations.' },
   { target: '#journal', title: 'Le journal', text: 'Tout ce qui leur arrive s’écrit ici : naissances, découvertes, saisons, départs de pionniers.' },
   { target: '#to-civ', title: 'Leur civilisation', text: 'Religion, politique, sciences, arts… huit axes qui avancent avec eux, chacun avec son histoire et ses sources.' },
-  { target: '#to-saves', title: 'Tes parties', text: 'La partie s’enregistre toute seule sur cet ordinateur. Ici : sauvegarder à la main (Ctrl+S), charger, exporter, quitter.' },
-  { target: '#to-home', title: 'Le menu', text: 'Retour au menu : nouvelle partie, paramètres, et cette visite quand tu veux. Clique aussi sur un colon pour faire sa connaissance. Bon jeu !' },
+  { target: '#to-home', title: 'Le menu', text: 'La touche Échap ouvre le menu : sauvegarder, charger, paramètres, quitter. La partie s’enregistre aussi toute seule, et Ctrl+S pose une sauvegarde à tout moment. Bon jeu !' },
 ];
 
 /** Shows the screen around, one stop at a time. Stops whose element is not on screen are skipped. */

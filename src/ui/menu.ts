@@ -26,6 +26,14 @@ export function initMenu(): void {
       wishTour();
       document.getElementById('home-play')?.click();
     }, true));
+  // In the game, Escape opens the menu, unless it has something of its own to close first.
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (document.querySelector('dialog[open]') || document.getElementById('tour')) return;
+    const card = document.getElementById('person');
+    if ((card && !card.hidden) || document.querySelector('#pop.open')) return;
+    document.getElementById('to-home')?.click();
+  });
   // Escape leaves the settings, never the menu itself.
   dialog.addEventListener('cancel', () => show('main'));
   dialog.addEventListener('close', () => show('main'));

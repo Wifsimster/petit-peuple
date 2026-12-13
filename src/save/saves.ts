@@ -276,8 +276,11 @@ export function startSaves(h: SaveHooks): void {
   });
 }
 
+/** A game that has begun can be saved, from the menu as well as while playing. */
+const playable = (): boolean => !!hooks && (hooks.started() || hooks.state().time > 0);
+
 async function saveManual(name?: string): Promise<void> {
-  if (!disk || !hooks?.started()) return;
+  if (!disk || !playable()) return;
   const ok = await write(envelope(`${worldId()}-m-${Date.now().toString(36)}`, 'manual', name));
   toast(ok ? 'Partie enregistrée ✓' : 'Enregistrement impossible : le serveur du jeu ne répond pas.');
   renderList();
@@ -435,13 +438,13 @@ function buildUi(): void {
   const form = el('form', { className: 'saves-new' }, name, saveNow);
   form.onsubmit = (e) => {
     e.preventDefault();
-    if (!hooks?.started()) return toast('Commence ou reprends une partie pour l’enregistrer.');
+    if (!playable()) return toast('Commence une partie pour pouvoir l’enregistrer.');
     void saveManual(name.value).then(() => (name.value = ''));
   };
   dialog = el(
     'dialog',
     { id: 'saves' },
-    el('h2', {}, '💾 Parties'),
+    el('h2', {}, '💾 Sauvegarder et charger'),
     el(
       'p',
       { className: 'note' },
@@ -465,8 +468,6 @@ function buildUi(): void {
     dialog?.showModal();
     void refresh();
   };
-  badge = el('button', { id: 'to-saves', className: 'chip button', type: 'button', onclick: open });
-  document.getElementById('to-home')?.before(badge);
   document.getElementById('home-saves')?.addEventListener('click', open);
   const quit = document.getElementById('home-quit');
   if (quit) {
