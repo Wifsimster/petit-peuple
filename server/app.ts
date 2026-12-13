@@ -3,24 +3,21 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { extname, relative, resolve, sep } from 'node:path';
+import { extname, resolve, sep } from 'node:path';
 import { isLocalRequest, relay } from './relay.ts';
 import { onQuit, saves } from './saves.ts';
 import { createUpdater, type Updater, type UpdateSource } from './update.ts';
 
 /**
  * Plays the built game without Vite: serves the built page and mounts the LLM
- * relay under /llm and the saves under /save. Two hosts start it: `standalone.ts`
- * (plain `node` beside a `dist/` folder) and `sea.ts` (the single executable,
- * where the page is embedded). Like the rest of server/, nothing here may use
+ * relay under /llm and the saves under /save. `standalone.ts` starts it (plain
+ * `node` beside a `dist/` folder). Like the rest of server/, nothing here may use
  * syntax that needs a real compile step.
  */
 
 export interface Host {
-  /** The folder holding the built page, when it is on disk. */
-  dist?: string;
-  /** The built page when it is embedded: `/index.html` gives its bytes, or null. */
-  embedded?: (path: string) => Buffer | null;
+  /** The folder holding the built page. */
+  dist: string;
   /** How this copy of the game updates itself; absent for a development checkout. */
   update?: UpdateSource;
 }
@@ -29,7 +26,6 @@ let ROOT = '';
 let updater: Updater = createUpdater(undefined);
 /** How often a game left open asks whether something newer came out. */
 const UPDATE_EVERY = 4 * 60 * 60_000;
-let embedded: Host['embedded'];
 // The relay spends the player's subscription: it must never be reachable from the network.
 const HOST = '127.0.0.1';
 const FIRST_PORT = Number.parseInt(process.env.PORT ?? '', 10) || 4173;
@@ -83,19 +79,16 @@ function fileFor(pathname: string): string | null {
 async function serveFile(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
   if (req.method !== 'GET' && req.method !== 'HEAD') return plain(res, 405, 'Méthode non autorisée');
   const file = fileFor(pathname);
-  // Inside the single executable there is no folder: the page comes out of the program itself.
-  const data = file && embedded ? embedded(`/${relative(ROOT, file).split(sep).join('/')}`) : null;
-  const info = file && !embedded ? await stat(file).catch(() => null) : null;
-  if (!file || (!data && !info?.isFile())) return plain(res, 404, 'Introuvable');
+  const info = file ? await stat(file).catch(() => null) : null;
+  if (!file || !info?.isFile()) return plain(res, 404, 'Introuvable');
   res.writeHead(200, {
     'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
-    'content-length': data ? data.length : info!.size,
+    'content-length': info.size,
     // Built assets carry a hash in their name; the page itself must always be fetched again.
     'cache-control': pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
     'x-content-type-options': 'nosniff',
   });
   if (req.method === 'HEAD') return void res.end();
-  if (data) return void res.end(data);
   createReadStream(file)
     .on('error', () => res.destroy())
     .pipe(res);
@@ -157,10 +150,8 @@ function openBrowser(url: string): void {
 
 /** Starts the game's server and opens the browser on it. */
 export async function run(host: Host): Promise<void> {
-  embedded = host.embedded;
-  // An embedded page has no folder: any absolute path will do as the root its files are resolved against.
-  ROOT = host.dist ?? resolve('/petit-peuple-dist');
-  const built = embedded ? !!embedded('/index.html') : !!(await stat(resolve(ROOT, 'index.html')).catch(() => null))?.isFile();
+  ROOT = resolve(host.dist);
+  const built = !!(await stat(resolve(ROOT, 'index.html')).catch(() => null))?.isFile();
   if (!built) {
     console.error('Le jeu n’est pas encore construit : lancez « pnpm build » (ou « pnpm start », qui le fait pour vous).');
     process.exit(1);

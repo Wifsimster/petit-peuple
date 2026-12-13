@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      # An MSI carries its version inside: it has to be known before anything is built.
+      # The installer carries its version inside: it has to be known before anything is built.
       # When no release is due (or on a pull request), a throwaway version is used instead.
       - id: next
         env:
@@ -43,8 +43,7 @@ jobs:
           echo "version=${version:-0.0.${{ github.run_number }}}" >> "$GITHUB_OUTPUT"
 
   test:
-    name: Tests and Windows packages
-    needs: version
+    name: Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -53,31 +52,18 @@ jobs:
           version: 12
       - uses: actions/setup-node@v7
         with:
-          # The Windows package ships the Node runtime of the same version as the one used here.
+          # The Windows application ships the Node runtime of the same version as the one used here.
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
-      - run: pnpm package:win x64 ${{ needs.version.outputs.version }}
-      - run: pnpm package:win arm64 ${{ needs.version.outputs.version }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows-packages
-          path: |
-            release/*.zip
-            release/*.exe
-          if-no-files-found: error
 
   windows:
-    name: Build the MSI and try everything on Windows
+    name: Build the Windows installer and try it
     needs: [version, test]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: windows-packages
-          path: release
       - uses: dtolnay/rust-toolchain@stable
       - uses: pnpm/action-setup@v6
         with:
@@ -86,19 +72,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Build the MSI installers
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          # WiX 5 is the last major version usable without accepting a maintenance-fee agreement.
-          dotnet tool install --global wix --version 5.0.2
-          foreach ($arch in 'x64', 'arm64') {
-            Expand-Archive "release/PetitPeuple-win-$arch.zip" -DestinationPath pkg
-            wix build installer/petit-peuple.wxs -arch $arch -d "Version=${{ needs.version.outputs.version }}" `
-              -d "Source=$(Resolve-Path "pkg/PetitPeuple-win-$arch")" -o "release/PetitPeuple-$arch.msi"
-            if ($LASTEXITCODE -ne 0) { throw "wix build failed for $arch" }
-          }
-      - name: Build the native application
+      - name: Build the installer
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -109,202 +83,106 @@ jobs:
           pnpm tauri build --bundles nsis
           if ($LASTEXITCODE -ne 0) { throw 'tauri build failed' }
           $setup = Get-ChildItem src-tauri\target\release\bundle\nsis -Filter *.exe | Select-Object -First 1
-          if (-not $setup) { throw 'The native installer was not produced.' }
+          if (-not $setup) { throw 'The installer was not produced.' }
+          New-Item -ItemType Directory -Force -Path release | Out-Null
           Copy-Item $setup.FullName release/PetitPeuple-x64-setup.exe
-      - name: Try the native application
+      - name: Try the installer
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # The application under test must not fetch the published release.
+          # The game under test must not fetch the published release.
           $env:NO_UPDATE = '1'
-          $setup = Start-Process release/PetitPeuple-x64-setup.exe -ArgumentList '/S' -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw "The native installer returned $($setup.ExitCode)" }
-          $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'Petit Peuple' }
-          if (@($entry).Count -ne 1) { throw 'Windows does not list the native application.' }
-          if ($entry.DisplayVersion -ne '${{ needs.version.outputs.version }}') { throw "The native application says version $($entry.DisplayVersion)." }
-          $folder = "$($entry.InstallLocation)".Trim('"')
-          if (-not $folder) { $folder = Join-Path $env:LOCALAPPDATA 'Petit Peuple' }
-          Get-ChildItem $folder | Format-Table Name, Length
-          foreach ($file in 'resources\node.exe', 'resources\dist\index.html', 'resources\server\standalone.ts', 'resources\src\llm\providers.ts') {
-            if (-not (Test-Path (Join-Path $folder $file))) { throw "Missing after the native install: $file" }
-          }
-          $exe = Get-ChildItem $folder -Filter *.exe | Where-Object { $_.Name -ne 'uninstall.exe' } | Select-Object -First 1
-          if (-not $exe) { throw 'The native application has no program.' }
+          $version = '${{ needs.version.outputs.version }}'
 
-          # Its own window, fed by its own server: the server is the child process listening on a port of its choosing.
-          $app = Start-Process $exe.FullName -PassThru
-          $node = $null
-          try {
-            $page = $null
+          function Get-Entry { @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'Petit Peuple' }) }
+          function Get-Folder {
+            $folder = "$((Get-Entry).InstallLocation)".Trim('"')
+            if (-not $folder) { $folder = Join-Path $env:LOCALAPPDATA 'Petit Peuple' }
+            $folder
+          }
+          function Get-Program { Get-ChildItem (Get-Folder) -Filter *.exe -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'uninstall.exe' } | Select-Object -First 1 }
+          # Starts the installed game and waits for the page its server gives to the window.
+          function Start-Game {
+            $exe = Get-Program
+            if (-not $exe) { throw 'The game has no program.' }
+            $app = Start-Process $exe.FullName -PassThru
             foreach ($try in 1..80) {
-              if ($app.HasExited) { throw "The native application stopped by itself (code $($app.ExitCode))." }
+              if ($app.HasExited) { throw "The game stopped by itself (code $($app.ExitCode))." }
               $node = Get-CimInstance Win32_Process -Filter "Name = 'node.exe' AND ParentProcessId = $($app.Id)"
               $port = if ($node) { (Get-NetTCPConnection -OwningProcess $node.ProcessId -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1).LocalPort }
-              if ($port) { try { $page = Invoke-WebRequest "http://127.0.0.1:$port/" -UseBasicParsing; break } catch { } }
+              if ($port) {
+                try {
+                  $page = Invoke-WebRequest "http://127.0.0.1:$port/" -UseBasicParsing
+                  if ($page.StatusCode -eq 200 -and $page.Content -match 'Petit Peuple') { return [pscustomobject]@{ App = $app; Node = $node.ProcessId; Port = $port } }
+                } catch { }
+              }
               Start-Sleep -Milliseconds 500
             }
-            if (-not $page -or $page.StatusCode -ne 200 -or $page.Content -notmatch 'Petit Peuple') { throw 'The native application does not serve the game.' }
-            $saves = Invoke-RestMethod "http://127.0.0.1:$port/save/"
-            if ($saves.dir -ne (Join-Path $env:APPDATA 'PetitPeuple') -or -not $saves.canQuit) { throw "Saves are not where they should be: $($saves | ConvertTo-Json -Compress)" }
-            Start-Sleep -Seconds 5
-            $app.Refresh()
-            if ($app.HasExited) { throw "The native application did not stay open (code $($app.ExitCode))." }
-            Write-Host "Window: '$($app.MainWindowTitle)'"
-
-            # « Enregistrer et quitter » stops the server: the window must close with it.
-            Stop-Process -Id $node.ProcessId -Force
-            if (-not $app.WaitForExit(15000)) { throw 'The window stayed open after its server stopped.' }
-          } finally {
-            Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
-            if ($node) { Stop-Process -Id $node.ProcessId -Force -ErrorAction SilentlyContinue }
+            throw 'The game does not serve its page.'
           }
-
-          Start-Process (Join-Path $folder 'uninstall.exe') -ArgumentList '/S' -Wait
-          foreach ($try in 1..30) { if (-not (Test-Path $exe.FullName)) { break }; Start-Sleep -Milliseconds 500 }
-          if (Test-Path $exe.FullName) { throw 'The native application is still there after uninstalling.' }
-      - name: Try the portable package, its installer, then the MSI
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-
-          # A command-line tool installed the npm way: a .cmd wrapper around a script.
-          # The game must find it and run it without a shell.
-          $tools = Join-Path $env:RUNNER_TEMP 'tools'
-          New-Item -ItemType Directory -Force -Path (Join-Path $tools 'node_modules\fake') | Out-Null
-          Set-Content -Path (Join-Path $tools 'node_modules\fake\cli.js') -Value 'console.log(JSON.stringify({ loggedIn: true, subscriptionType: "max" }));'
-          Set-Content -Path (Join-Path $tools 'claude.cmd') -Value "@ECHO off`r`nIF EXIST `"%dp0%\node.exe`" (SET `"_prog=%dp0%\node.exe`") ELSE (SET `"_prog=node`")`r`n`"%_prog%`"  `"%dp0%\node_modules\fake\cli.js`" %*"
-          $env:PATH = "$tools;$env:PATH"
-          $env:NO_OPEN = '1'
-          # The packages under test must not replace themselves with the published release.
-          $env:NO_UPDATE = '1'
-
-          # $game is either a folder holding node.exe and the game, or the single executable.
-          function Test-Game([string] $game) {
-            Write-Host "Trying the game in $game"
-            $single = $game -like '*.exe'
-            $launch = @{ FilePath = $game; WorkingDirectory = (Split-Path -Parent $game) }
-            if (-not $single) { $launch = @{ FilePath = (Join-Path $game 'node.exe'); WorkingDirectory = $game; ArgumentList = '--disable-warning=ExperimentalWarning', 'server/standalone.ts' } }
-            $server = Start-Process @launch -PassThru -NoNewWindow `
-              -RedirectStandardOutput out.log -RedirectStandardError err.log
-            try {
-              $page = $null
-              foreach ($try in 1..30) {
-                try { $page = Invoke-WebRequest http://localhost:4173/ -UseBasicParsing; break } catch { Start-Sleep -Milliseconds 500 }
-              }
-              if (-not $page -or $page.StatusCode -ne 200 -or $page.Content -notmatch 'Petit Peuple') { throw 'The game page is not served.' }
-              $models = Invoke-RestMethod http://localhost:4173/llm/claude/v1/models
-              if ($models.account -notmatch 'Max') { throw "The signed-in tool was not detected: $($models | ConvertTo-Json -Compress)" }
-              $saves = Invoke-RestMethod http://localhost:4173/save/
-              if ($saves.dir -ne (Join-Path $env:APPDATA 'PetitPeuple') -or -not $saves.canQuit) { throw "Saves are not where they should be: $($saves | ConvertTo-Json -Compress)" }
-              $foreign = Invoke-WebRequest http://127.0.0.1:4173/ -Headers @{ Host = 'evil.example.com' } -SkipHttpErrorCheck -UseBasicParsing
-              if ($foreign.StatusCode -ne 403) { throw "A foreign host got $($foreign.StatusCode) instead of 403." }
-              $icon = Invoke-WebRequest http://localhost:4173/favicon.ico -UseBasicParsing
-              if ($icon.StatusCode -ne 200 -or $icon.RawContentLength -lt 1000) { throw 'The icon is not served.' }
-            } finally {
-              Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
-              Start-Sleep -Seconds 1
-              Get-Content out.log, err.log -ErrorAction SilentlyContinue
+          function Assert-Closed($game, [string] $when) {
+            foreach ($id in $game.App.Id, $game.Node) {
+              if (Get-Process -Id $id -ErrorAction SilentlyContinue) { throw "$when, process $id still runs." }
             }
           }
 
-          # 1. The portable folder, as unzipped.
-          $portable = Join-Path (Resolve-Path pkg) 'PetitPeuple-win-x64'
-          Test-Game $portable
+          # 1. What players have today, open: the version of the "Impossible de désinstaller" report.
+          $old = Join-Path $env:RUNNER_TEMP 'PetitPeuple-1.15.1-setup.exe'
+          Invoke-WebRequest 'https://github.com/Wifsimster/petit-peuple/releases/download/v1.15.1/PetitPeuple-x64-setup.exe' -OutFile $old -UseBasicParsing
+          $setup = Start-Process $old -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The 1.15.1 installer returned $($setup.ExitCode)" }
+          $running = Start-Game
 
-          # 2. Its script-based installer.
-          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $portable 'installer.ps1')
-          if ($LASTEXITCODE -ne 0) { throw 'The script installer failed.' }
-          $copied = Join-Path $env:LOCALAPPDATA 'Programs\PetitPeuple'
-          foreach ($file in 'node.exe', 'Petit Peuple.cmd', 'dist\index.html', 'server\standalone.ts') {
-            if (-not (Test-Path (Join-Path $copied $file))) { throw "Missing after the script install: $file" }
-          }
-          foreach ($folder in 'Desktop', 'Programs') {
-            $link = Join-Path ([Environment]::GetFolderPath($folder)) 'Petit Peuple.lnk'
-            if (-not (Test-Path $link)) { throw "Missing shortcut: $link" }
-            Remove-Item $link
+          # 2. The new installer over it, game open, the way the in-game update runs it: it closes the game and its server.
+          $setup = Start-Process release/PetitPeuple-x64-setup.exe -ArgumentList '/P' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer returned $($setup.ExitCode) over an open 1.15.1" }
+          Assert-Closed $running 'After installing over the open game'
+          $entry = Get-Entry
+          if ($entry.Count -ne 1) { throw "Windows lists $($entry.Count) copies of the game." }
+          if ($entry[0].DisplayVersion -ne $version) { throw "The game says version $($entry[0].DisplayVersion)." }
+          $folder = Get-Folder
+          Get-ChildItem $folder | Format-Table Name, Length
+          foreach ($file in 'resources\node.exe', 'resources\dist\index.html', 'resources\server\standalone.ts', 'resources\server\update.ps1', 'resources\src\llm\providers.ts') {
+            if (-not (Test-Path (Join-Path $folder $file))) { throw "Missing after the install: $file" }
           }
 
-          # 3. The MSI: install, play, uninstall.
-          $msi = (Resolve-Path release/PetitPeuple-x64.msi).Path
-          $setup = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart', '/l*v', 'install.log' -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { Get-Content install.log -Tail 60; throw "msiexec /i returned $($setup.ExitCode)" }
-          $installed = Join-Path $env:ProgramFiles 'Petit Peuple'
-          foreach ($file in 'node.exe', 'Petit Peuple.cmd', 'LISEZMOI.txt', 'dist\index.html', 'server\standalone.ts', 'src\llm\providers.ts') {
-            if (-not (Test-Path (Join-Path $installed $file))) { throw "Missing after the MSI install: $file" }
+          # 3. Its own window, fed by its own server.
+          $game = Start-Game
+          try {
+            $saves = Invoke-RestMethod "http://127.0.0.1:$($game.Port)/save/"
+            if ($saves.dir -ne (Join-Path $env:APPDATA 'PetitPeuple') -or -not $saves.canQuit) { throw "Saves are not where they should be: $($saves | ConvertTo-Json -Compress)" }
+            $update = Invoke-RestMethod "http://127.0.0.1:$($game.Port)/update"
+            if ($update.current -ne $version) { throw "The game reports version $($update.current)." }
+            Start-Sleep -Seconds 5
+            $game.App.Refresh()
+            if ($game.App.HasExited) { throw "The game did not stay open (code $($game.App.ExitCode))." }
+            Write-Host "Window: '$($game.App.MainWindowTitle)'"
+            # « Enregistrer et quitter » stops the server: the window must close with it.
+            Stop-Process -Id $game.Node -Force
+            if (-not $game.App.WaitForExit(15000)) { throw 'The window stayed open after its server stopped.' }
+          } finally {
+            Stop-Process -Id $game.App.Id -Force -ErrorAction SilentlyContinue
+            Stop-Process -Id $game.Node -Force -ErrorAction SilentlyContinue
           }
-          if (Test-Path (Join-Path $installed 'installer.ps1')) { throw 'The script installer was shipped inside the MSI.' }
-          foreach ($folder in 'CommonDesktopDirectory', 'CommonPrograms') {
-            $link = Join-Path ([Environment]::GetFolderPath($folder)) 'Petit Peuple.lnk'
-            if (-not (Test-Path $link)) { throw "Missing MSI shortcut: $link" }
-          }
-          Test-Game $installed
 
-          # 4. The self-update, second half (server/update.ps1), in both of its forms.
-          $version = [version]'${{ needs.version.outputs.version }}'
-          $next = "$($version.Major).$($version.Minor).$($version.Build + 1)"
-          $stamp = Get-Content (Join-Path $portable 'version.json') -Raw | ConvertFrom-Json
-          if ($stamp.version -ne '${{ needs.version.outputs.version }}') { throw "The package says version $($stamp.version)." }
-          #    a. A folder the player can write to is replaced by the zip.
-          $old = Join-Path $env:RUNNER_TEMP 'old-game'
-          Copy-Item -Recurse $portable $old
-          Set-Content (Join-Path $old 'version.json') '{"version":"0.0.1","arch":"x64"}'
-          Set-Content (Join-Path $old 'dist\stale.js') 'old'
-          $work = Join-Path $env:RUNNER_TEMP 'update-work'
-          New-Item -ItemType Directory -Force -Path $work | Out-Null
-          Copy-Item release/PetitPeuple-win-x64.zip $work
-          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $portable 'server\update.ps1') `
-            -Kind zip -Package (Join-Path $work 'PetitPeuple-win-x64.zip') -Target $old -Arch x64 -NoStart
-          if ($LASTEXITCODE -ne 0) { throw "The zip update returned $LASTEXITCODE" }
-          if ((Get-Content (Join-Path $old 'version.json') -Raw | ConvertFrom-Json).version -ne $stamp.version) { throw 'The zip update did not replace the game.' }
-          if (Test-Path (Join-Path $old 'dist\stale.js')) { throw 'The zip update left old files behind.' }
-          Test-Game $old
-          #    b. The MSI install is replaced by a newer MSI.
-          $newer = Join-Path $env:RUNNER_TEMP 'PetitPeuple-next.msi'
-          wix build installer/petit-peuple.wxs -arch x64 -d "Version=$next" -d "Source=$portable" -o $newer
-          if ($LASTEXITCODE -ne 0) { throw 'wix build failed for the newer MSI' }
-          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $portable 'server\update.ps1') `
-            -Kind msi -Package $newer -Target $installed -NoStart
-          if ($LASTEXITCODE -ne 0) { throw "The MSI update returned $LASTEXITCODE" }
-          $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'Petit Peuple' }
-          if (@($entry).Count -ne 1 -or $entry.DisplayVersion -ne $next) { throw "After the MSI update, Windows lists: $(@($entry).DisplayVersion -join ', ')" }
-          Test-Game $installed
-          $msi = $newer
-
-          # 5. The single executable: run it as downloaded, then let it replace itself.
-          $exe = Join-Path $env:RUNNER_TEMP 'play\PetitPeuple-x64.exe'
-          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $exe) | Out-Null
-          Copy-Item release/PetitPeuple-x64.exe $exe
-          $info = (Get-Item $exe).VersionInfo
-          if ($info.ProductName -ne 'Petit Peuple') { throw "The executable calls itself '$($info.ProductName)'." }
-          if ($info.ProductVersion -notlike '${{ needs.version.outputs.version }}*') { throw "The executable says version $($info.ProductVersion)." }
-          Add-Type -AssemblyName System.Drawing
-          if (-not [System.Drawing.Icon]::ExtractAssociatedIcon($exe)) { throw 'The executable has no icon.' }
-          Test-Game $exe
-          $before = (Get-FileHash $exe).Hash
-          Set-Content (Join-Path $env:RUNNER_TEMP 'play\other.exe') 'not the game'
-          $package = Join-Path $work 'PetitPeuple-x64.exe'
-          Copy-Item release/PetitPeuple-x64.exe $package
-          Set-Content $exe 'an old version'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $portable 'server\update.ps1') `
-            -Kind exe -Package $package -Target $exe -NoStart
-          if ($LASTEXITCODE -ne 0) { throw "The executable update returned $LASTEXITCODE" }
-          if ((Get-FileHash $exe).Hash -ne $before) { throw 'The executable update did not put the new program in place.' }
-          if (Test-Path "$exe.old") { throw 'The executable update left the old program behind.' }
-          Test-Game $exe
-          $remove = Start-Process msiexec -ArgumentList '/x', "`"$msi`"", '/qn', '/norestart' -Wait -PassThru
-          if ($remove.ExitCode -ne 0) { throw "msiexec /x returned $($remove.ExitCode)" }
-          if (Test-Path (Join-Path $installed 'node.exe')) { throw 'The game is still there after uninstalling.' }
+          # 4. Uninstalled while open: the game closes and nothing stays behind.
+          $game = Start-Game
+          $exe = Get-Program
+          Start-Process (Join-Path $folder 'uninstall.exe') -ArgumentList '/S' -Wait
+          foreach ($try in 1..30) { if (-not (Test-Path $exe.FullName) -and -not (Test-Path (Join-Path $folder 'resources\node.exe'))) { break }; Start-Sleep -Milliseconds 500 }
+          if (Test-Path $exe.FullName) { throw 'The game is still there after uninstalling.' }
+          if (Test-Path (Join-Path $folder 'resources\node.exe')) { throw 'Its server is still there after uninstalling.' }
+          Assert-Closed $game 'After uninstalling the open game'
+          if ((Get-Entry).Count -ne 0) { throw 'Windows still lists the game after uninstalling.' }
       - uses: actions/upload-artifact@v7
         with:
-          name: windows-installers
-          path: |
-            release/*.msi
-            release/*-setup.exe
+          name: windows-installer
+          path: release/PetitPeuple-x64-setup.exe
           if-no-files-found: error
 
   release:
     name: Release
-    needs: [test, windows]
+    needs: windows
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -321,11 +199,7 @@ jobs:
           node-version: 26
       - uses: actions/download-artifact@v8
         with:
-          name: windows-packages
-          path: release
-      - uses: actions/download-artifact@v8
-        with:
-          name: windows-installers
+          name: windows-installer
           path: release
       # What is attached to the release is exactly what was tried on Windows above.
       - run: npx --yes semantic-release@26

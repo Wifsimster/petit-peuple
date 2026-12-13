@@ -4,14 +4,18 @@ Tout ce que le [README](../README.md) résume, en entier : règles, chiffres mes
 
 ## Télécharger (Windows)
 
-**[Télécharger l'application Windows native](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64-setup.exe)**
-(`PetitPeuple-x64-setup.exe`, pour presque tous les PC : processeur Intel ou AMD). Les fichiers `arm64` de la
-[page des versions](https://github.com/Wifsimster/petit-peuple/releases/latest) ne concernent que les PC à
-processeur Snapdragon : sur un autre PC, Windows les refuse (« pas pris en charge par ce type de
-processeur »). Double-clique sur l'installeur, puis lance « Petit Peuple »
+**[Télécharger Petit Peuple pour Windows](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64-setup.exe)**
+(`PetitPeuple-x64-setup.exe`). C'est le seul fichier publié : un installeur, sans droits administrateur
+(il installe dans `%LOCALAPPDATA%\Petit Peuple`). Il marche sur les PC Intel ou AMD, et sur les PC
+Snapdragon (ARM64) par l'émulation x64 de Windows 11. Double-clique dessus, puis lance « Petit Peuple »
 depuis le Bureau ou le menu Démarrer. Rien d'autre à installer ; il se désinstalle depuis les
-paramètres de Windows. Une version portable sans installation existe aussi
-(`PetitPeuple-win-x64.zip`). Rien n'est signé : Windows peut afficher un avertissement.
+paramètres de Windows. Rien n'est signé : Windows peut afficher un avertissement.
+
+**Le jeu ouvert pendant une installation.** Le jeu, ce sont deux processus : la fenêtre et le serveur
+Node qu'elle lance (`resources\node.exe`). L'installeur et le désinstalleur arrêtent d'abord tout
+processus lancé depuis le dossier du jeu (`src-tauri/installer-hooks.nsh`) ; à la main, l'installeur
+demande avant de fermer le jeu. Sans cela, un serveur encore en vie verrouillait les fichiers et la
+désinstallation de l'ancienne version échouait (« Impossible de désinstaller le programme ! »).
 
 **Mise à jour dans le jeu.** Au lancement, puis toutes les quatre heures, le jeu demande à GitHub
 quelle est la dernière version. S'il en existe une plus récente, il la télécharge pendant que tu
@@ -24,11 +28,10 @@ sans attendre.
 
 ![La fenêtre des mises à jour](mise-a-jour.png)
 
-Les quatre paquets suivent le même chemin (`server/update.ts`, puis `server/update.ps1` une fois le
-jeu fermé) : le fichier unique se remplace lui-même, le zip remplace son dossier, le MSI relance
-son installeur (Windows demande alors les droits administrateur), l'application à fenêtre lance
-son propre installeur, sans droits administrateur. Une copie qui ne peut pas se remplacer (dossier
-protégé, paquet absent de la version) annonce seulement la version et donne le lien. Sans réseau,
+Le jeu télécharge l'installeur de la nouvelle version (`server/update.ts`), puis
+`server/update.ps1` le lance une fois le jeu fermé, en mode passif (`/P /R`) : il installe par-dessus
+et relance le jeu. Les anciens paquets (MSI, zip, fichier unique, ARM64), qui ne sont plus publiés,
+ne trouvent plus leur fichier dans la version : ils annoncent seulement la nouvelle version et donnent le lien. Sans réseau,
 ou si l'installation est refusée, le jeu continue tel qu'il est. Pour s'en passer : variable
 d'environnement `NO_UPDATE=1`. Le village enregistré n'est jamais touché.
 
@@ -38,8 +41,8 @@ d'environnement `NO_UPDATE=1`. Le village enregistré n'est jamais touché.
 | `POST /update/check` | redemande à GitHub maintenant |
 | `POST /update/install` | installe la version prête et relance le jeu |
 
-Chaque push sur `main` passe les tests, construit les paquets et l'installeur MSI, les essaie sur une vraie
-machine Windows (installation, lancement, désinstallation), puis publie une version avec semantic-release si les commits le demandent
+Chaque push sur `main` passe les tests, construit l'installeur et l'essaie sur une vraie machine Windows
+(installation par-dessus la 1.15.1 ouverte, lancement, désinstallation jeu ouvert), puis publie une version avec semantic-release si les commits le demandent
 (`feat:` pour une nouveauté, `fix:` pour une correction, selon les
 [Conventional Commits](https://www.conventionalcommits.org/fr/)).
 
@@ -47,7 +50,7 @@ machine Windows (installation, lancement, désinstallation), puis publie une ver
 
 Le jeu s'ouvre sur un menu : **Continuer**, **Nouvelle partie**, **Charger une partie**, **Paramètres**
 (esprit du peuple, abonnement et consommation, limite, bavardage, son), **Comment jouer** et **Quitter**.
-Le numéro de version du jeu apparaît en bas du menu ; les paquets Windows affichent celui de la release.
+Le numéro de version du jeu apparaît en bas du menu ; l'application Windows affiche celui de la release.
 Une nouvelle partie commence par une introduction en quatre points, puis, si on le souhaite, par une
 visite guidée de l'écran en onze étapes (flèches du clavier, Échap pour passer). Les deux se rouvrent
 depuis « Comment jouer ».

@@ -14,7 +14,6 @@
     "start": "pnpm build && node server/standalone.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "package:win": "node scripts/package-windows.mjs",
     "pacing": "PACING_REPORT=1 vitest run tests/pacing.test.ts --reporter=verbose",
     "pacing:long": "PACING_LONG=1 vitest run tests/long.test.ts --reporter=verbose",
     "icons": "node scripts/make-icons.mjs"
@@ -22,8 +21,6 @@
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^26.6.12",
-    "postject": "1.0.0-alpha.6",
-    "resedit": "^3.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"

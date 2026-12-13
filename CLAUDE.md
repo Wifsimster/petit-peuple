@@ -5,7 +5,7 @@
 Once a piece of work is finished and checked, commit it and push it to `main` straight away, without asking for confirmation first.
 
 - "Checked" means `npx tsc --noEmit`, `pnpm test` and `pnpm build` all pass.
-- Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:` for something new, `fix:` for a correction, `docs:`, `test:`, `ci:`, `chore:` otherwise. A push with a `feat:` or `fix:` commit publishes a new release (MSI and zip) through semantic-release.
+- Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:` for something new, `fix:` for a correction, `docs:`, `test:`, `ci:`, `chore:` otherwise. A push with a `feat:` or `fix:` commit publishes a new release (the Windows installer) through semantic-release.
 - After pushing, follow the release pipeline to its end and report the result, failures included.
 - This covers ordinary commits only. Force-pushes, history rewrites and anything else destructive still need an explicit request.
 

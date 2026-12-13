@@ -1,4 +1,3 @@
-import { isSea } from 'node:sea';
 import { spawn } from 'node:child_process';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -58,8 +57,7 @@ function launcher(bin: string): Promise<[string, string[]]> {
               .find((t) => !/^node\.exe$/i.test(t));
             if (!target) return resolve([bin, []]);
             const path = join(dirname(cmd), target);
-            // The single executable only ever runs the game: a script then needs the Node the tool was installed with.
-            resolve(/\.exe$/i.test(path) ? [path, []] : [isSea() ? 'node' : process.execPath, [path]]);
+            resolve(/\.exe$/i.test(path) ? [path, []] : [process.execPath, [path]]);
           },
           () => resolve([bin, []]),
         );

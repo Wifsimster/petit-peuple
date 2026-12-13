@@ -12,9 +12,9 @@ const feed = (over: Record<string, unknown> = {}) => ({
   draft: false,
   prerelease: false,
   assets: [
+    { name: 'PetitPeuple-x64-setup.exe', browser_download_url: `${BASE}PetitPeuple-x64-setup.exe`, digest: `sha256:${HASH}` },
+    // What older releases also published: never picked.
     { name: 'PetitPeuple-x64.msi', browser_download_url: `${BASE}PetitPeuple-x64.msi`, digest: `sha256:${HASH}` },
-    { name: 'PetitPeuple-win-x64.zip', browser_download_url: `${BASE}PetitPeuple-win-x64.zip`, digest: `sha256:${HASH}` },
-    { name: 'PetitPeuple-win-arm64.zip', browser_download_url: `${BASE}PetitPeuple-win-arm64.zip`, digest: `sha256:${HASH}` },
   ],
   ...over,
 });
@@ -34,48 +34,43 @@ describe('self-update decisions', () => {
     expect(isNewer('nonsense', '1.1.0')).toBe(false);
   });
 
-  it('picks the package that matches the install', () => {
+  it('picks the setup program, the one file that installs the game', () => {
     const release = readRelease(feed())!;
-    expect(pickAsset(release, 'msi', 'x64')?.name).toBe('PetitPeuple-x64.msi');
-    expect(pickAsset(release, 'zip', 'arm64')?.name).toBe('PetitPeuple-win-arm64.zip');
-    expect(pickAsset(release, 'msi', 'arm64')).toBeNull();
-    // The single executable replaces itself with the executable of the same processor.
-    expect(pickAsset(release, 'exe', 'x64')).toBeNull();
-    const withExe = readRelease(feed({ assets: [{ name: 'PetitPeuple-x64.exe', browser_download_url: `${BASE}PetitPeuple-x64.exe`, digest: `sha256:${HASH}` }] }))!;
-    expect(pickAsset(withExe, 'exe', 'x64')?.name).toBe('PetitPeuple-x64.exe');
+    expect(pickAsset(release, 'x64')?.name).toBe('PetitPeuple-x64-setup.exe');
+    expect(pickAsset(release, 'arm64')).toBeNull();
   });
 
   it('updates to a newer release', () => {
-    const plan = decide(me, feed(), 'zip', null);
+    const plan = decide(me, feed(), null);
     expect(plan.action).toBe('update');
     expect(plan.asset?.sha256).toBe(HASH);
   });
 
   it('does nothing when up to date or ahead', () => {
-    expect(decide({ version: '1.2.0', arch: 'x64' }, feed(), 'zip', null).action).toBe('none');
-    expect(decide({ version: '2.0.0', arch: 'x64' }, feed(), 'zip', null).action).toBe('none');
+    expect(decide({ version: '1.2.0', arch: 'x64' }, feed(), null).action).toBe('none');
+    expect(decide({ version: '2.0.0', arch: 'x64' }, feed(), null).action).toBe('none');
   });
 
   it('ignores drafts, pre-releases and garbage', () => {
-    expect(decide(me, feed({ draft: true }), 'zip', null).action).toBe('none');
-    expect(decide(me, feed({ prerelease: true }), 'zip', null).action).toBe('none');
-    expect(decide(me, feed({ tag_name: 'v2.0.0-rc.1' }), 'zip', null).action).toBe('none');
-    expect(decide(me, 'oops', 'zip', null).action).toBe('none');
-    expect(decide(me, null, 'zip', null).action).toBe('none');
+    expect(decide(me, feed({ draft: true }), null).action).toBe('none');
+    expect(decide(me, feed({ prerelease: true }), null).action).toBe('none');
+    expect(decide(me, feed({ tag_name: 'v2.0.0-rc.1' }), null).action).toBe('none');
+    expect(decide(me, 'oops', null).action).toBe('none');
+    expect(decide(me, null, null).action).toBe('none');
   });
 
   it('never tries the same version twice', () => {
-    expect(decide(me, feed(), 'zip', '1.2.0').action).toBe('tell');
-    expect(decide(me, feed(), 'zip', '1.1.5').action).toBe('update');
+    expect(decide(me, feed(), '1.2.0').action).toBe('tell');
+    expect(decide(me, feed(), '1.1.5').action).toBe('update');
   });
 
   it('refuses files without a checksum or hosted elsewhere', () => {
-    const noDigest = feed({ assets: [{ name: 'PetitPeuple-win-x64.zip', browser_download_url: `${BASE}PetitPeuple-win-x64.zip` }] });
-    expect(decide(me, noDigest, 'zip', null).action).toBe('tell');
+    const noDigest = feed({ assets: [{ name: 'PetitPeuple-x64-setup.exe', browser_download_url: `${BASE}PetitPeuple-x64-setup.exe` }] });
+    expect(decide(me, noDigest, null).action).toBe('tell');
     const elsewhere = feed({
-      assets: [{ name: 'PetitPeuple-win-x64.zip', browser_download_url: 'https://example.com/PetitPeuple-win-x64.zip', digest: `sha256:${HASH}` }],
+      assets: [{ name: 'PetitPeuple-x64-setup.exe', browser_download_url: 'https://example.com/PetitPeuple-x64-setup.exe', digest: `sha256:${HASH}` }],
     });
-    expect(decide(me, elsewhere, 'zip', null).action).toBe('tell');
+    expect(decide(me, elsewhere, null).action).toBe('tell');
   });
 
   it('hashes like the published checksums', () => {
@@ -87,12 +82,11 @@ describe('the update inside the game', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'pp-update-test-'));
   afterAll(() => rmSync(tmp, { recursive: true, force: true }));
   const PACKAGE = new TextEncoder().encode('the new game');
-  const source = (over: Partial<UpdateSource> = {}): UpdateSource => ({ installed: me, kind: 'zip', target: 'C:\\Jeux\\PetitPeuple\\', writable: true, script: () => '# script', ...over });
+  const source = (over: Partial<UpdateSource> = {}): UpdateSource => ({ ...setupSource(me, '# script'), ...over });
   const release = (over: Record<string, unknown> = {}) =>
     feed({
       body: '## 1.2.0\n\n### Features\n\n* a people can die ([abc1234](https://github.com/x/y/commit/abc1234))',
       assets: [
-        { name: 'PetitPeuple-win-x64.zip', browser_download_url: `${BASE}PetitPeuple-win-x64.zip`, digest: `sha256:${sha256(PACKAGE)}`, size: PACKAGE.length },
         { name: 'PetitPeuple-x64-setup.exe', browser_download_url: `${BASE}PetitPeuple-x64-setup.exe`, digest: `sha256:${sha256(PACKAGE)}`, size: PACKAGE.length },
       ],
       ...over,
@@ -151,7 +145,7 @@ describe('the update inside the game', () => {
     await updater.check();
     await updater.settled();
     expect((await updater.check()).state).toBe('ready');
-    expect(asked.filter((u) => u.endsWith('.zip'))).toHaveLength(1);
+    expect(asked.filter((u) => u.endsWith('-setup.exe'))).toHaveLength(1);
   });
 
   it('refuses a file whose checksum is not the published one', async () => {
@@ -164,9 +158,7 @@ describe('the update inside the game', () => {
   });
 
   it('only announces what it cannot install itself', async () => {
-    const locked = make(release(), source({ writable: false }));
-    expect((await locked.updater.check()).state).toBe('manual');
-    const noPackage = make(release(), source({ kind: 'msi' }));
+    const noPackage = make(release({ assets: [] }));
     expect((await noPackage.updater.check()).state).toBe('manual');
     expect(noPackage.asked).toHaveLength(1);
     expect(noPackage.updater.install()).toBe(false);
@@ -201,12 +193,8 @@ describe('the update inside the game', () => {
       expect(readFileSync(script, 'utf8')).toBe('# script');
       const value = (flag: string): string | undefined => args[args.indexOf(flag) + 1];
       expect(value('-Wait')).toBe('4242');
-      expect(value('-Kind')).toBe('zip');
-      expect(value('-Target')).toBe('C:\\Jeux\\PetitPeuple');
-      expect(value('-Arch')).toBe('x64');
-      expect(args).toContain('-Quiet');
       const pack = value('-Package') as string;
-      expect(basename(pack)).toBe('PetitPeuple-win-x64.zip');
+      expect(basename(pack)).toBe('PetitPeuple-x64-setup.exe');
       expect(dirname(pack)).toBe(dirname(script));
       expect(readFileSync(pack, 'utf8')).toBe('the new game');
       // The game closes a moment later, once the page has heard the answer.
@@ -219,16 +207,6 @@ describe('the update inside the game', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it('updates the native application with its own setup program', async () => {
-    const { updater, launch, asked } = make(release(), setupSource(me, '# script'));
-    await updater.check();
-    await updater.settled();
-    expect(asked[1]).toMatch(/PetitPeuple-x64-setup\.exe$/);
-    expect(updater.install()).toBe(true);
-    const args = (launch.mock.calls[0] as [string, string[]])[1];
-    expect(args[args.indexOf('-Kind') + 1]).toBe('setup');
   });
 });
 

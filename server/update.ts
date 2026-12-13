@@ -1,17 +1,17 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { accessSync, constants, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 /**
- * Self-update of the Windows packages, driven from inside the game. The
+ * Self-update of the Windows application, driven from inside the game. The
  * server asks GitHub for the latest release (at launch, then every few hours,
- * and whenever the player asks), downloads in the background the package that
- * matches this install and checks it against the checksum GitHub publishes.
+ * and whenever the player asks), downloads in the background the release's
+ * setup program and checks it against the checksum GitHub publishes.
  * The game shows where things stand and, when the player says so, the server
- * hands over to update.ps1, which replaces the files once this process is
- * gone and starts the game again.
+ * hands over to update.ps1, which runs the setup once this process is gone;
+ * the setup installs over the game and starts it again.
  *
  * Nothing here may stop the game from running: every failure means "play the
  * version that is installed". Like the rest of server/, this file is run by
@@ -47,17 +47,9 @@ export interface Release {
   notes: string;
 }
 
-/** How this copy was installed: the MSI, the portable folder, the single executable, or the native application's setup. */
-export type Kind = 'msi' | 'zip' | 'exe' | 'setup';
-
 /** What a copy of the game needs to say in order to update itself. */
 export interface UpdateSource {
   installed: Installed;
-  kind: Kind;
-  /** What gets replaced: the game's folder, or the executable itself. */
-  target: string;
-  /** False when the target cannot be written by this user: the new version is then only announced. */
-  writable: boolean;
   /** The text of update.ps1. */
   script: () => string;
 }
@@ -95,10 +87,9 @@ export function readRelease(json: unknown): Release | null {
   return { version: o.tag_name.replace(/^v/, ''), assets, notes: typeof o.body === 'string' ? o.body.trim().slice(0, 4000) : '' };
 }
 
-/** The release file that replaces this install: the MSI for an MSI install, the zip otherwise. */
-export function pickAsset(release: Release, kind: Kind, arch: string): Asset | null {
-  const name = kind === 'msi' ? `PetitPeuple-${arch}.msi` : kind === 'exe' ? `PetitPeuple-${arch}.exe` : kind === 'setup' ? `PetitPeuple-${arch}-setup.exe` : `PetitPeuple-win-${arch}.zip`;
-  return release.assets.find((a) => a.name === name) ?? null;
+/** The release's setup program, the one file that installs and updates the game. */
+export function pickAsset(release: Release, arch: string): Asset | null {
+  return release.assets.find((a) => a.name === `PetitPeuple-${arch}-setup.exe`) ?? null;
 }
 
 export function sha256(data: Uint8Array): string {
@@ -116,57 +107,17 @@ export interface Decision {
  * still not the one running failed to install (refused, no rights, broken
  * download): it is announced, never attempted again by itself.
  */
-export function decide(installed: Installed, json: unknown, kind: Kind, tried: string | null): Decision {
+export function decide(installed: Installed, json: unknown, tried: string | null): Decision {
   const release = readRelease(json);
   if (!release || !isNewer(release.version, installed.version)) return { action: 'none' };
-  const asset = pickAsset(release, kind, installed.arch);
+  const asset = pickAsset(release, installed.arch);
   if (!asset || tried === release.version) return { action: 'tell', release };
   return { action: 'update', release, asset };
 }
 
-function readJson(path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8'));
-  } catch {
-    return null;
-  }
-}
-
-function installedAt(dir: string): Installed | null {
-  const v = readJson(join(dir, 'version.json')) as Partial<Installed> | null;
-  return v && typeof v.version === 'string' && parseVersion(v.version) && (v.arch === 'x64' || v.arch === 'arm64')
-    ? { version: v.version, arch: v.arch }
-    : null;
-}
-
-function writable(dir: string): boolean {
-  try {
-    accessSync(dir, constants.W_OK);
-    const probe = join(dir, `.write-test-${process.pid}`);
-    writeFileSync(probe, '');
-    unlinkSync(probe);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** A game installed as a folder: the MSI replaces it under Program Files, the zip anywhere the player can write. */
-export function folderSource(root: string): UpdateSource | null {
-  const installed = installedAt(root);
-  if (!installed) return null; // a development checkout or a hand-made package
-  const free = writable(root);
-  return { installed, kind: free ? 'zip' : 'msi', target: root, writable: true, script: () => readFileSync(join(root, 'server', 'update.ps1'), 'utf8') };
-}
-
-/** The game as one executable: the file replaces itself, when its folder lets it. */
-export function exeSource(installed: Installed, script: string): UpdateSource {
-  return { installed, kind: 'exe', target: process.execPath, writable: writable(dirname(process.execPath)), script: () => script };
-}
-
 /** The native application: its setup program installs over it and starts it again. */
 export function setupSource(installed: Installed, script: string): UpdateSource {
-  return { installed, kind: 'setup', target: dirname(process.execPath), writable: true, script: () => script };
+  return { installed, script: () => script };
 }
 
 /**
@@ -297,8 +248,8 @@ export function createUpdater(source: UpdateSource | undefined, over: Partial<Up
       }
       st.latest = release.version;
       st.notes = release.notes;
-      const asset = pickAsset(release, source.kind, source.installed.arch);
-      if (!asset || !source.writable) {
+      const asset = pickAsset(release, source.installed.arch);
+      if (!asset) {
         st.state = 'manual';
       } else if (ready?.version === release.version) {
         st.state = 'ready';
@@ -322,7 +273,7 @@ export function createUpdater(source: UpdateSource | undefined, over: Partial<Up
       // The script runs from the temporary folder: its own copy in the game is about to be replaced.
       const script = join(dirname(ready.file), 'update.ps1');
       writeFileSync(script, source.script());
-      deps.launch(script, ['-Wait', String(deps.pid), '-Kind', source.kind, '-Package', ready.file, '-Target', source.target.replace(/[\\/]+$/, ''), '-Arch', source.installed.arch, '-Quiet']);
+      deps.launch(script, ['-Wait', String(deps.pid), '-Package', ready.file]);
       st.state = 'installing';
       // Long enough for the game to hear the answer and say goodbye.
       setTimeout(deps.exit, 800);
