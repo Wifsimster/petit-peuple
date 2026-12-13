@@ -227,6 +227,49 @@ Les axes sont un **portrait**, pas une route à suivre : il n'y a ni étape impo
 - **Le créateur** peut attirer leur regard vers un axe (20 ✨), dès le premier jour. Ils restent libres.
 - **Sans LLM**, le jeu puise dans 96 étapes datées et sourcées de notre histoire (`src/sim/axes.ts`).
 
+## Un monde qui peut tuer
+
+Le monde n'est plus seulement doux : un peuple peut **s'effondrer et s'éteindre** (`src/sim/doom.ts`).
+
+- Chaque colon a une **santé**. Le ventre vide (deux jours environ), le froid de la nuit et la
+  fièvre l'usent ; enfants et anciens s'usent plus vite ; elle remonte dès que tout va bien. À zéro,
+  il meurt.
+- Des **cataclysmes** frappent sans prévenir, à partir du huitième jour puis tous les 6 à 14 jours :
+
+  | | | Ce qu'il fait |
+  | --- | --- | --- |
+  | 🥀 | Famine | buissons et champs à nu trois jours, les trois quarts des réserves perdus |
+  | 🥶 | Hiver meurtrier | en hiver : une nuit sans feu ni toit coûte un tiers de la santé |
+  | 🌪️ | Tempête | jusqu'à trois bâtiments à terre, du bois emporté, des blessés |
+  | 🔥 | Incendie | bâtiments en cendres, bois et vivres brûlés, des blessés |
+  | ☠️ | Épidémie | la moitié du village malade trois jours, d'une fièvre qui tue |
+  | 🌋 | Tremblement de terre | la moitié des bâtiments effondrés, des blessés |
+  | 📉 | Crise | dès les jetons de compte : la moitié des réserves envolée, l'humeur en berne |
+  | ⚔️ | Pillards | à partir de huit habitants : greniers vidés, des morts |
+  | 🗡️ | Guerre entre les siens | un peuple nombreux et malheureux se déchire |
+
+- Un peuple qui perd la moitié des siens connaît un **effondrement** ; quand il ne reste plus
+  personne (ou qu'un dernier survivant reste seul trois jours), c'est **la fin** : le monde s'arrête.
+- Deux égards demeurent : rien ne tue pendant les deux premiers jours, et rien ne frappe ni ne tue
+  pendant ton absence.
+- Mesure sans LLM, avec un créateur attentif : un peuple bien tenu traverse dix heures de jeu et
+  atteint encore le rang de cité (vers 9 h 55), les pillards étant alors la première cause de mort.
+
+![La fin d'un peuple](fin.png)
+
+## La mémoire des mondes
+
+Le jeu apprend d'une partie à l'autre (`src/save/lore.ts`, menu « Mémoire des mondes »).
+
+- Chaque première mort d'une cause, chaque effondrement et chaque fin laissent une **leçon** tirée
+  des faits : le jour, la saison, les réserves, et ce que le peuple ne savait pas et qui l'aurait
+  protégé. Quand un peuple s'éteint, son LLM écrit en plus ses derniers mots et sa propre leçon.
+- Cette mémoire est rangée avec les réglages (donc recopiée sur le disque par le serveur) : elle
+  survit à une nouvelle partie, à un autre navigateur et à une réinstallation.
+- Le peuple suivant en hérite : son esprit **relit ces leçons avant chacun de ses choix**, il entend
+  la légende du dernier peuple disparu, et même sans LLM il cherche d'abord ce qui a manqué aux
+  précédents (du feu et des toits si l'on est mort de froid).
+
 ## Des colons qui ont chacun leur rêve
 
 En plus de son caractère (huit tempéraments, hérités des parents sept fois sur dix), chaque colon

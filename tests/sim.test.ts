@@ -17,6 +17,7 @@ import {
   partnerOf,
   remember,
   siblingsOf,
+  of,
 } from '../src/sim/people';
 import {
   COLD_LENGTH,
@@ -635,7 +636,8 @@ describe('families', () => {
     expect(first.parents).toEqual([a.id, b.id]);
     expect(partnerOf(state, a)).toBe(b);
     expect(partnerOf(state, b)).toBe(a);
-    expect(firstBirth).toEqual([[`La naissance de ${first.name}, son enfant`], [`La naissance de ${first.name}, son enfant`]].map((m) => expect.arrayContaining(m)));
+    const line = `La naissance ${of(first.name)}, son enfant`;
+    expect(firstBirth).toEqual([[line], [line]].map((m) => expect.arrayContaining(m)));
   });
 
   it('knows brothers and sisters, and never pairs close kin when founding a family', () => {
@@ -719,13 +721,16 @@ describe('seasons', () => {
   it('are announced in the journal as they come, deterministically, and survive a save', () => {
     const a = createGame(31);
     const b = createGame(31);
+    // A people nobody teaches does not see a whole year: these two have a creator.
+    a.inspiration = b.inspiration = 1e6;
     const turned: string[] = [];
-    run(a, YEAR_LENGTH + 30, (_, events) => {
+    run(a, YEAR_LENGTH + 30, (s, events) => {
+      generous(s, events);
       for (const e of events) if (e.type === 'season') turned.push(e.season);
     });
     expect(turned).toEqual(['summer', 'autumn', 'winter', 'spring']);
     for (const id of ['summer', 'autumn', 'winter', 'spring'] as const) expect(a.log.some((l) => l.text.includes(SEASONS[id].arrival)), id).toBe(true);
-    run(b, YEAR_LENGTH + 30);
+    run(b, YEAR_LENGTH + 30, generous);
     expect(serialize(b)).toBe(serialize(a));
     const back = clone(a);
     expect(seasonOf(back)).toBe('spring');

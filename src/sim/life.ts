@@ -1,3 +1,4 @@
+import { dawnDoom } from './doom';
 import { childrenOf, keeper, of, parentsOf, partnerOf, remember, siblingsOf } from './people';
 import { DAY_LENGTH, HAPPENINGS, HAPPENING_KINDS, SEASONS, seasonOf } from './seasons';
 import {
@@ -25,7 +26,7 @@ import { rand, randInt } from './world';
  * The rules that keep it gentle all live here:
  * - one event at a time, always with an end, never a hardship on a village
  *   that is already struggling, never the same hardship twice in a row;
- * - nobody dies of hunger, cold, sickness or a storm: those only slow and sadden;
+ * - these small events never kill: what does is in `doom.ts`;
  * - an elder only joins the ancestors once burials are known, never while the
  *   creator is away, never below a safe population, never leaving young
  *   children alone, and never two close together.
@@ -395,6 +396,7 @@ function dawn(state: GameState, before: ReturnType<typeof seasonOf>, events: Gam
     events.push({ type: 'season', season });
   }
   promoteElders(state);
+  dawnDoom(state, events);
   const leaving = passingCandidate(state);
   if (leaving && rand(state) < PASSING_CHANCE) passOn(state, leaving, events);
   if (!state.happening && state.time >= state.nextHappening) {

@@ -1,5 +1,6 @@
 import { SKILL_IDS, TOOL_IDS, type SkillId, type ToolId } from './catalog';
 import { backfillCiv } from './civ';
+import { backfillDoom } from './doom';
 import { backfillHistory } from './history';
 import { backfillSettler } from './people';
 import { DAY_LENGTH } from './seasons';
@@ -27,7 +28,8 @@ export function deserialize(json: string): GameState | null {
   const s = data as Partial<GameState>;
   if (s.version !== 1 || typeof s.w !== 'number' || typeof s.h !== 'number') return null;
   if (!Array.isArray(s.tiles) || s.tiles.length !== s.w * s.h) return null;
-  if (!Array.isArray(s.settlers) || s.settlers.length === 0 || !Array.isArray(s.buildings)) return null;
+  // An empty village is only a save when it is the ruins of a people that fell.
+  if (!Array.isArray(s.settlers) || (s.settlers.length === 0 && !s.doom?.fallen) || !Array.isArray(s.buildings)) return null;
   if (!Array.isArray(s.known) || !Array.isArray(s.tools) || !s.stock || !s.camp || !s.research) return null;
   if (typeof s.time !== 'number' || !Number.isFinite(s.time)) return null;
   const state = s as GameState;
@@ -59,6 +61,7 @@ export function deserialize(json: string): GameState | null {
   // History: their own buildings, their annals, the daughter village.
   backfillHistory(state);
   backfillCiv(state);
+  backfillDoom(state);
   // A save from a build with other content must not carry unknown ids around.
   state.known = state.known.filter((id): id is SkillId => (SKILL_IDS as readonly string[]).includes(id));
   state.tools = state.tools.filter((id): id is ToolId => (TOOL_IDS as readonly string[]).includes(id));

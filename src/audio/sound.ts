@@ -22,6 +22,9 @@ const MAX_BACKGROUND = 28;
 
 /** Shortest time between two sounds of the same kind: a burst collapses into one. */
 const MIN_GAP: Record<GameEvent['type'], number> = {
+  death: 2,
+  calamity: 3,
+  fallen: 10,
   heart: 0.16,
   sparkle: 0.14,
   learn: 0.9,
@@ -740,6 +743,26 @@ export class Sound {
         }
         return true;
       }
+      case 'death':
+        // Someone is gone before their time: two low notes falling, nothing held.
+        if (!this.room(3)) return false;
+        this.tone(g, bus, t, { freq: midi(45), peak: 0.05, attack: 0.2, decay: 2.4 });
+        this.pipe(g, bus, t + 0.1, midi(60), 0.045, 0.9);
+        this.pipe(g, bus, t + 0.8, midi(56), 0.045, 1.8);
+        return true;
+      case 'calamity':
+        // A calamity: a deep roll and a note that sinks.
+        if (!this.room(4)) return false;
+        this.thud(g, bus, t, 90, 0.18, 1.4);
+        this.thud(g, bus, t + 0.4, 60, 0.14, 1.8);
+        this.tone(g, bus, t, { freq: 62, peak: 0.08, attack: 0.05, decay: 2, bend: 1.6, bendTime: 0.9 });
+        return true;
+      case 'fallen':
+        // Nobody is left: one long low note, alone.
+        if (!this.room(2)) return false;
+        this.tone(g, bus, t, { freq: midi(40), peak: 0.06, attack: 0.8, decay: 6 });
+        this.pipe(g, bus, t + 1.2, midi(52), 0.04, 4);
+        return true;
       case 'farewell':
         // A slow, soft farewell: three low notes coming down to rest, with a quiet fifth held underneath.
         if (!this.room(7)) return false;

@@ -34,7 +34,7 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 | ![Le menu](docs/menu.png) | ![L'introduction](docs/introduction.png) |
 | **Un vrai menu** (touche Échap) : continuer, nouvelle partie, sauvegarder, paramètres | **Une introduction** courte, puis une visite guidée facultative |
 | ![L'hiver](docs/hiver.png) | ![La fiche d'un colon](docs/colon.png) |
-| **Un monde qui résiste, doucement** : saisons, aléas, anciens | **Des colons qui sont quelqu'un** : caractère, rêve, métier, famille, mémoire |
+| **Un monde qui résiste** : saisons, aléas, cataclysmes | **Des colons qui sont quelqu'un** : caractère, rêve, métier, famille, mémoire |
 | ![Le sanctuaire](docs/sanctuaire.png) | ![La civilisation](docs/civilisation.png) |
 | **Le sanctuaire** : leur parler, à l'écrit ou à la voix, leur souffler des idées | **Le visage de leur civilisation** : huit axes, aucun chemin imposé |
 | ![La carte du monde](docs/carte.png) | ![Les parties](docs/parties.png) |
@@ -43,6 +43,7 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 ## Ce que tu y trouves
 
 - 🗿 **32 savoirs tirés de l'archéologie**, du Paléolithique à l'âge du bronze, que le peuple apprend dans l'ordre qu'il veut. Chaque carte donne sa date, le fait qui la fonde et sa source.
+- 🕯️ **Un peuple peut mourir** : faim, froid, épidémie, famine, incendie, pillards, guerre… Et **le jeu s'en souvient** : chaque peuple disparu laisse ses leçons au suivant.
 - 💭 **Des colons qui ont chacun leur caractère et leur rêve** : voir l'horizon, bâtir, comprendre, fonder une famille…
 - 🧠 **Un peuple qui te répond.** Le jeu détecte tout seul un assistant déjà connecté sur ta machine (Claude, Codex, GitHub Copilot, Ollama, LM Studio…), sans clé d'API. Sans assistant, il joue « à l'instinct ».
 - 🌱 **Un arbre de savoirs vivant** : découvertes reliées, recherches en cours et branches inventées par leur esprit, sans suite imposée.

@@ -2,6 +2,7 @@ import { AXES, AXIS_DEFS, type AxisId } from '../sim/axes';
 import { civLines } from '../sim/civ';
 import { EFFECTS, EFFECT_LABELS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type EffectKind, type SkillId, type ToolId } from '../sim/catalog';
 import type { Communion, Intent, Target } from '../sim/creator';
+import { CAUSES } from '../sim/doom';
 import { CRAFTS, DREAMS, TRAITS, childrenOf, parentsOf, partnerOf, siblingsOf } from '../sim/people';
 import { HISTORY_AGES, MONUMENTS, MONUMENT_SHAPES, SPECIALITIES, SPECIALITY_IDS, annalDate, colonyReady, harbour, monuments } from '../sim/history';
 import { DAY_LENGTH, HAPPENINGS, SEASONS, seasonOf, yearNumber } from '../sim/seasons';
@@ -654,6 +655,21 @@ export function dreamsLine(state: GameState): string {
   return `Ce dont rêvent ses membres : ${parts.join(', ')}.`;
 }
 
+const EPITAPH_SYSTEM = `Tu es la mémoire d'un petit peuple qui vient de s'éteindre, dans un jeu de civilisation. Il ne reste plus personne. Le message raconte sa vie et sa fin.
+
+Écris ses derniers mots, puis la leçon que le prochain peuple devra retenir pour ne pas finir de la même façon. La leçon doit être concrète et utile : ce qu'il fallait apprendre ou faire plus tôt, ce qu'il ne fallait pas négliger.
+
+Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
+{"epitaph": "<une phrase de 25 mots au plus, à la première personne du pluriel>", "lesson": "<une phrase de 30 mots au plus, à l'impératif, adressée au prochain peuple>"}`;
+
+/** Reads the last words of a people; null when there is nothing usable. */
+export function parseEpitaph(raw: string): { epitaph: string; lesson: string } | null {
+  const obj = readObject(raw);
+  const epitaph = typeof obj?.epitaph === 'string' ? cleanLine(obj.epitaph, 240) : '';
+  const lesson = typeof obj?.lesson === 'string' ? cleanLine(obj.lesson, 300) : '';
+  return epitaph || lesson ? { epitaph, lesson } : null;
+}
+
 function readObject(raw: string): Record<string, unknown> | null {
   const start = raw.indexOf('{');
   const end = raw.lastIndexOf('}');
@@ -1218,6 +1234,23 @@ export class Mind {
       : 'Aucun savoir à leur portée pour le moment : pas de "learn".';
     const raw = await this.ask(DIRECTION_SYSTEM, `${situation(state, this.effort)}\n${dreamsLine(state)}\n${crossroads(state)}${lessons ? `\n\n${lessons}` : ''}\n\n${list}\n\nQue font-ils maintenant ?`, this.effort.maxTokens, true);
     return raw === null ? null : parsePath(raw, options);
+  }
+
+  /** The last words of a people that fell, and what it would tell the next. Null without an LLM or a usable answer. */
+  async epitaph(state: GameState): Promise<{ epitaph: string; lesson: string } | null> {
+    const fallen = state.doom.fallen;
+    if (!this.model || this.capped || !fallen) return null;
+    const toll = (Object.keys(state.doom.toll) as Array<keyof typeof CAUSES>).map((c) => `${state.doom.toll[c]} ${CAUSES[c].of}`).join(', ');
+    const facts = [
+      `Le peuple : ${fallen.name}. Il a vécu ${fallen.days} jours et compté jusqu'à ${fallen.peak} âmes.`,
+      `Ses morts : ${toll || 'personne avant la fin'}.`,
+      `Ce qu'il savait : ${state.known.length ? state.known.map((id) => SKILLS[id].name).join(', ') : 'rien'}.`,
+      `Ce qu'il avait inventé seul : ${[...state.inventions, ...state.customs].map((i) => i.name).join(', ') || 'rien'}.`,
+      state.belief ? `Sa croyance : ${state.belief.name}.` : '',
+      `Les derniers jours, dans son journal :\n${state.log.slice(-14).map((l) => `- ${l.text}`).join('\n')}`,
+    ];
+    const raw = await this.ask(EPITAPH_SYSTEM, facts.filter(Boolean).join('\n'), this.effort.maxTokens, true);
+    return raw === null ? null : parseEpitaph(raw);
   }
 
   async direction(state: GameState): Promise<Direction | null> {

@@ -50,8 +50,8 @@ export interface SaveHooks {
 
 const WORLD_KEY = 'petit-peuple-world';
 const LOAD_KEY = 'petit-peuple-load';
-/** What is mirrored to disk besides the game itself: choices, usage book, sound. */
-const SETTINGS = ['petit-peuple-mind', 'petit-peuple-usage', 'petit-peuple-voice', 'petit-peuple-sound', WORLD_KEY];
+/** What is mirrored to disk besides the game itself: choices, usage book, sound, and what the game remembers from one world to the next. */
+const SETTINGS = ['petit-peuple-mind', 'petit-peuple-usage', 'petit-peuple-voice', 'petit-peuple-sound', 'petit-peuple-lore', WORLD_KEY];
 const CURRENT_EVERY = 5_000;
 const AUTO_EVERY = 5 * 60_000;
 export const AUTO_SLOTS = 3;

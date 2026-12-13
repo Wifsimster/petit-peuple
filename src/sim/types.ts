@@ -1,6 +1,7 @@
 import type { AxisId } from './axes';
 import type { EffectKind, SkillId, ToolId } from './catalog';
 import type { Civ } from './civ';
+import type { CalamityKind, DeathCause, Doom } from './doom';
 
 export type Terrain = 'grass' | 'sand' | 'water';
 export type ResourceKind = 'food' | 'wood' | 'stone';
@@ -97,6 +98,8 @@ export interface Settler {
   facing: 1 | -1;
   cold: boolean;
   trait: TraitId;
+  /** 100 when hale; hunger, cold and sickness wear it down, and at nothing they die. */
+  health: number;
   /** What they long for. */
   dream: DreamId;
   /** True once life gave it to them. */
@@ -443,6 +446,8 @@ export interface GameState {
   era: number;
   /** True when the winter under way has been a hard one: worth a line in the annals come spring. */
   hardWinter: boolean;
+  /** What can end them, and what already did: see `doom.ts`. */
+  doom: Doom;
   /** What the chronicle has already seen: the season (0..3) and the last passing it recorded. */
   seasonMark: number;
   passingMark: number;
@@ -462,6 +467,11 @@ export type GameEvent =
   | { type: 'season'; season: SeasonId }
   | { type: 'happening'; kind: HappeningKind }
   | { type: 'farewell'; name: string }
+  /** Someone died before their time. */
+  | { type: 'death'; name: string; cause: DeathCause }
+  | { type: 'calamity'; kind: CalamityKind }
+  /** Nobody is left: the world has stopped. */
+  | { type: 'fallen' }
   | { type: 'colony'; name: string }
   /** The home settlement climbed a rank. */
   | { type: 'rank'; rank: number; name: string }

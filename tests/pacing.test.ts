@@ -134,10 +134,10 @@ describe.skipIf(FULL)('the pace of a game', () => {
       expect(r.learnt.farming).toBeUndefined();
       expect(r.finalPop).toBeGreaterThanOrEqual(r.pop[0]!);
       expect(r.finalPop).toBeLessThanOrEqual(10);
-      // Two winters without anyone to send a manna: hungry days, never despair.
+      // Two winters without anyone to send a manna, and whatever calamity came: hungry days, never despair.
       expect(r.winters.length).toBe(2);
-      expect(r.emptySeconds).toBeLessThan(6 * 60);
-      expect(r.minMood).toBeGreaterThan(40);
+      expect(r.emptySeconds).toBeLessThan(8 * 60);
+      expect(r.minMood).toBeGreaterThan(30);
       // What could be found alone kept coming.
       expect(Object.values(r.by).filter((by) => by === 'alone').length).toBeGreaterThan(5);
     }

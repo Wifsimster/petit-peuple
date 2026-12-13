@@ -13,7 +13,9 @@ import { Scribe } from './llm/scribe';
 import { loadBook, saveBook } from './llm/usage';
 import { Renderer } from './render/renderer';
 import { applyCommunion, applyIntent, awake, sanctuaryListener } from './sim/creator';
+import { absorb, addReflection, emptyLore, legendOf, lessonsFor, loadLore, saveLore, type Lore } from './save/lore';
 import { bootSaves, newWorld, startSaves } from './save/saves';
+import { showFallen, showLore } from './ui/fallen';
 import { catchUp, clearStorage, fastForward, loadFromStorage, saveToStorage } from './sim/save';
 import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, atCrossroads, researchable, chooseResearch, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
 import { SKILLS, TOOLS, MANNA } from './sim/catalog';
@@ -33,8 +35,18 @@ const sound = new Sound();
 // Browsers only let sound start from a gesture; any later one also wakes it up again after the tab slept.
 for (const gesture of ['pointerdown', 'keydown'] as const) addEventListener(gesture, () => sound.unlock(), { capture: true, passive: true });
 
+/** What the game remembers from one world to the next; read once the disk has given back what this browser lacked. */
+let lore: Lore | null = null;
+const memory = (): Lore => (lore ??= loadLore());
+
+/** A new people is born wary of what killed the ones before, and has heard of them. */
 function freshWorld(): GameState {
-  return createGame((Math.random() * 0x7fffffff) | 0);
+  const world = createGame((Math.random() * 0x7fffffff) | 0, memory().toll);
+  const legend = legendOf(memory());
+  if (legend) pushLog(world, 'story', legend);
+  memory().worlds += 1;
+  saveLore(memory());
+  return world;
 }
 
 // The disk may hold a more recent game than this browser, and settings it has never seen.
@@ -87,6 +99,62 @@ const scribe = new Scribe();
 /** Asks the LLM, in one request, for the names of the places pioneers are about to found. */
 const namer = new Namer();
 
+/** A world all new replaces the one on screen. */
+function rebirth(): void {
+  clearStorage();
+  newWorld();
+  state = freshWorld();
+  stage = mindStage(state);
+  mind.setStage(stage);
+  renderer.centerOn(state.camp.x, state.camp.y);
+  hud.closePerson();
+  chatter.clear();
+  namer.clear();
+}
+
+/** Nobody is left: the card of the end, their own last words when they have a mind, and a way to begin again. */
+function mourn(): void {
+  const world = state;
+  const fallen = world.doom.fallen;
+  if (!fallen) return;
+  const lessons = memory().lessons.filter((l) => l.people === fallen.name).map((l) => l.text);
+  const card = showFallen(world, lessons, () => {
+    rebirth();
+    started = false;
+    openIntro((tour) => {
+      started = true;
+      if (tour) startTour();
+    });
+  });
+  if (reflected.has(world)) return;
+  reflected.add(world);
+  void mind.epitaph(world).then((last) => {
+    if (!last) return;
+    addReflection(memory(), fallen.name, fallen.cause, fallen.days, last.lesson, last.epitaph);
+    saveLore(memory());
+    card.reflect(last.epitaph, last.lesson);
+  });
+}
+const reflected = new WeakSet<GameState>();
+
+/** Carries out of the world what went wrong in it, so that the next one knows. */
+function remember(): void {
+  let dirty = false;
+  let fell = false;
+  for (const e of events) {
+    if (e.type === 'death') {
+      memory().toll[e.cause] = (memory().toll[e.cause] ?? 0) + 1;
+      dirty = true;
+    } else if (e.type === 'fallen') fell = true;
+  }
+  if (state.doom.news.length) dirty = absorb(memory(), state.doom.news.splice(0)) || dirty;
+  if (dirty) saveLore(memory());
+  if (fell) {
+    saveToStorage(state);
+    mourn();
+  }
+}
+
 const hud = new Hud({
   teach: (id) => report(teach(state, id, events), SKILLS[id].name, SKILLS[id].inspirationCost),
   gift: (id) => report(giveTool(state, id, events), TOOLS[id].name, TOOLS[id].inspirationCost),
@@ -94,17 +162,8 @@ const hud = new Hud({
   speed: (multiplier) => (speed = multiplier),
   start: (choice, fresh) => {
     chooseMind(choice);
-    if (fresh) {
-      clearStorage();
-      newWorld();
-      state = freshWorld();
-      stage = mindStage(state);
-      mind.setStage(stage);
-      renderer.centerOn(state.camp.x, state.camp.y);
-      hud.closePerson();
-      chatter.clear();
-      namer.clear();
-    }
+    if (fresh) rebirth();
+    else if (state.doom.fallen) mourn();
     // A world that has not begun yet opens on a short introduction, and a tour for whoever wants one.
     const tour = takeTourWish();
     if (tour || state.time > 0) {
@@ -204,7 +263,7 @@ async function chooseSubject(): Promise<void> {
   ponderedAt = performance.now();
   const world = state;
   try {
-    const pick = await mind.path(world, options);
+    const pick = await mind.path(world, options, lessonsFor(memory()));
     if (!pick || world !== state || !atCrossroads(world)) return;
     if ('learn' in pick) chooseResearch(world, pick.learn.id, 'llm', pick.learn.why);
     else if (!proposeQuest(world, pick.idea) && needsDirection(world)) proposeFallback(world);
@@ -295,6 +354,12 @@ setInterval(() => started && saveToStorage(state), 10_000);
 addEventListener('pagehide', () => saveToStorage(state));
 startSaves({ state: () => state, started: () => started });
 initMenu();
+document.getElementById('home-lore')?.addEventListener('click', () =>
+  showLore(memory(), () => {
+    lore = emptyLore();
+    saveLore(lore);
+  }),
+);
 initExplain(document.getElementById('journal') as HTMLElement, () => state);
 initKnowledge(() => state);
 initCivPanel({ state: () => state, encourage: (axis) => report(encourage(state, axis), `Encourager ${AXIS_DEFS[axis].name}`, ENCOURAGE_COST) });
@@ -398,6 +463,7 @@ function frame(now: number): void {
   if (acc >= STEP) acc = 0;
   const playing = started && speed > 0;
   sound.update(state, elapsed, playing);
+  remember();
   if (events.length) {
     renderer.emit(events);
     sound.emit(events);

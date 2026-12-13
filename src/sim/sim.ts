@@ -39,6 +39,7 @@ import {
 import { MONUMENT_WEIGHT, achieve, announce, chronicle, fallbackIdeas, historyWeight, inaugurate, sinceDawn, monumentCost, monumentSite, nameTaken, planDirection, provision, tickHistory } from './history';
 import { RANK_PEOPLE_NAMES, VILLAGE, extraBeds, popCap, population, rankPrayer, tickRanks } from './ranks';
 import { localDaughter, makeRealm, pioneerPrayers } from './realm';
+import { doomPrayers, emptyDoom, tickDoom, waryChoice, type Toll } from './doom';
 import { CUDDLE_CURE, ELDER_EARSHOT, ELDER_TEACHING, ELDER_WISDOM, MANNA_CURE, eldersHelp, firstHappening, happeningPrayer, tickLife } from './life';
 import { DAY_LENGTH, NIGHT_START, SEASONS, SEASON_LENGTH, climate, seasonProgress, type Climate } from './seasons';
 import { WORLD_H, WORLD_W, findPath, generateWorld, idx, isShore, pathTo, pick, rand, randInt, tileAt, walkable } from './world';
@@ -410,7 +411,8 @@ export function researchable(state: GameState): SkillId[] {
 
 // ------------------------------------------------------------------ setup
 
-export function createGame(seed: number): GameState {
+/** `lore` is what the peoples before this one died of: a new people is born wary of it. */
+export function createGame(seed: number, lore: Toll = {}): GameState {
   const rng = { rng: seed | 0 };
   const tiles = generateWorld(rng, WORLD_W, WORLD_H);
   const camp = { x: Math.floor(WORLD_W / 2), y: Math.floor(WORLD_H / 2) };
@@ -464,6 +466,7 @@ export function createGame(seed: number): GameState {
     realm: makeRealm(seed),
     era: -1,
     hardWinter: false,
+    doom: emptyDoom(lore),
     seasonMark: 0,
     passingMark: 0,
     slow: 0,
@@ -503,6 +506,7 @@ function spawnSettler(state: GameState, x: number, y: number, age: number, paren
     task: { kind: 'idle', until: state.time + 1 + rand(state) },
     hunger: 55,
     mood: 60,
+    health: 100,
     carrying: null,
     age,
     petCooldown: 0,
@@ -664,6 +668,8 @@ function learn(state: GameState, id: SkillId, events: GameEvent[], byCreator: bo
 // ------------------------------------------------------------------- tick
 
 export function step(state: GameState, dt: number, events: GameEvent[]): void {
+  // Nobody is left: time itself has stopped.
+  if (state.doom.fallen) return;
   state.time += dt;
   const env = climate(state);
   // What is the same for everyone during this step is worked out once: with forty settlers and thirty steps
@@ -699,7 +705,7 @@ export function step(state: GameState, dt: number, events: GameEvent[]): void {
   for (const s of state.settlers) minds += traitFactor(s, 'ideasIdle') * (s.elder ? ELDER_WISDOM : 1);
   addIdeas(state, 0.03 * minds * dt, events);
   state.slow += dt;
-  while (state.slow >= 1) {
+  while (state.slow >= 1 && !state.doom.fallen) {
     state.slow -= 1;
     slowTick(state, events);
   }
@@ -743,7 +749,7 @@ function slowTick(state: GameState, events: GameEvent[]): void {
     // With a mind of their own they are given a moment to choose, between these subjects and something nobody listed; ideas pile up meanwhile.
     const theirs = state.led && !state.away;
     state.researchWait = (state.researchWait ?? 0) + 1;
-    if (!theirs || state.researchWait > RESEARCH_PATIENCE) chooseResearch(state, options[0] as SkillId, 'game');
+    if (!theirs || state.researchWait > RESEARCH_PATIENCE) chooseResearch(state, waryChoice(state, options) as SkillId, 'game');
   }
   if (needsDirection(state)) {
     // Whoever drives the game normally answers at once; left alone (offline), they manage.
@@ -761,6 +767,7 @@ function slowTick(state: GameState, events: GameEvent[]): void {
   tickLife(state, events);
   tickHistory(state, events);
   tickCiv(state);
+  tickDoom(state, events);
   state.prayers = computePrayers(state);
 }
 
@@ -1030,6 +1037,7 @@ function computePrayers(state: GameState): Prayer[] {
   }
   const event = happeningPrayer(state);
   if (event) prayers.push(event);
+  prayers.unshift(...doomPrayers(state));
   // Autumn is when a thin store starts to worry them: the creator still has time to help.
   const need = winterNeed(state);
   if (env.season === 'autumn' && seasonProgress(state) > 0.3 && knows(state, 'forage') && state.stock.food < need * 0.9) {
