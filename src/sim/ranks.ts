@@ -94,7 +94,7 @@ export const RANKS: readonly RankDef[] = [
     a: 'un village',
     emoji: '🏡',
     pop: 16,
-    needs: [{ skill: 'farming' }, { skill: 'storage' }],
+    needs: [{ skill: 'farming' }, { skill: 'storage' }, { skill: 'masonry' }],
     rate: 1.7,
     when: 'Néolithique, Anatolie, vers 7000 av. J.-C.',
     fact: 'Çatalhöyük, grand village néolithique d’Anatolie, a longtemps été estimé à plusieurs milliers d’habitants (2 800 à 10 000) ; une étude de 2024 n’en compte que 600 à 800 à son apogée. Le débat reste ouvert.',

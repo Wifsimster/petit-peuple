@@ -698,6 +698,11 @@ export function cheer(state: GameState, amount = 3): void {
 function learn(state: GameState, id: SkillId, events: GameEvent[], byCreator: boolean, voice?: string, speakerId?: number): void {
   if (knows(state, id)) return;
   state.known.push(id);
+  if (id === 'masonry') {
+    // Raw brick replaces old shelters: existing huts become real houses instead
+    // of remaining as a past technological stage.
+    for (const b of state.buildings) if (b.kind === 'hut') b.kind = 'house';
+  }
   if (state.research.id === id) {
     // What they had already worked out is not lost.
     state.ideas = Math.min(40, state.ideas + state.research.progress * 0.5);
@@ -1245,6 +1250,7 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
       practise(state, s, 'build', dt / BUILD_SHIFT);
       if (b.progress >= 1) {
         b.progress = 1;
+        if (b.kind === 'hut' && knows(state, 'masonry')) b.kind = 'house';
         if (b.kind === 'campfire') b.fuel = 60;
         if (b.damaged) {
           delete b.damaged;
