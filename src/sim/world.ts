@@ -53,7 +53,7 @@ function smooth(t: number): number {
 }
 
 /** Smooth random field built from a coarse grid of random values. */
-function makeNoise(rng: { rng: number }, cells: number): (u: number, v: number) => number {
+export function makeNoise(rng: { rng: number }, cells: number): (u: number, v: number) => number {
   const size = cells + 1;
   const grid: number[] = [];
   for (let i = 0; i < size * size; i++) grid.push(rand(rng));

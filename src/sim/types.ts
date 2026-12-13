@@ -154,41 +154,122 @@ export interface Quest extends Direction {
   cost: number;
 }
 
-/** A second village decided upon, waiting for a fine morning and full baskets to set off. */
+/** A departure of pioneers decided upon, waiting for a fine morning and full baskets to set off. */
 export interface Expedition {
+  /** Empty while the pioneers have not found a name for the place they will found. */
   name: string;
   desc: string;
   by: 'llm' | 'game';
   speciality: Speciality | null;
+  /** True once the creator blessed it: they travel faster and settle stronger. */
+  blessed?: boolean;
 }
 
+/** The kinds of place the wider world offers: a closed list, like everything that has an effect. */
+export type SiteKind = 'coast' | 'river' | 'plain' | 'forest' | 'hills' | 'island';
+
+/** A place of the world map where a settlement can stand. Coordinates are in 0..1 of the map. */
+export interface Site {
+  id: number;
+  kind: SiteKind;
+  x: number;
+  y: number;
+  /** Index of the highest rank a settlement can reach there. */
+  capacity: number;
+  /** How well people grow there, around 1. */
+  fertility: number;
+}
+
+/** What may happen on the road: a delay or a little luck, never a loss. */
+export type IncidentKind = 'storm' | 'crossing' | 'omen';
+
 /**
- * The daughter village: not a second simulation, only what the mother village
- * sees of it. A name, a place, a headcount that grows slowly, and a caravan.
+ * A daughter settlement: not a second simulation, only numbers. A name, a
+ * place, a headcount, a rank, and what it sends back. The very first one may
+ * stand on the home island itself (`local`), where it can be seen.
  */
-export interface Colony {
+export interface Settlement {
+  id: number;
+  /** Index of its site on the world map; the home site for the one that stands on the home island. */
+  site: number;
   name: string;
   desc: string;
   by: 'llm' | 'game';
-  x: number;
-  y: number;
   /** Simulated time of the founding. */
   founded: number;
   /** Names of those who left to found it. */
   founders: string[];
-  /** Grows slowly up to a small cap; only its whole part counts. */
+  /** Id of the settlement the pioneers came from; 0 is the home village. */
+  parent: number;
+  /** Only its whole part counts. */
   pop: number;
+  /** Index in the ladder of ranks; never goes down. */
+  rank: number;
   speciality: Speciality;
-  /** True when it is reached by boat from the harbour, false when a cart takes the path. */
+  /** True when it is reached by boat, false when a cart takes the path. */
   overseas: boolean;
-  /** Tiles the caravan (or the boat) goes through, from the mother village to the daughter. */
-  route: number[];
+  /** Where it stands on the home island, and the tiles its caravan (or boat) goes through; absent for places beyond the island. */
+  local?: { x: number; y: number; route: number[] };
   /** Last day whose caravan came back. */
   lastTrade: number;
   trades: number;
+  /** Simulated time its own last pioneers left. */
+  lastDeparture: number;
+  blessed?: boolean;
 }
 
-export type AnnalKind = 'age' | 'invention' | 'monument' | 'custom' | 'passing' | 'winter' | 'name' | 'colony';
+/** The first daughter village was once the only one; the name is kept where the code speaks of it. */
+export type Colony = Settlement;
+
+/** Pioneers on the road. */
+export interface Party {
+  id: number;
+  /** Settlement they left; 0 is the home village. */
+  from: number;
+  /** Site they are heading for. */
+  to: number;
+  /** Settlement they will join, when they go to strengthen an existing one; null when they will found a new one. */
+  join: number | null;
+  size: number;
+  /** Names of the visible settlers among them, when they left the home village. */
+  founders: string[];
+  left: number;
+  arrives: number;
+  bySea: boolean;
+  blessed: boolean;
+  /** The name they chose for the place; empty until someone (their LLM, or the game's list) found one. */
+  name: string;
+  desc: string;
+  by: 'llm' | 'game';
+  speciality: Speciality | null;
+  /** What happened to them on the way, if anything: one incident at most. */
+  incident: IncidentKind | null;
+  /** Simulated time at which the road may still surprise them; 0 once it did, or never will. */
+  incidentAt: number;
+}
+
+/** Everything beyond the home village: the map, the daughter settlements and those on the road. */
+export interface Realm {
+  /** Its own random generator: what happens far away never changes the dice of the village. */
+  rng: number;
+  sites: Site[];
+  /** Index of the site of the home island. */
+  home: number;
+  settlements: Settlement[];
+  parties: Party[];
+  nextId: number;
+  /** Where the creator told the next pioneers to go, if they did. */
+  wish: SiteKind | null;
+  /** Simulated time the home village last saw pioneers leave. */
+  lastDeparture: number;
+  /** The day whose caravans are being counted, and what they already brought: all routes together stay bounded. */
+  tradeDay: number;
+  tradeToday: number;
+  /** Seconds the rank has been waiting for a building nobody thought of: after a while the council decides it. */
+  rankWait: number;
+}
+
+export type AnnalKind = 'age' | 'invention' | 'monument' | 'custom' | 'passing' | 'winter' | 'name' | 'colony' | 'rank' | 'pioneers';
 
 /** One entry of the chronicle the people keep once they write. */
 export interface Annal {
@@ -327,10 +408,17 @@ export interface GameState {
   works: Monument[];
   /** Their annals, oldest first; empty until they write. */
   chronicle: Annal[];
-  /** The daughter village, once founded. */
-  colony: Colony | null;
-  /** A founding decided upon, not yet set off. */
+  /** A departure of pioneers decided upon, not yet set off. */
   expedition: Expedition | null;
+  /**
+   * Those of the home settlement nobody sees: the settlers on screen are a sample that stands
+   * for everyone, and the real population is their number plus this crowd. Never negative.
+   */
+  crowd: number;
+  /** Index of the home settlement's rank in the ladder (`ranks.ts`); never goes down. */
+  rank: number;
+  /** The wider world: map, daughter settlements, pioneers on the road. */
+  realm: Realm;
   /** Index of the age of their history they are in; -1 before writing. */
   era: number;
   /** True when the winter under way has been a hard one: worth a line in the annals come spring. */
@@ -355,4 +443,10 @@ export type GameEvent =
   | { type: 'happening'; kind: HappeningKind }
   | { type: 'farewell'; name: string }
   | { type: 'colony'; name: string }
+  /** The home settlement climbed a rank. */
+  | { type: 'rank'; rank: number; name: string }
+  /** Pioneers leave the home village: who walks away (for the farewell scene) and along which tiles. */
+  | { type: 'departure'; walkers: Array<{ name: string; look: Settler['look'] }>; route: number[]; bySea: boolean }
+  /** Something happened to pioneers on the road. */
+  | { type: 'incident'; kind: IncidentKind }
   | { type: 'trade'; x: number; y: number };

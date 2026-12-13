@@ -15,10 +15,39 @@ depuis le Bureau ou le menu Démarrer. Rien d'autre à installer ; il se désins
 paramètres de Windows. Une version portable sans installation existe aussi
 (`PetitPeuple-win-x64.zip`). Rien n'est signé : Windows peut afficher un avertissement.
 
+**Mise à jour automatique.** À chaque lancement, le jeu demande à GitHub quelle est la dernière
+version. S'il en existe une plus récente, il la télécharge, vérifie son empreinte SHA-256 publiée
+par GitHub, l'installe et se relance tout seul. La version installée par le MSI demande alors les
+droits administrateur ; la version portable se remplace sans rien demander. Sans réseau, ou si
+l'installation est refusée, le jeu démarre tel qu'il est et ne réessaie pas cette version de
+lui-même. Pour s'en passer : variable d'environnement `NO_UPDATE=1`. Le village enregistré n'est
+jamais touché.
+
 Chaque push sur `main` passe les tests, construit les paquets et l'installeur MSI, les essaie sur une vraie
 machine Windows (installation, lancement, désinstallation), puis publie une version avec semantic-release si les commits le demandent
 (`feat:` pour une nouveauté, `fix:` pour une correction, selon les
 [Conventional Commits](https://www.conventionalcommits.org/fr/)).
+
+## Sauvegardes
+
+Les parties sont enregistrées **sur l'ordinateur**, par le petit serveur du jeu, et non plus seulement
+dans le navigateur : `%APPDATA%\PetitPeuple\saves` sous Windows, `~/.local/share/petit-peuple/saves`
+sous Linux, `~/Library/Application Support/PetitPeuple/saves` sous macOS.
+
+- **Reprise** : la partie en cours est écrite toutes les 5 secondes, et quand l'onglet est masqué ou
+  fermé. Au lancement, le jeu reprend la plus récente, même depuis un autre navigateur.
+- **Automatiques** : trois sauvegardes tournantes par monde, une toutes les 5 minutes, pour revenir
+  en arrière.
+- **Manuelles** : bouton 💾 ou `Ctrl+S`, avec un nom ; elles restent jusqu'à ce qu'on les supprime.
+- **Enregistrer et quitter** : écrit la partie, attend la confirmation du disque, puis arrête le jeu.
+- **Export / import** d'une partie dans un fichier, pour la copier sur une autre machine.
+
+Chaque écriture passe par un fichier temporaire vidé sur le disque puis renommé : une coupure laisse
+l'ancienne sauvegarde ou la nouvelle, jamais un mélange. La version précédente est gardée en secours
+(`.bak`), chaque fichier porte l'empreinte de son contenu, et un fichier abîmé est remplacé par son
+secours à la lecture. Une partie supprimée passe d'abord par une corbeille (les 10 dernières). Les
+réglages (esprit choisi, suivi de consommation, son) suivent le même chemin. Le stockage du navigateur
+reste en filet de sécurité.
 
 ## Lancer
 
@@ -28,6 +57,7 @@ pnpm start      # construit le jeu, le sert avec son relais LLM et ouvre le navi
 pnpm dev        # développement, http://localhost:5173
 pnpm test       # simulation, couche LLM (faux serveur local), son, rythme
 pnpm pacing     # frise mesurée d'une partie, par profil de joueur
+pnpm pacing:long  # le long jeu : heures simulées pour atteindre chaque rang
 ```
 
 `pnpm start` sert le jeu sur http://localhost:4173/ (port suivant s'il est pris ; `PORT=5000`
@@ -161,11 +191,80 @@ articulé, agriculture, écriture.
 Le catalogue historique épuisé, le peuple choisit lui-même sa voie. Une direction peut être une
 invention, une coutume, un **bâtiment** qu'ils construisent vraiment (neuf formes dessinées :
 tour, marché, forge, grande salle, bibliothèque, puits, ponton, statue, jardin), ou la fondation
-d'un **village-fille** ailleurs sur l'île, qui commerce ensuite par caravane ou par barque. Noms
-et descriptions sont libres ; forme, spécialité et effet viennent de listes fermées. Sans LLM,
-le jeu suit ses propres listes.
+d'un **village-fille** : le départ de quelques **pionniers**. Noms et descriptions sont libres ;
+forme, spécialité et effet viennent de listes fermées. Sans LLM, le jeu suit ses propres listes.
 
 ![Le village-fille et sa caravane](docs/village-fille.png)
+
+## Du campement à la mégalopole
+
+Les colons que l'on voit sont un **échantillon** : tant que le lieu est petit, ils sont tout le
+monde ; dès qu'ils écrivent, une population bien plus nombreuse grandit derrière eux (jusqu'à
+quarante visages à l'écran, des millions d'habitants dans le compteur). Elle croît au rythme de ce
+que le village visible réussit vraiment : réserves, place pour les garder, humeur, toits, santé,
+saison, et tout ce qu'ils ont inventé pour mieux manger, garder et travailler. Les malheurs la
+ralentissent, jamais ils ne la font reculer.
+
+Le foyer gravit une **échelle de neuf rangs** (`src/sim/ranks.ts`). Chaque rang demande une
+population *et* quelque chose qui existe déjà dans le jeu ; arrivé au seuil sans l'avoir, le
+peuple plafonne, le dit dans une prière, et son conseil finit par décider seul de bâtir ce qui
+manque. Le village s'étoffe à l'écran à chaque marche (sentiers, rues pavées et enceinte, maisons
+à étages, ligne de toits à l'horizon) et le peuple se renomme.
+
+| Rang | Seuil | Il faut aussi | Ce que dit la fiche (source vérifiée en ligne) |
+| --- | --- | --- | --- |
+| ⛺ campement | — | — | bandes de chasseurs-cueilleurs : 28 adultes en moyenne sur 32 sociétés ([Hill et al. 2011](https://carta.anthropogeny.org/node/311043)) |
+| 🔥 tribu | 6 | le feu | le « nombre de Dunbar » (150), hypothèse débattue ([Lindenfors et al. 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230/)) |
+| 🛖 hameau | 10 | les abris | hameaux natoufiens d'Eynan, 50 à 80 personnes ([Bar-Yosef 1986](http://nrs.harvard.edu/urn-3:HUL.InstRepos:12211567)) |
+| 🏡 village | 16 | agriculture, greniers | Çatalhöyük : 2 800 à 10 000 habitants, ou 600 à 800 selon une étude de 2024 ([Archaeology Magazine](https://archaeology.org/news/2024/05/21/240522-turkey-catalhoeyuek-population/)) |
+| 🧺 bourg | 150 | écriture, un marché | Tell Brak, 50 ha, 5 500 à 8 250 habitants ([Oates et al. 2007](http://nrs.harvard.edu/urn-3:HUL.InstRepos:4269009), [McMahon 2020](https://link.springer.com/article/10.1007/s10814-019-09136-7)) |
+| 🏘️ ville | 2 500 | un puits, 2 villages-filles | le mur et la tour de Jéricho, vers 8000 av. J.-C. ([Bar-Yosef 1986](http://nrs.harvard.edu/urn-3:HUL.InstRepos:12211567)) |
+| 🏛️ cité | 40 000 | une grande halle, 4 filles dont un bourg | Uruk, 250 ha, quelque 50 000 habitants ([McMahon 2020](https://link.springer.com/article/10.1007/s10814-019-09136-7), [LWL-Museum](https://www.lwl.org/uruk/start_html/html/3xx/uruk-ausstellung/die-ausstellung/stadt-und-buerokratie-lang=en.html)) |
+| 🌆 métropole | 1 000 000 | une maison des écrits, 7 filles dont 2 villes | la « cité-mère » ; Rome, un million ou 450 000 ([Storey 1997](https://doi.org/10.1017/S0003598X00085859)) ; Chang'an ([Univ. of Washington](https://depts.washington.edu/silkroad/exhibit/tang/essay2.html)) |
+| 🌃 mégalopole | 20 000 000 | 10 filles dont 3 cités | Gottmann, 1961 : 37 millions d'habitants du New Hampshire à la Virginie ([EBSCO](https://www.ebsco.com/research-starters/social-sciences-and-humanities/megalopolis)) |
+
+Le jeu est une miniature (deux êtres fondent une civilisation) : les premiers seuils le sont
+aussi, et chaque fiche donne les vrais chiffres avec leur incertitude.
+
+### Les pionniers et la carte du monde
+
+Au-delà de l'île, un monde tiré de la graine : une trentaine de sites (côte, vallée du fleuve,
+plaine, forêt, collines, île), chacun avec sa fertilité, sa spécialité et le rang qu'il peut
+porter. Quand un foyer se sent à l'étroit pour son rang et qu'il en a les moyens, des **pionniers**
+se préparent : ils prennent des provisions, attendent un beau matin (jamais en hiver, jamais
+pendant un malheur), voyagent quelques jours en radeau ou en barque (plus rapide ; les îles demandent un
+ponton), et fondent un village sur le meilleur site libre, ou renforcent un village-fille encore
+fragile. Les filles grandissent, gravissent les mêmes rangs un pas derrière leur mère, et envoient
+à leur tour leurs pionniers : le peuple se répand de site en site.
+
+- Depuis le village, un départ est **personnel** : de jeunes adultes que l'on connaît (les couples
+  ensemble, jamais un ancien, la voix du sanctuaire ni un parent de jeune enfant) s'en vont sous
+  les yeux de tous, leurs familles en gardent le souvenir, et leurs noms restent ceux des
+  fondateurs. Jamais pendant ton absence, jamais en dessous de seize visages. À partir de la
+  ville, les départs ne sont plus que des nombres et une ligne du journal.
+- En chemin, des **aléas** doux et bornés : un orage ou une rivière en crue retardent d'une
+  demi-journée au plus, un bon présage fait presser le pas. Personne ne se perd.
+- **Ton rôle** : ils décident seuls, mais tu peux leur dire où aller (au sanctuaire en texte
+  libre, ou sur la carte : le LLM, ou les mots-clés sans lui, ramène ta phrase à l'un des six
+  genres de lieu) et **bénir** leur départ (40 ✨ : ils voyagent plus vite et s'installent plus
+  nombreux). Ils prient pour cela : « Où devons-nous aller ? », « La terre est dure ici… ».
+- Les villages **commercent** avec le foyer par caravane ou par barque ; toutes routes
+  confondues, jamais plus de trois caravanes pleines par jour, et jamais au-delà des réserves.
+- Leurs **noms** sont demandés au LLM en une seule requête pour tous les lieux en attente,
+  pendant le voyage ; sans réponse, le jeu puise dans ses propres listes.
+- La **« Carte du monde »** (bouton 🗺️) montre terres et mers, sites, villages avec leur rang,
+  routes, pionniers et caravanes en mouvement ; un clic ouvre la fiche d'un lieu.
+
+De proche en proche, l'agriculture a traversé l'Europe à 0,6–1,3 km par an
+([Pinhasi, Fort & Ammerman 2005](https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.0030410)).
+
+**Le long jeu, mesuré** (`pnpm pacing:long`, sans LLM, plusieurs graines) :
+le bourg vient vers 2 h 45 de jeu, la ville vers 4 h 40, la cité vers 9 h 30, la métropole vers
+19 h et la mégalopole vers 35 h (médianes sur quatre graines, à une demi-heure près) ; la première
+fille est fondée vers 2 h, la cinquième vers 4 h 30, et tous les sites sont habités vers 12 h. Ce
+sont des heures de jeu simulé : le rattrapage hors ligne en rend deux au plus par absence, si bien
+que les derniers rangs se gagnent sur des jours. Un peuple laissé seul après l'écriture avance au
+même pas : passé l'écriture, le créateur guide et bénit, il ne presse plus.
 
 ## Architecture
 
@@ -173,9 +272,10 @@ le jeu suit ses propres listes.
 | --- | --- |
 | `src/sim/` | Simulation pure et déterministe (aucun DOM) : monde, colons (`people.ts`), saisons et aléas (`seasons.ts`, `life.ts`), histoire après l'écriture (`history.ts`), sauvegarde. Tout l'état est un objet JSON. |
 | `src/sim/catalog.ts` | Savoirs et outils, en données, avec dates, faits et coûts. |
+| `src/sim/ranks.ts`, `src/sim/realm.ts` | Rangs et population au-delà des colons visibles ; carte du monde, villages-filles, pionniers, commerce. |
 | `src/llm/` | Détection, client, esprit (`Mind`), répliques par lots (`chatter.ts`), chronique (`scribe.ts`), consommation (`usage.ts`). |
 | `server/` | Relais LLM (`relay.ts`), outils en ligne de commande (`cli-agents.ts`), serveur autonome (`standalone.ts`). |
-| `src/render/` | Rendu isométrique Canvas 2D, entièrement dessiné en code. |
+| `src/render/` | Rendu isométrique Canvas 2D, entièrement dessiné en code ; la carte du monde (`worldmap.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/ui/` | Interface DOM autour du canvas. |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |

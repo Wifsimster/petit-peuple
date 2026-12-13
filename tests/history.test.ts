@@ -34,6 +34,7 @@ import {
   tickHistory,
   tradeAmount,
 } from '../src/sim/history';
+import { localDaughter } from '../src/sim/realm';
 import { deserialize, serialize } from '../src/sim/save';
 import { DAY_LENGTH, SEASON_LENGTH } from '../src/sim/seasons';
 import { ADULT_AGE, addIdeas, createGame, inventionCount, namePeople, proposeFallback, proposeQuest, step, stockCap } from '../src/sim/sim';
@@ -330,7 +331,7 @@ describe('a daughter village', () => {
     const events = conclude(state, COLONY);
     expect(events.some((e) => e.type === 'invent')).toBe(true);
     expect(state.expedition).toEqual({ name: 'Port-Lilas', desc: 'Un hameau de pêcheurs.', by: 'llm', speciality: 'fishers' });
-    expect(state.colony).toBeNull();
+    expect(localDaughter(state)).toBeNull();
     expect(foundingBlock(state)).toBeNull();
     // Only one is ever founded: nothing else of the kind is accepted meanwhile.
     expect(colonyReady(state)).toBe(false);
@@ -342,7 +343,7 @@ describe('a daughter village', () => {
       const pop = copy.settlers.length;
       const block = foundingBlock(copy);
       expect(foundColony(copy, [])).toBe(false);
-      expect(copy.colony).toBeNull();
+      expect(localDaughter(copy)).toBeNull();
       expect(copy.settlers.length).toBe(pop);
       return block;
     };
@@ -367,7 +368,7 @@ describe('a daughter village', () => {
     const leaving = colonists(state).map((s) => s.name);
     const stock = { ...state.stock };
     const events = play(state, 2);
-    const colony = state.colony!;
+    const colony = localDaughter(state)!;
     expect(colony).not.toBeNull();
     expect(state.expedition).toBeNull();
     expect(events.filter((e) => e.type === 'colony')).toEqual([{ type: 'colony', name: 'Port-Lilas' }]);
@@ -380,10 +381,10 @@ describe('a daughter village', () => {
     expect(state.stock.food).toBeGreaterThanOrEqual(state.settlers.length * 4);
     expect(state.stock.wood).toBeLessThanOrEqual(stock.wood - COLONY_PROVISIONS.wood);
     // Far from the camp, on land, at the end of a path that starts in the village.
-    expect(Math.hypot(colony.x - state.camp.x, colony.y - state.camp.y)).toBeGreaterThanOrEqual(11);
+    expect(Math.hypot(colony.local!.x - state.camp.x, colony.local!.y - state.camp.y)).toBeGreaterThanOrEqual(11);
     expect(colony.overseas).toBe(false);
-    expect(colony.route[0]).toBe(state.camp.y * state.w + state.camp.x);
-    expect(colony.route.at(-1)).toBe(colony.y * state.w + colony.x);
+    expect(colony.local!.route[0]).toBe(state.camp.y * state.w + state.camp.x);
+    expect(colony.local!.route.at(-1)).toBe(colony.local!.y * state.w + colony.local!.x);
     expect(state.chronicle.at(-1)).toMatchObject({ kind: 'colony' });
     expect(state.chronicle.at(-1)!.fact).toContain('Port-Lilas');
     // Once and for all.
@@ -393,16 +394,16 @@ describe('a daughter village', () => {
     // Nobody builds on the hamlet.
     state.works.push({ ...TOWER, shape: 'tower' });
     play(state, 3);
-    for (const b of state.buildings) expect(Math.max(Math.abs(b.x - colony.x), Math.abs(b.y - colony.y))).toBeGreaterThan(1);
+    for (const b of state.buildings) expect(Math.max(Math.abs(b.x - colony.local!.x), Math.abs(b.y - colony.local!.y))).toBeGreaterThan(1);
     // It travels in a save.
-    expect(deserialize(serialize(state))!.colony).toEqual(state.colony);
+    expect(localDaughter(deserialize(serialize(state))!)).toEqual(localDaughter(state));
   });
 
   it('grows slowly, up to a ceiling', () => {
     const state = town();
     conclude(state, COLONY);
     play(state, 2);
-    const colony = state.colony!;
+    const colony = localDaughter(state)!;
     const before = colony.pop;
     for (let i = 0; i < DAY_LENGTH; i++) tickHistory(state, []);
     expect(colony.pop - before).toBeGreaterThan(0.2);
@@ -420,7 +421,7 @@ describe('a daughter village', () => {
       const state = town();
       conclude(state, { ...COLONY, speciality });
       play(state, 2);
-      state.colony!.pop = COLONY_MAX_POP;
+      localDaughter(state)!.pop = COLONY_MAX_POP;
       state.time = DAY_LENGTH * 2.6;
       // Room in the stores, so that what comes in can be counted.
       state.stock = { food: 10, wood: 10, stone: 10 };
@@ -433,7 +434,7 @@ describe('a daughter village', () => {
     for (const speciality of SPECIALITY_IDS) {
       const { state, events, before } = gains(speciality, (s) => s.settlers.forEach((o) => (o.mood = 50)));
       expect(events.filter((e) => e.type === 'trade').length, speciality).toBe(1);
-      expect(state.colony!.trades).toBe(1);
+      expect(localDaughter(state)!.trades).toBe(1);
       const got = (['food', 'wood', 'stone'] as const).map((res) => state.stock[res] - before.stock[res]);
       const mood = state.settlers[0]!.mood - before.settlers[0]!.mood;
       // One modest gift, of one kind only.
@@ -447,24 +448,24 @@ describe('a daughter village', () => {
       // The same evening, nothing more.
       state.time += 5;
       tickHistory(state, events);
-      expect(state.colony!.trades).toBe(1);
+      expect(localDaughter(state)!.trades).toBe(1);
       state.time += DAY_LENGTH;
       tickHistory(state, events);
-      expect(state.colony!.trades).toBe(2);
+      expect(localDaughter(state)!.trades).toBe(2);
     }
     // A full store stays full.
     const full = gains('farmers', (s) => (s.stock.food = stockCap(s)));
     expect(full.state.stock.food).toBe(stockCap(full.state));
     // Not before the caravan is back, nor through the snow.
-    expect(gains('farmers', (s) => (s.time = DAY_LENGTH * 2.3)).state.colony!.trades).toBe(0);
-    expect(gains('farmers', (s) => (s.time = SEASON_LENGTH * 3 + DAY_LENGTH * 0.7)).state.colony!.trades).toBe(0);
+    expect(gains('farmers', (s) => (s.time = DAY_LENGTH * 2.3)).state.realm.settlements[0]!.trades).toBe(0);
+    expect(gains('farmers', (s) => (s.time = SEASON_LENGTH * 3 + DAY_LENGTH * 0.7)).state.realm.settlements[0]!.trades).toBe(0);
   });
 
   it('shows its caravan on the way there and back', () => {
     const state = town();
     conclude(state, COLONY);
     play(state, 2);
-    const colony = state.colony!;
+    const colony = localDaughter(state)!;
     // Nobody travels on the day of the founding.
     state.time = DAY_LENGTH * 0.2;
     expect(caravanAt(state)).toBeNull();
@@ -477,7 +478,7 @@ describe('a daughter village', () => {
     const half = at(0.2)!;
     expect(Math.hypot(half.x - state.camp.x, half.y - state.camp.y)).toBeGreaterThan(2);
     const there = at(0.2999)!;
-    expect(Math.hypot(there.x - colony.x, there.y - colony.y)).toBeLessThan(1);
+    expect(Math.hypot(there.x - colony.local!.x, there.y - colony.local!.y)).toBeLessThan(1);
     expect(at(0.33)).toBeNull();
     expect(at(0.45)).toMatchObject({ back: true });
     expect(at(0.6)).toBeNull();
@@ -508,10 +509,10 @@ describe('a daughter village', () => {
     conclude(state, { ...COLONY, speciality: undefined });
     state.time = DAY_LENGTH * 3;
     play(state, 2);
-    const colony = state.colony!;
+    const colony = localDaughter(state)!;
     expect(colony.overseas).toBe(true);
-    expect(colony.route.length).toBeGreaterThan(3);
-    for (const i of colony.route) expect(state.tiles[i]!.terrain).toBe('water');
+    expect(colony.local!.route.length).toBeGreaterThan(3);
+    for (const i of colony.local!.route) expect(state.tiles[i]!.terrain).toBe('water');
     state.time = DAY_LENGTH * 6.2;
     expect(caravanAt(state)).toMatchObject({ boat: true, back: false });
   });
@@ -521,9 +522,10 @@ describe('older saves and odd saves', () => {
   it('gives a save from before History what it lacks', () => {
     const state = town();
     const old = JSON.parse(serialize(state)) as Record<string, unknown>;
-    for (const key of ['works', 'chronicle', 'colony', 'expedition', 'era', 'hardWinter', 'seasonMark', 'passingMark']) delete old[key];
+    for (const key of ['works', 'chronicle', 'realm', 'crowd', 'rank', 'expedition', 'era', 'hardWinter', 'seasonMark', 'passingMark']) delete old[key];
     const loaded = deserialize(JSON.stringify(old))!;
-    expect(loaded).toMatchObject({ works: [], chronicle: [], colony: null, expedition: null, era: -1, hardWinter: false, seasonMark: 0, passingMark: 0 });
+    expect(localDaughter(loaded)).toBeNull();
+    expect(loaded).toMatchObject({ works: [], chronicle: [], crowd: 0, expedition: null, era: -1, hardWinter: false, seasonMark: 0, passingMark: 0 });
     // They already write: their annals open on the first day back.
     play(loaded, 2);
     expect(loaded.era).toBe(0);
@@ -542,20 +544,21 @@ describe('older saves and odd saves', () => {
     (raw.works[0] as { effect: string }).effect = 'gold';
     raw.works.push(null as never);
     (raw.buildings.at(-1)!.monument as { shape: string }).shape = 'rocket';
-    (raw.colony as { speciality: string }).speciality = 'pirates';
-    raw.colony!.pop = 9999;
-    raw.colony!.route.push(-4, 1e9);
+    const rawColony = raw.realm.settlements[0]!;
+    (rawColony as { speciality: string }).speciality = 'pirates';
+    rawColony.pop = 9999;
+    rawColony.local!.route.push(-4, 1e9);
     raw.chronicle.push({ id: 1, time: 0 } as never);
     for (let i = 0; i < 200; i++) raw.chronicle.push({ id: 1000 + i, time: 1, kind: 'invention', fact: `Fait ${i}` });
     const loaded = deserialize(JSON.stringify(raw))!;
     expect(loaded.works).toEqual([{ name: TOWER.name, desc: TOWER.desc, effect: 'ideas', by: 'llm', shape: 'library' }]);
     expect(loaded.buildings.at(-1)!.monument!.shape).toBe('library');
-    expect(loaded.colony).toMatchObject({ speciality: 'farmers', pop: COLONY_MAX_POP });
-    expect(loaded.colony!.route).toEqual(state.colony!.route);
+    expect(localDaughter(loaded)).toMatchObject({ speciality: 'farmers', pop: COLONY_MAX_POP });
+    expect(localDaughter(loaded)!.local!.route).toEqual(localDaughter(state)!.local!.route);
     expect(loaded.chronicle.length).toBe(CHRONICLE_MAX);
     // A village that makes no sense is simply not there.
-    raw.colony!.x = -5;
-    expect(deserialize(JSON.stringify(raw))!.colony).toBeNull();
+    rawColony.local!.x = -5;
+    expect(localDaughter(deserialize(JSON.stringify(raw))!)).toBeNull();
     // And the game goes on.
     play(loaded, 5);
   });

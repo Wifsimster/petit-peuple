@@ -20,15 +20,18 @@ import {
   parseDirection,
   parseIntent,
   parseMurmurs,
+  parsePlaces,
   pickModel,
   portrait,
   situation,
   speechStyle,
 } from '../src/llm/mind';
+import { Namer } from '../src/llm/namer';
 import { Scribe } from '../src/llm/scribe';
+import { BLESS_COST, addSettlement, pendingPlaces, sendParty } from '../src/sim/realm';
 import { chronicle, pendingAnnals } from '../src/sim/history';
 import { TALKS, emptyBook, parseBook } from '../src/llm/usage';
-import { applyIntent } from '../src/sim/creator';
+import { applyCommunion, applyIntent } from '../src/sim/creator';
 import { CRAFTS, TRAITS, remember } from '../src/sim/people';
 import { createGame, growthBlock, isNight, knows, mindStage, say, teach } from '../src/sim/sim';
 import type { GameEvent, GameState } from '../src/sim/types';
@@ -249,14 +252,14 @@ describe('a mind that grows with the civilisation', () => {
     state.ancestors.push({ name: 'Mamie Lune' } as never);
     state.happening = { kind: 'storm', until: state.time + 60 } as never;
     state.buildings.push({ id: 900, kind: 'monument', x: 1, y: 1, progress: 1, fuel: 0, growth: 0, monument: { name: 'Tour du guet', desc: 'x', effect: 'ideas', by: 'llm', shape: 'tower' } });
-    state.colony = { name: 'Port-Lilas', desc: '', by: 'llm', x: 2, y: 2, founded: 0, founders: [], pop: 7.4, speciality: 'fishers', overseas: false, route: [], lastTrade: 0, trades: 3 };
+    state.realm.settlements.push({ id: 1, site: 0, name: 'Port-Lilas', desc: '', by: 'llm', founded: 0, founders: [], parent: 0, pop: 7.4, rank: 0, speciality: 'fishers', overseas: false, local: { x: 2, y: 2, route: [] }, lastTrade: 0, trades: 3, lastDeparture: 0 });
     const full = situation(state, EFFORTS[3]);
     for (const word of ['Tour du guet', 'Port-Lilas', 'Mamie Lune', state.settlers[0]!.name]) expect(full, word).toContain(word);
     expect(full.length - plain.length).toBeLessThan(500);
     // A cold and white hair show on the settler's own card, without « il » nor « elle ».
     expect(portrait(state, state.settlers[0]!)).toMatch(/ancien·ne|cheveux blancs/);
     const road = crossroads(state);
-    expect(road).toContain('déjà fondé');
+    expect(road).toContain('pionniers');
     expect(road).not.toContain('tower,');
     expect(road).toContain('garden');
   });
@@ -968,6 +971,108 @@ describe('a local server', () => {
     }
     expect(bodies.length).toBe(before + 2);
     expect(state.chronicle[0]!.text).toBeUndefined();
+  });
+
+  it('names several places to come in one request, and nothing when capped', async () => {
+    const mind = await connected();
+    const state = createGame(6);
+    state.known.push('writing');
+    state.expedition = { name: '', desc: '', by: 'game', speciality: null };
+    const coast = state.realm.sites.find((s) => s.kind === 'coast')!;
+    const hills = state.realm.sites.find((s) => s.kind === 'hills')!;
+    sendParty(state, 0, { site: coast.id, join: null, bySea: false }, { size: 4, founders: ['Ada'] });
+    sendParty(state, 0, { site: hills.id, join: null, bySea: false }, { size: 30 });
+    const pending = pendingPlaces(state);
+    expect(pending.map((p) => p.key)).toEqual(['expedition', 'party:1', 'party:2']);
+    answer = '{"lieux":[{"n":1,"name":"Val-des-Lucioles.","desc":"Un vallon où dansent les lucioles."},{"n":2,"name":"Port-Corail 🐚","desc":"x"},{"n":3,"name":"Port-Corail"},{"n":9,"name":"Nulle-Part"}]}';
+    const before = bodies.length;
+    const namer = new Namer(0);
+    expect(await namer.name(state, mind)).toBe(2);
+    // One request for the three places, with the kind of each place in the user message and stable rules in the system prompt.
+    expect(bodies.length).toBe(before + 1);
+    expect(lastBody().messages?.[0]?.content).toContain('"lieux"');
+    const user = lastBody().messages?.[1]?.content ?? '';
+    for (const word of ['Lieu n° 1', 'Lieu n° 2', 'Lieu n° 3', 'côte', 'collines']) expect(user, word).toContain(word);
+    expect(state.expedition.name).toBe('Val-des-Lucioles');
+    expect(state.expedition.by).toBe('llm');
+    expect(state.realm.parties[0]!.name).toBe('Port-Corail');
+    // The same name twice is refused: the third place keeps waiting for the game's own list.
+    expect(state.realm.parties[1]!.name).toBe('');
+    // Asked once only, whatever came back.
+    namer.tick(600);
+    expect(await namer.name(state, mind)).toBe(0);
+    expect(bodies.length).toBe(before + 1);
+    // Nothing is sent once the day's limit is reached, nor without a model.
+    sendParty(state, 0, { site: state.realm.sites.find((s) => s.kind === 'plain')!.id, join: null, bySea: false }, { size: 9 });
+    mind.book.limit = 50;
+    mind.book.today.fake = { requests: 50, input: 0, output: 0, cost: 0 };
+    namer.tick(600);
+    expect(await namer.name(state, mind)).toBe(0);
+    expect(await mind.placeNames(state, pendingPlaces(state))).toEqual([]);
+    expect(bodies.length).toBe(before + 1);
+    mind.book.limit = 0;
+    answer = 'rien du tout';
+    expect(await mind.placeNames(state, pendingPlaces(state))).toEqual([]);
+    expect(parsePlaces('[{"nom":"Bois-Chantant"}]', pendingPlaces(state))).toEqual([{ key: 'party:2', name: 'Bois-Chantant', desc: '' }]);
+  });
+
+  it('maps the creator’s words about pioneers to a closed kind of place, with or without a model', async () => {
+    const mind = await connected();
+    const state = createGame(6);
+    const speaker = state.settlers[0]!;
+    // Before they write there are no pioneers: the words are plain conversation.
+    answer = '{"id":null,"idea":null,"pioneers":"coast","reply":"La mer ?"}';
+    expect((await mind.commune(state, 'Allez vers la mer', speaker, false)).pioneers).toBe('coast');
+    expect(lastBody().messages?.[1]?.content).not.toContain('Pionniers :');
+    state.known.push('writing');
+    state.expedition = { name: '', desc: '', by: 'game', speciality: null };
+    answer = '{"id":null,"idea":null,"pioneers":"les collines","reply":"Là-haut ? Nous irons !"}';
+    const c = await mind.commune(state, 'Que les pionniers montent là où la pierre affleure', speaker, false);
+    expect(c).toMatchObject({ by: 'llm', target: null, idea: null, pioneers: 'hills' });
+    expect(lastBody().messages?.[0]?.content).toContain('"pioneers"');
+    expect(lastBody().messages?.[1]?.content).toContain('Pionniers : le peuple en envoie fonder des villages, un départ se prépare.');
+    answer = '{"id":null,"idea":null,"pioneers":"bless","reply":"Merci !"}';
+    expect((await mind.commune(state, 'Je bénis ceux qui partent', speaker, false)).pioneers).toBe('bless');
+    // An unknown place is no place; a lesson stays a lesson.
+    answer = '{"id":null,"idea":null,"pioneers":"la lune","reply":"Oh ?"}';
+    expect((await mind.commune(state, 'Bonjour vous', speaker, false)).pioneers).toBeUndefined();
+    answer = '{"id":"fishing","pioneers":"coast","reply":"Glou !"}';
+    expect((await mind.commune(state, 'Pêchez en mer', speaker, false)).pioneers).toBeUndefined();
+    // A model that forgot the field: the plain words still count.
+    answer = '{"id":null,"idea":null,"reply":"D’accord !"}';
+    expect((await mind.commune(state, 'Pionniers, partez vers la grande forêt', speaker, false)).pioneers).toBe('forest');
+    mind.choose(INSTINCT);
+    const before = bodies.length;
+    expect((await mind.commune(state, 'Pionniers, allez fonder un village sur une île', speaker, false)).pioneers).toBe('island');
+    expect((await mind.commune(state, 'Je vous bénis, pionniers, bonne route', speaker, false)).pioneers).toBe('bless');
+    expect((await mind.commune(state, 'Comment allez-vous ce matin ?', speaker, false)).pioneers).toBeUndefined();
+    expect(bodies.length).toBe(before);
+    // The simulation then does the rest, from its closed list.
+    const events: GameEvent[] = [];
+    expect(applyCommunion(state, { target: null, reply: '', idea: null, pioneers: 'island' }, speaker.id, events)).toBe('steered');
+    expect(state.realm.wish).toBe('island');
+    state.inspiration = 100;
+    expect(applyCommunion(state, { target: null, reply: '', idea: null, pioneers: 'bless' }, speaker.id, events)).toBe('blessed');
+    expect(state.expedition.blessed).toBe(true);
+    expect(state.inspiration).toBe(100 - BLESS_COST);
+    expect(state.chat.some((l) => l.text.includes('vers une île'))).toBe(true);
+  });
+
+  it('tells the model the rank, the real population, the realm and the pioneers on the road', () => {
+    const state = createGame(6);
+    expect(situation(state, EFFORTS[0])).not.toContain('pionniers');
+    state.known.push('writing');
+    state.rank = 4;
+    state.crowd = 1500;
+    const plain = state.realm.sites.find((s) => s.kind === 'plain')!;
+    addSettlement(state, { site: plain.id, name: 'Val-Fleuri', desc: '', by: 'game', founded: 0, founders: ['Ada', 'Léo'], parent: 0, pop: 320, speciality: 'farmers', overseas: false });
+    sendParty(state, 0, { site: state.realm.sites.find((s) => s.kind === 'forest')!.id, join: null, bySea: false }, { size: 12, founders: ['Mia'] });
+    const text = situation(state, EFFORTS[3]);
+    for (const word of ['un bourg', '1 502 habitants en tout', 'Val-Fleuri', 'un village de 320', 'en route vers la forêt', 'Mia']) expect(text, word).toContain(word);
+    const road = crossroads(state);
+    expect(road).toContain('Leur rang : bourg');
+    expect(road).toContain('Pour devenir une ville');
+    expect(road).toContain('puits');
   });
 });
 

@@ -1,20 +1,17 @@
 import { caravanAt } from '../sim/history';
+import { localDaughter } from '../sim/realm';
 import { seasonOf } from '../sim/seasons';
 import { ADULT_AGE, BUILDINGS, NIGHT_START, dayPhase } from '../sim/sim';
 import type { Ancestor, Building, Colony, GameEvent, GameState, ResourceNode, SeasonId, Settler, Speciality, Tile } from '../sim/types';
+import { SNOW, SNOW_SHADE, TH, TW, blob, diamond, hash, outline, roundRect, shadow, snowCap, toScreenX, toScreenY, type Ctx } from './shapes';
+import { CITY } from '../sim/ranks';
+import { METROPOLIS, buildTownscape, drawGate, drawLamp, drawStall, drawWallPiece, drawWallTower, glowSprite, townKey, type Townscape } from './village';
 
-/** Size of a tile on screen, in world pixels. */
-export const TW = 64;
-export const TH = 32;
-
-type Ctx = CanvasRenderingContext2D;
+export { TH, TW };
 
 const SKIN = ['#ffd9b8', '#f3c29b', '#d9a074', '#a8744f'];
 const HAIR = ['#5a3a22', '#2e2a28', '#c98a3a', '#e8c66a', '#a14a2a', '#8d8d99'];
 const TUNIC = ['#e4572e', '#4f86c6', '#76b041', '#e8a93a', '#a56cc1', '#3fb8af', '#e77fa1', '#8a6f4d'];
-const OUTLINE = 'rgba(70, 45, 30, 0.6)';
-const SNOW = '#f6fafd';
-const SNOW_SHADE = '#dbe7f0';
 /** An elder's hair, whatever colour it used to be. */
 const WHITE_HAIR = '#f1f1ee';
 /** Leafy trees turn one of these in autumn: [dark, light]. */
@@ -26,68 +23,7 @@ const AUTUMN_LEAVES: ReadonlyArray<readonly [string, string]> = [
 /** Seconds (of real time) over which the ground fades from one season to the next. */
 const SEASON_FADE = 4;
 
-const toScreenX = (x: number, y: number): number => ((x - y) * TW) / 2;
-const toScreenY = (x: number, y: number): number => ((x + y) * TH) / 2;
-
-/** Stable pseudo-random value in [0, 1) for a tile, so decoration never flickers. */
-function hash(x: number, y: number): number {
-  const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return v - Math.floor(v);
-}
-
-function diamond(ctx: Ctx, cx: number, cy: number, scale = 1): void {
-  const hw = (TW / 2) * scale;
-  const hh = (TH / 2) * scale;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - hh);
-  ctx.lineTo(cx + hw, cy);
-  ctx.lineTo(cx, cy + hh);
-  ctx.lineTo(cx - hw, cy);
-  ctx.closePath();
-}
-
-function blob(ctx: Ctx, x: number, y: number, r: number, fill: string): void {
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = fill;
-  ctx.fill();
-}
-
-function shadow(ctx: Ctx, rx: number, ry: number, y = 1): void {
-  ctx.beginPath();
-  ctx.ellipse(0, y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(40, 50, 30, 0.2)';
-  ctx.fill();
-}
-
-function outline(ctx: Ctx, width = 1): void {
-  ctx.lineWidth = width;
-  ctx.strokeStyle = OUTLINE;
-  ctx.stroke();
-}
-
-function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
 // ------------------------------------------------------------ nature
-
-/** A soft white cap, as wide as `w`, sitting on y. */
-function snowCap(ctx: Ctx, x: number, y: number, w: number, thick = 3.5): void {
-  ctx.beginPath();
-  ctx.moveTo(x - w, y);
-  ctx.quadraticCurveTo(x, y - thick * 2.4, x + w, y);
-  ctx.quadraticCurveTo(x + w * 0.5, y + thick * 0.7, x, y + thick * 0.2);
-  ctx.quadraticCurveTo(x - w * 0.5, y + thick * 0.7, x - w, y);
-  ctx.fillStyle = SNOW;
-  ctx.fill();
-}
 
 function drawTree(ctx: Ctx, node: ResourceNode, h: number, t: number, season: SeasonId): void {
   const winter = season === 'winter';
@@ -343,10 +279,42 @@ function drawHut(ctx: Ctx, glow: boolean, snowy: boolean): void {
   }
 }
 
-function drawHouse(ctx: Ctx, glow: boolean, snowy: boolean): void {
+/** Roofs: tiles for nearly everyone; from the city on, a few in slate, ochre or green copper. */
+const ROOF = '#c5593f';
+const ROOFS = ['#6d86a8', '#d19a45', '#5f9a8c', '#b04a3a'] as const;
+const THATCH = '#d9b25e';
+/** How much taller a dwelling is for each floor above the ground. */
+const FLOOR = 13;
+
+/** What a dwelling looks like at this rank: how many floors, which roof, which of its upper windows are lit at night. */
+interface Dwelling {
+  floors: number;
+  roof: string;
+  /** One bit per upper window. */
+  lit: number;
+  /** Its chimney smokes all year round: there is always someone cooking in a big city. */
+  smokes: boolean;
+}
+
+const COTTAGE: Dwelling = { floors: 1, roof: ROOF, lit: 0, smokes: false };
+
+function dwellingOf(b: Building, rank: number, night: boolean): Dwelling {
+  if (b.kind !== 'house' || rank < CITY) return COTTAGE;
+  const v = hash(b.id, 3);
+  const floors = rank > METROPOLIS ? (v < 0.85 ? 3 : 2) : rank === METROPOLIS ? (v < 0.55 ? 3 : 2) : 2;
+  const u = hash(b.id, 11);
+  const roof = u < 0.6 ? ROOF : (ROOFS[Math.floor(hash(3, b.id) * ROOFS.length) % ROOFS.length] as string);
+  let lit = 0;
+  // The people on screen are a sample: the windows upstairs belong to all the others.
+  if (night) for (let i = 0; i < (floors - 1) * 2; i++) if (hash(b.id + i * 7, 17) < 0.62) lit |= 1 << i;
+  return { floors, roof, lit, smokes: rank >= METROPOLIS && hash(b.id, 29) < 0.6 };
+}
+
+function drawHouse(ctx: Ctx, glow: boolean, snowy: boolean, d: Dwelling = COTTAGE): void {
+  const rise = (d.floors - 1) * FLOOR;
   shadow(ctx, 22, 8);
   ctx.fillStyle = '#ece0c8';
-  roundRect(ctx, -16, -19, 32, 22, 2);
+  roundRect(ctx, -16, -19 - rise, 32, 22 + rise, 2);
   ctx.fill();
   outline(ctx, 1.2);
   ctx.fillStyle = 'rgba(150, 135, 110, 0.5)';
@@ -354,6 +322,24 @@ function drawHouse(ctx: Ctx, glow: boolean, snowy: boolean): void {
     roundRect(ctx, x, y, 5, 3, 1);
     ctx.fill();
   }
+  // The floors above: a string course, two small windows, sometimes a box of flowers.
+  for (let f = 1; f < d.floors; f++) {
+    const base = -19 - (f - 1) * FLOOR;
+    ctx.fillStyle = 'rgba(150, 135, 110, 0.55)';
+    ctx.fillRect(-15.4, base - 0.6, 30.8, 1.2);
+    [-10.5, 4].forEach((x, i) => {
+      ctx.fillStyle = d.lit & (1 << ((f - 1) * 2 + i)) ? '#ffd27a' : '#9fd6ea';
+      roundRect(ctx, x, base - 10, 6.5, 6.5, 1.4);
+      ctx.fill();
+      outline(ctx, 0.8);
+      if (!snowy && hash(f * 5 + i, d.floors + x) < 0.4) {
+        blob(ctx, x + 1.2, base - 3, 1.2, '#ff7fa8');
+        blob(ctx, x + 3.3, base - 3.3, 1.2, '#ffe066');
+        blob(ctx, x + 5.3, base - 3, 1.2, '#ff7fa8');
+      }
+    });
+  }
+  ctx.translate(0, -rise);
   ctx.fillStyle = '#a9a39b';
   ctx.fillRect(8, -40, 5, 10);
   ctx.beginPath();
@@ -361,7 +347,7 @@ function drawHouse(ctx: Ctx, glow: boolean, snowy: boolean): void {
   ctx.lineTo(0, -39);
   ctx.lineTo(21, -18);
   ctx.closePath();
-  ctx.fillStyle = '#c5593f';
+  ctx.fillStyle = d.roof;
   ctx.fill();
   outline(ctx, 1.2);
   if (snowy) {
@@ -377,6 +363,7 @@ function drawHouse(ctx: Ctx, glow: boolean, snowy: boolean): void {
     ctx.fill();
     snowCap(ctx, 10.5, -40, 3.2, 1.6);
   }
+  ctx.translate(0, rise);
   ctx.fillStyle = '#6b4426';
   roundRect(ctx, -11, -10, 8, 13, 2);
   ctx.fill();
@@ -384,6 +371,16 @@ function drawHouse(ctx: Ctx, glow: boolean, snowy: boolean): void {
   roundRect(ctx, 3, -11, 8, 7, 1.5);
   ctx.fill();
   outline(ctx, 0.8);
+}
+
+/** In a city nobody lives under a dome of reeds any more: the old huts have become small thatched houses. */
+const THATCHED: Dwelling = { floors: 1, roof: THATCH, lit: 0, smokes: false };
+const COTTAGE_SCALE = 0.84;
+
+function drawCottage(ctx: Ctx, glow: boolean, snowy: boolean): void {
+  ctx.scale(COTTAGE_SCALE, COTTAGE_SCALE);
+  drawHouse(ctx, glow, snowy, THATCHED);
+  ctx.scale(1 / COTTAGE_SCALE, 1 / COTTAGE_SCALE);
 }
 
 function drawFarm(ctx: Ctx, growth: number, built: boolean, snowy: boolean): void {
@@ -1484,15 +1481,17 @@ function drawBoat(ctx: Ctx, t: number, facing: number, load: readonly [string, s
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
   ctx.lineWidth = 1.3;
   ctx.lineCap = 'round';
+  // Whatever fades the whole boat fades its wake too.
+  const alpha = ctx.globalAlpha;
   for (let i = 0; i < 3; i++) {
     const f = (t * 0.9 + i / 3) % 1;
-    ctx.globalAlpha = 1 - f;
+    ctx.globalAlpha = alpha * (1 - f);
     ctx.beginPath();
     ctx.moveTo(-facing * (12 + f * 14) - 4, 3 + i);
     ctx.quadraticCurveTo(-facing * (12 + f * 14), 1 + i, -facing * (12 + f * 14) + 4, 3 + i);
     ctx.stroke();
   }
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = alpha;
   ctx.save();
   ctx.translate(0, bob);
   ctx.rotate(Math.sin(t * 1.4) * 0.05);
@@ -1525,7 +1524,7 @@ function drawBoat(ctx: Ctx, t: number, facing: number, load: readonly [string, s
   ctx.restore();
 }
 
-function drawBuilding(ctx: Ctx, b: Building, t: number, glow: boolean, shrineTier: number, snowy: boolean, aim: readonly [number, number]): void {
+function drawBuilding(ctx: Ctx, b: Building, t: number, glow: boolean, shrineTier: number, snowy: boolean, aim: readonly [number, number], home: Dwelling, rank: number): void {
   const built = b.progress >= 1;
   if (b.kind === 'farm') {
     ctx.globalAlpha = built ? 1 : 0.55;
@@ -1536,8 +1535,8 @@ function drawBuilding(ctx: Ctx, b: Building, t: number, glow: boolean, shrineTie
     ctx.globalAlpha = built ? 1 : b.damaged ? 0.75 : 0.4;
     if (b.damaged) ctx.rotate(-0.07);
     if (b.kind === 'campfire') drawFlame(ctx, t, built && b.fuel > 0);
-    else if (b.kind === 'hut') drawHut(ctx, built && glow, snowy);
-    else if (b.kind === 'house') drawHouse(ctx, built && glow, snowy);
+    else if (b.kind === 'hut') rank >= CITY ? drawCottage(ctx, built && glow, snowy) : drawHut(ctx, built && glow, snowy);
+    else if (b.kind === 'house') drawHouse(ctx, built && glow, snowy, home);
     else if (b.kind === 'shrine') drawShrine(ctx, t, built, shrineTier, snowy);
     else if (b.kind === 'monument') drawMonument(ctx, b, t, glow, snowy, aim);
     else drawGranary(ctx, snowy);
@@ -1545,7 +1544,8 @@ function drawBuilding(ctx: Ctx, b: Building, t: number, glow: boolean, shrineTie
     ctx.globalAlpha = 1;
     // A fire that burns smokes, and in winter every chimney does.
     if (built && b.kind === 'campfire' && b.fuel > 0) drawSmoke(ctx, 0, -20, t, b.id * 0.37, 1);
-    else if (built && snowy && b.kind === 'house') drawSmoke(ctx, 10.5, -42, t, b.id * 0.37, 0.8);
+    else if (built && b.kind === 'house' && (snowy || home.smokes)) drawSmoke(ctx, 10.5, -42 - (home.floors - 1) * FLOOR, t, b.id * 0.37, 0.8);
+    else if (built && snowy && b.kind === 'hut' && rank >= CITY) drawSmoke(ctx, 9, -36, t, b.id * 0.37, 0.7);
   }
   if (built) return;
   // Building site: two stakes and how far along it is.
@@ -1558,7 +1558,7 @@ function drawBuilding(ctx: Ctx, b: Building, t: number, glow: boolean, shrineTie
   ctx.moveTo(14, 3);
   ctx.lineTo(14, -12);
   ctx.stroke();
-  const top = b.kind === 'farm' || b.kind === 'campfire' ? -24 : b.monument?.shape === 'tower' ? -80 : -48;
+  const top = b.kind === 'farm' || b.kind === 'campfire' ? -24 : b.monument?.shape === 'tower' ? -80 : -48 - (home.floors - 1) * FLOOR;
   ctx.fillStyle = 'rgba(60, 45, 30, 0.55)';
   roundRect(ctx, -14, top, 28, 5, 2.5);
   ctx.fill();
@@ -1688,7 +1688,11 @@ function drawRing(ctx: Ctx, s: Settler, t: number, alpha: number): void {
   ctx.restore();
 }
 
-function drawSettler(ctx: Ctx, s: Settler, t: number): void {
+/** What the drawing of a settler reads of them: enough to draw someone who is not in the simulation any more. */
+type Figure = Pick<Settler, 'id' | 'age' | 'path' | 'task' | 'look' | 'cold' | 'facing' | 'elder' | 'carrying' | 'sick' | 'mood'>;
+
+/** `bundle`: they carry all they own on a stick over the shoulder, as those who leave do. */
+function drawSettler(ctx: Ctx, s: Figure, t: number, bundle = false): void {
   const child = s.age < ADULT_AGE;
   const k = child ? 0.68 : 1;
   const moving = s.path.length > 0;
@@ -1737,6 +1741,22 @@ function drawSettler(ctx: Ctx, s: Settler, t: number): void {
   ctx.fillStyle = TUNIC[s.look.tunic % TUNIC.length] as string;
   ctx.fill();
   outline(ctx);
+
+  if (bundle) {
+    ctx.strokeStyle = '#7a5236';
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(7, -11);
+    ctx.lineTo(-11, -25);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-11.5, -24.5, 4.8, 0, Math.PI * 2);
+    ctx.fillStyle = '#f3e3c0';
+    ctx.fill();
+    outline(ctx, 0.9);
+    blob(ctx, -9.5, -21.5, 1.3, '#e4572e');
+  }
 
   // Hands
   const swing = working ? (tool ? -stroke * 3.5 : Math.sin(t * 12) * 3) : moving ? Math.sin(stride) * 1.5 : 0;
@@ -1811,7 +1831,7 @@ function drawSettler(ctx: Ctx, s: Settler, t: number): void {
 type Tool = 'axe' | 'pick' | 'hoe' | 'hammer' | 'rod';
 
 /** What a settler holds while working; picking berries is done with bare hands. */
-function toolOf(s: Settler): Tool | null {
+function toolOf(s: Pick<Settler, 'task'>): Tool | null {
   if (s.task.kind === 'build') return 'hammer';
   if (s.task.kind !== 'gather') return null;
   switch (s.task.source) {
@@ -1952,6 +1972,37 @@ interface Particle {
   color: string;
 }
 
+/** Pioneers walking away from the village: a farewell that only the eyes see, the simulation has already let them go. */
+interface Farewell {
+  walkers: Figure[];
+  /** The way out, in tile units: x0, y0, x1, y1… */
+  pts: number[];
+  /** Length walked when each point is reached. */
+  cum: number[];
+  length: number;
+  /** Tiles per second. */
+  speed: number;
+  t: number;
+  /** When the last one has gone. */
+  end: number;
+  /** A boat waits at the end of the way: where it floats and which way the open water lies, in tile units. */
+  boat: { x: number; y: number; dx: number; dy: number } | null;
+  nextHeart: number;
+}
+
+/** Seconds a boat takes to sail out of sight once everyone is aboard. */
+const SAIL_AWAY = 4;
+/** Tiles between two pioneers walking in a line. */
+const FILE_GAP = 0.7;
+
+interface Banner {
+  text: string;
+  life: number;
+}
+
+const BANNER_TIME = 4.5;
+const CONFETTI = ['#e4572e', '#4f86c6', '#76b041', '#e8a93a', '#a56cc1', '#ffd23f', '#e77fa1'] as const;
+
 interface Drawable {
   depth: number;
   sx: number;
@@ -1975,6 +2026,21 @@ export class Renderer {
   private fade = 0;
   private caravanX = 0;
   private caravanFacing = 1;
+  /** Streets, wall, stalls, skyline: redone only when `townKey` changes. */
+  private town: Townscape | null = null;
+  private townKey = '';
+  private townOf: Tile[] | null = null;
+  /**
+   * What is actually blitted under everything: the terrain with the streets and
+   * the far skyline painted over it. Put together once whenever either changes,
+   * so that a town costs a frame no more than a meadow does.
+   */
+  private ground: HTMLCanvasElement | null = null;
+  private glow: HTMLCanvasElement | null = null;
+  /** Events that need the state to be staged: kept until the next frame. */
+  private pending: GameEvent[] = [];
+  private farewells: Farewell[] = [];
+  private banners: Banner[] = [];
   private particles: Particle[] = [];
   private sparkles: Array<{ x: number; y: number; h: number }> = [];
   private t = 0;
@@ -2040,8 +2106,9 @@ export class Renderer {
       const dy = p.y - toScreenY(b.x, b.y);
       if (Math.abs(p.x - toScreenX(b.x, b.y)) < 24 && dy < 12 && dy > -tall) return { building: b };
     }
-    const c = state.colony;
-    if (c && Math.abs(p.x - toScreenX(c.x, c.y)) < 46 && Math.abs(p.y - (toScreenY(c.x, c.y) - 14)) < 40) return { colony: c };
+    const c = localDaughter(state);
+    const at = c?.local;
+    if (c && at && Math.abs(p.x - toScreenX(at.x, at.y)) < 46 && Math.abs(p.y - (toScreenY(at.x, at.y) - 14)) < 40) return { colony: c };
     return null;
   }
 
@@ -2066,7 +2133,96 @@ export class Renderer {
     for (const e of events) {
       if (e.type === 'heart') this.spawn(e.x, e.y, '♥', '#ff5c8a', 3);
       else if (e.type === 'sparkle') this.spawn(e.x, e.y, '✦', '#ffd23f', 7);
+      else if (e.type === 'departure' || e.type === 'rank') this.pending.push(e);
     }
+  }
+
+  /** Turns the events kept by `emit` into scenes, now that the state is at hand. */
+  private stage(state: GameState): void {
+    const { camp, w, h } = state;
+    for (const e of this.pending) {
+      if (e.type === 'rank') {
+        const name = e.name.trim();
+        this.banners.push({ text: `${name.charAt(0).toLocaleUpperCase('fr')}${name.slice(1)}\u00a0!`, life: BANNER_TIME });
+        if (this.banners.length > 3) this.banners.shift();
+        // Confetti over the camp, let go little by little.
+        for (let i = 0; i < 34; i++) {
+          const max = 1.3 + Math.random() * 0.9;
+          this.particles.push({
+            x: camp.x + (Math.random() - 0.5) * 5,
+            y: camp.y + (Math.random() - 0.5) * 5,
+            dx: (Math.random() - 0.5) * 36,
+            life: max + i * 0.07,
+            max,
+            glyph: i % 3 === 0 ? '✦' : i % 3 === 1 ? '●' : '◆',
+            color: CONFETTI[i % CONFETTI.length] as string,
+          });
+        }
+      } else if (e.type === 'departure' && e.walkers.length > 0) {
+        const pts = [camp.x, camp.y];
+        for (const i of e.route) {
+          if (!Number.isInteger(i) || i < 0 || i >= w * h) continue;
+          const x = i % w;
+          const y = (i - x) / w;
+          if (x !== pts[pts.length - 2] || y !== pts[pts.length - 1]) pts.push(x, y);
+        }
+        const cum = [0];
+        for (let i = 2; i < pts.length; i += 2) {
+          cum.push((cum[cum.length - 1] as number) + Math.hypot((pts[i] as number) - (pts[i - 2] as number), (pts[i + 1] as number) - (pts[i - 1] as number)));
+        }
+        const length = cum[cum.length - 1] as number;
+        const walkers = e.walkers.slice(0, 8).map(
+          (wk, i): Figure => ({
+            id: 9000 + i * 3 + this.farewells.length * 31,
+            age: ADULT_AGE + 1,
+            path: length > 0 ? [0] : [],
+            task: { kind: 'wander' },
+            look: wk.look,
+            cold: false,
+            facing: 1,
+            elder: false,
+            carrying: null,
+            sick: 0,
+            mood: 80,
+          }),
+        );
+        // A real way out takes 12 to 20 seconds whatever its length; a few steps take a few seconds, so that nobody
+        // crawls; with nowhere to go at all, they fade where they stand.
+        const speed = length > 0 ? length / Math.min(20, Math.max(length / 1.5, Math.min(12, 3 + length * 1.1))) : 1;
+        const end = length > 0 ? (length + (walkers.length - 1) * FILE_GAP) / speed : 4;
+        let boat: Farewell['boat'] = null;
+        if (e.bySea && length > 0) {
+          const lx = pts[pts.length - 2] as number;
+          const ly = pts[pts.length - 1] as number;
+          for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]] as const) {
+            const x = lx + dx;
+            const y = ly + dy;
+            if (x >= 0 && y >= 0 && x < w && y < h && (state.tiles[y * w + x] as Tile).terrain !== 'water') continue;
+            // Beside the boat that is moored there for good, not on top of it.
+            boat = { x: lx + dx * 1.75 - dy * 0.3, y: ly + dy * 1.75 + dx * 0.3, dx, dy };
+            break;
+          }
+        }
+        this.farewells.push({ walkers, pts, cum, length, speed, t: 0, end, boat, nextHeart: 0.4 });
+        if (this.farewells.length > 6) this.farewells.shift();
+      }
+    }
+    this.pending.length = 0;
+  }
+
+  /** Where someone who has walked `d` tiles of a farewell stands; before the start, they queue behind the camp. */
+  private along(f: Farewell, d: number): { x: number; y: number; facing: 1 | -1 } {
+    const { pts, cum } = f;
+    if (pts.length < 4) return { x: pts[0] as number, y: pts[1] as number, facing: 1 };
+    let i = 1;
+    while (i < cum.length - 1 && (cum[i] as number) < d) i++;
+    const ax = pts[i * 2 - 2] as number;
+    const ay = pts[i * 2 - 1] as number;
+    const bx = pts[i * 2] as number;
+    const by = pts[i * 2 + 1] as number;
+    const from = cum[i - 1] as number;
+    const k = (d - from) / ((cum[i] as number) - from || 1);
+    return { x: ax + (bx - ax) * k, y: ay + (by - ay) * k, facing: bx - ax - (by - ay) < 0 ? -1 : 1 };
   }
 
   private spawn(x: number, y: number, glyph: string, color: string, count: number): void {
@@ -2255,15 +2411,42 @@ export class Renderer {
     const ctx = this.ctx;
     const season = seasonOf(state);
     const winter = season === 'winter';
+    let stale = false;
     if (this.terrainOf !== state.tiles) {
       // Another world altogether: nothing to fade from.
       this.formerTerrain = null;
       this.buildTerrain(state, season);
+      stale = true;
     } else if (this.terrainSeason !== season) {
-      // The season has turned: the old ground fades into the new one.
-      this.formerTerrain = this.terrain;
+      // The season has turned: the old ground, streets and all, fades into the new one.
+      this.formerTerrain = this.ground;
       this.fade = SEASON_FADE;
       this.buildTerrain(state, season);
+      stale = true;
+    }
+    // The townscape: redone when the village changes, and painted into the ground then.
+    const colony = localDaughter(state);
+    const hamlet = colony?.local;
+    const key = townKey(state, season, hamlet);
+    if (!this.town || key !== this.townKey || this.townOf !== state.tiles) {
+      this.town = buildTownscape(state, season, hamlet);
+      this.townKey = key;
+      this.townOf = state.tiles;
+      stale = true;
+    }
+    const town = this.town;
+    if (stale && this.terrain) {
+      const canvas = document.createElement('canvas');
+      canvas.width = this.terrain.width;
+      canvas.height = this.terrain.height + SKY_ROOM;
+      const g = canvas.getContext('2d') as Ctx;
+      g.drawImage(this.terrain, 0, SKY_ROOM);
+      g.translate((state.h * TW) / 2, TH + SKY_ROOM);
+      for (const layer of [town.skyline, town.streets]) if (layer) g.drawImage(layer.canvas, layer.x, layer.y);
+      // Their work is done: only the lights of the skyline are still needed, at night.
+      town.skyline = null;
+      town.streets = null;
+      this.ground = canvas;
     }
     const happening = state.happening;
     const raining = happening?.kind === 'storm' && state.time - happening.started < STORM_RAIN;
@@ -2283,17 +2466,19 @@ export class Renderer {
       ctx.translate(-this.cam.x, -this.cam.y);
     };
     world();
-    if (this.terrain) ctx.drawImage(this.terrain, -(state.h * TW) / 2, -TH);
+    if (this.ground) ctx.drawImage(this.ground, -(state.h * TW) / 2, -TH - SKY_ROOM);
     if (this.formerTerrain) {
       this.fade -= dt;
       if (this.fade <= 0) {
         this.formerTerrain = null;
       } else {
         ctx.globalAlpha = this.fade / SEASON_FADE;
-        ctx.drawImage(this.formerTerrain, -(state.h * TW) / 2, -TH);
+        ctx.drawImage(this.formerTerrain, -(state.h * TW) / 2, -TH - SKY_ROOM);
         ctx.globalAlpha = 1;
       }
     }
+
+    if (this.pending.length > 0) this.stage(state);
 
     for (const sp of this.sparkles) {
       const a = Math.sin(t * 1.3 + sp.h * 20);
@@ -2343,14 +2528,72 @@ export class Renderer {
       indoors.set(id, (indoors.get(id) ?? 0) + 1);
     }
     const shrineTier = state.known.includes('temple') ? 2 : state.known.includes('megaliths') ? 1 : 0;
+    const night = dark > 0.3;
+    const rank = state.rank;
     for (const b of state.buildings) {
       // A lit window for a home with sleepers in it, and for their own buildings as soon as night falls.
-      const lit = dark > 0.3 && (indoors.has(b.id) || b.kind === 'monument');
+      const lit = night && (indoors.has(b.id) || b.kind === 'monument');
       const aim = b.monument?.shape === 'pier' ? waterSide(state, b) : NO_AIM;
-      add(b.x, b.y, b.kind === 'farm' || b.monument?.shape === 'garden' ? -0.6 : 0, () => drawBuilding(ctx, b, t, lit, shrineTier, winter, aim));
+      const home = dwellingOf(b, rank, night && b.progress >= 1);
+      add(b.x, b.y, b.kind === 'farm' || b.monument?.shape === 'garden' ? -0.6 : 0, () => drawBuilding(ctx, b, t, lit, shrineTier, winter, aim, home, rank));
     }
-    const colony = state.colony;
-    if (colony) add(colony.x, colony.y, 0.4, () => drawHamlet(ctx, colony, t, dark > 0.3, winter));
+    for (const piece of town.wall) {
+      add(piece.x, piece.y, 0, piece.gate ? () => drawGate(ctx, town, piece, t, night, winter) : () => drawWallPiece(ctx, town, piece));
+    }
+    for (const tower of town.towers) add(tower.x, tower.y, 0, () => drawWallTower(ctx, town, tower.near, night, winter));
+    for (const stall of town.stalls) add(stall.x, stall.y, 0, () => drawStall(ctx, stall.colour, winter));
+    for (const lamp of town.lamps) add(lamp.x, lamp.y, 0, () => drawLamp(ctx, night, winter));
+    // Those who leave: they walk out in a line, then fade (into a boat, when the way goes by sea).
+    for (const f of this.farewells) {
+      f.t += dt;
+      if (f.t >= f.nextHeart && f.t < f.end) {
+        f.nextHeart = f.t + 1.6 + Math.random() * 1.4;
+        this.spawn(state.camp.x + (Math.random() - 0.5) * 7, state.camp.y + (Math.random() - 0.5) * 7, '♥', '#ff5c8a', 1 + Math.floor(Math.random() * 2));
+      }
+      f.walkers.forEach((walker, i) => {
+        const d = f.length > 0 ? f.t * f.speed - i * FILE_GAP : 0;
+        const left = f.length > 0 ? f.length - d : (f.end - f.t) * 0.5;
+        if (left <= 0) return;
+        const first = f.pts.length >= 4 ? this.along(f, 0.01) : null;
+        let at = this.along(f, Math.max(0, d));
+        if (f.length <= 0) {
+          // Nowhere to walk to: a small group standing by the camp.
+          at = { x: at.x + 0.7 + (i % 3) * 0.45, y: at.y + 0.4 + Math.floor(i / 3) * 0.5 - (i % 3) * 0.2, facing: 1 };
+        } else if (d < 0 && first) {
+          // Not their turn yet: they wait in line behind the first steps of the way.
+          const ux = (f.pts[2] as number) - (f.pts[0] as number);
+          const uy = (f.pts[3] as number) - (f.pts[1] as number);
+          const len = Math.hypot(ux, uy) || 1;
+          at = { x: (f.pts[0] as number) + (ux / len) * d, y: (f.pts[1] as number) + (uy / len) * d, facing: first.facing };
+        }
+        walker.facing = at.facing;
+        walker.path = f.length > 0 && d > 0 ? WALKING : STANDING;
+        const alpha = Math.min(1, f.t / 0.6, left / 0.8);
+        add(at.x, at.y, 0.2, () => {
+          ctx.globalAlpha = alpha;
+          drawSettler(ctx, walker, t, true);
+          ctx.globalAlpha = 1;
+        });
+      });
+      const boat = f.boat;
+      if (boat) {
+        // It comes alongside as they near the shore, and sails off once the last one is aboard.
+        const gone = Math.max(0, f.t - f.end);
+        const alpha = Math.min(1, (f.t - (f.end - 6)) / 1.5, (SAIL_AWAY - gone) / 1.5);
+        if (alpha > 0) {
+          const bx = boat.x + boat.dx * gone * 0.55;
+          const by = boat.y + boat.dy * gone * 0.55;
+          const facing = boat.dx - boat.dy < 0 ? -1 : 1;
+          add(bx, by, 0.2, () => {
+            ctx.globalAlpha = alpha;
+            drawBoat(ctx, t, facing, LOADS.out);
+            ctx.globalAlpha = 1;
+          });
+        }
+      }
+    }
+    if (this.farewells.length > 0) this.farewells = this.farewells.filter((f) => f.t < f.end + (f.boat ? SAIL_AWAY : 0));
+    if (colony && hamlet) add(hamlet.x, hamlet.y, 0.4, () => drawHamlet(ctx, colony, t, dark > 0.3, winter));
     const caravan = caravanAt(state);
     if (colony && caravan) {
       const sx = toScreenX(caravan.x, caravan.y);
@@ -2423,7 +2666,32 @@ export class Renderer {
       ctx.fillStyle = `rgba(20, 26, 72, ${0.58 * dark})`;
       ctx.fillRect(0, 0, this.width, this.height);
       world();
+      if (town.skylineLights) {
+        ctx.globalAlpha = dark;
+        ctx.drawImage(town.skylineLights.canvas, town.skylineLights.x, town.skylineLights.y);
+        ctx.globalAlpha = 1;
+      }
       ctx.globalCompositeOperation = 'lighter';
+      // The small lights of a town: one halo, painted once, laid wherever a lantern or an upstairs window shines.
+      const halo = (this.glow ??= glowSprite());
+      ctx.globalAlpha = 0.5 * dark;
+      for (const lamp of town.lamps) {
+        const sx = toScreenX(lamp.x, lamp.y);
+        const sy = toScreenY(lamp.x, lamp.y) - 17.5;
+        if (visible(sx, sy)) ctx.drawImage(halo, sx - 24, sy - 24, 48, 48);
+      }
+      if (rank >= CITY) {
+        ctx.globalAlpha = 0.32 * dark;
+        for (const b of state.buildings) {
+          if (b.kind !== 'house' || b.progress < 1) continue;
+          const home = dwellingOf(b, rank, true);
+          if (home.lit === 0) continue;
+          const sx = toScreenX(b.x, b.y);
+          const sy = toScreenY(b.x, b.y) - 24 - ((home.floors - 1) * FLOOR) / 2;
+          if (visible(sx, sy)) ctx.drawImage(halo, sx - 36, sy - 36, 72, 72);
+        }
+      }
+      ctx.globalAlpha = 1;
       for (const b of state.buildings) {
         if (b.progress < 1) continue;
         const fire = b.kind === 'campfire' && b.fuel > 0;
@@ -2449,12 +2717,13 @@ export class Renderer {
       ctx.globalAlpha = 1 - f;
       ctx.fillStyle = '#ffffff';
       ctx.font = `bold ${9 + f * 5}px ui-rounded, system-ui, sans-serif`;
-      ctx.fillText(count > 1 ? 'zz' : 'z', toScreenX(b.x, b.y) + 12 + f * 6, toScreenY(b.x, b.y) - 36 - f * 14);
+      const rise = (dwellingOf(b, rank, false).floors - 1) * FLOOR;
+      ctx.fillText(count > 1 ? 'zz' : 'z', toScreenX(b.x, b.y) + 12 + f * 6, toScreenY(b.x, b.y) - 36 - rise - f * 14);
       ctx.globalAlpha = 1;
     }
-    if (colony) {
-      const sx = toScreenX(colony.x, colony.y);
-      const sy = toScreenY(colony.x, colony.y);
+    if (colony && hamlet) {
+      const sx = toScreenX(hamlet.x, hamlet.y);
+      const sy = toScreenY(hamlet.x, hamlet.y);
       if (visible(sx, sy)) {
         ctx.save();
         ctx.translate(sx, sy);
@@ -2506,12 +2775,46 @@ export class Renderer {
       ctx.fillText(p.glyph, toScreenX(p.x, p.y) + p.dx * f, toScreenY(p.x, p.y) - 34 - f * 30);
     }
     ctx.globalAlpha = 1;
+    // A new rank: its name on a paper banner over the camp, rising a little and gone in a few seconds.
+    this.banners.forEach((banner, i) => {
+      banner.life -= dt;
+      if (banner.life <= 0) return;
+      const age = BANNER_TIME - banner.life;
+      // It pops in a little too big, then settles.
+      const pop = age < 0.35 ? 0.6 + (age / 0.35) * 0.5 : Math.max(1, 1.1 - (age - 0.35) * 0.5);
+      ctx.save();
+      ctx.translate(toScreenX(state.camp.x, state.camp.y), toScreenY(state.camp.x, state.camp.y) - 78 - age * 5 - (this.banners.length - 1 - i) * 30);
+      ctx.scale(pop, pop);
+      ctx.globalAlpha = Math.min(1, age / 0.2, banner.life / 0.8);
+      ctx.font = '800 19px ui-rounded, "Segoe UI", system-ui, sans-serif';
+      const label = `✦ ${banner.text} ✦`;
+      const bw = ctx.measureText(label).width + 26;
+      ctx.fillStyle = 'rgba(255, 248, 232, 0.96)';
+      roundRect(ctx, -bw / 2, -15, bw, 30, 15);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#e8b54a';
+      ctx.stroke();
+      ctx.fillStyle = '#4a382b';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 1);
+      ctx.textBaseline = 'alphabetic';
+      ctx.restore();
+    });
+    if (this.banners.length > 0) this.banners = this.banners.filter((b) => b.life > 0);
+    ctx.globalAlpha = 1;
     ctx.textAlign = 'start';
     this.particles = this.particles.filter((p) => p.life > 0);
   }
 }
 
+/** Pixels kept free above the terrain in the ground canvas, for the skyline that rises over the island's far tip. */
+const SKY_ROOM = 120;
+
 const NO_AIM: readonly [number, number] = [TW / 2, TH / 2];
+/** The two states of a pioneer's legs: `drawSettler` only looks at whether there is a way left to walk. */
+const WALKING: number[] = [0];
+const STANDING: number[] = [];
 
 /** On screen, the way from a building on the shore to the water next to it: where a pier points. */
 function waterSide(state: GameState, b: Building): readonly [number, number] {

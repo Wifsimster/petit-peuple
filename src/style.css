@@ -240,6 +240,8 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent);
 .annal.voiced p { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 0.95rem; }
 .annal.passing { border-left-color: #b9a9c9; }
 .annal.age { border-left-color: var(--accent); }
+.annal.rank { border-left-color: var(--accent); }
+.annal.pioneers, .annal.colony { border-left-color: #7fb8d8; }
 .annals .empty { margin: auto; text-align: center; }
 
 /* What the pointer is on, on the map: a building of their own, the daughter village. */
@@ -259,3 +261,99 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent);
 .chip.full { border-color: var(--gold); background: #fff3c4; animation: full-pulse 1.6s ease-in-out infinite; }
 @keyframes full-pulse { 50% { box-shadow: 0 0 0 4px rgba(224, 164, 31, 0.35); } }
 @media (prefers-reduced-motion: reduce) { .chip.full { animation: none; } }
+
+/* How many they really are, and what kind of place that makes. The card opens under the chip: under the pointer, or pinned by a click. */
+#pop { position: relative; }
+#pop-chip small { margin-left: 3px; }
+#rank-card { display: none; position: absolute; top: 100%; left: 0; z-index: 5; width: min(330px, calc(100vw - 20px)); padding-top: 8px; }
+#pop:hover #rank-card, #pop.open #rank-card { display: block; }
+#pop.open #pop-chip { border-color: var(--gold); background: #fff; }
+/* What a card of facts is made of, wherever it shows: under the population chip, on the world map. */
+.info, #atlas-card {
+  background: var(--paper); border: 1.5px solid var(--line); border-radius: 16px; padding: 10px 13px 12px;
+  font-size: 0.84rem; line-height: 1.35; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12);
+}
+#rank-card .info { max-height: calc(100vh - var(--top-h, 38px) - 44px); overflow-y: auto; }
+.info header, #atlas-card header { display: flex; align-items: center; gap: 8px; font-size: 1.02rem; }
+.info header strong, #atlas-card header strong { overflow-wrap: anywhere; }
+.info .tag, #atlas-card .tag {
+  margin-left: auto; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;
+  padding: 2px 7px; border-radius: 99px; background: #e8f3df; color: var(--green);
+}
+#atlas-card .tag.free { background: var(--paper-2); color: var(--ink-soft); }
+.info p, #atlas-card p { margin: 5px 0 0; font-size: 0.8rem; line-height: 1.38; }
+.info p.now, #atlas-card p.now { color: var(--ink); }
+.info p.desc, #atlas-card p.desc, #atlas-card p.note { color: var(--ink-soft); }
+.info p.fact, #atlas-card p.fact { margin-top: 9px; border-left: 3px solid var(--line); padding-left: 8px; font-size: 0.75rem; color: var(--ink-soft); }
+.info p.fact strong, #atlas-card p.fact strong { color: var(--ink); }
+.info a.source, #atlas-card a.source { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 0.7rem; text-decoration: underline dotted; text-underline-offset: 2px; }
+.info a.source:hover, #atlas-card a.source:hover { color: var(--accent); }
+.info h3 { font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); margin: 12px 0 5px; }
+.info .needs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.info .needs li { background: #fff; border: 1.5px solid var(--line); border-radius: 10px; padding: 4px 9px 5px 27px; font-size: 0.8rem; font-weight: 600; position: relative; }
+.info .needs li::before { content: '○'; position: absolute; left: 9px; color: var(--ink-soft); }
+.info .needs li.done { background: #e8f3df; border-color: #c5dfb1; }
+.info .needs li.done::before { content: '✓'; color: var(--green); }
+.info .needs small { color: var(--ink-soft); font-weight: 500; }
+.info .needs .bar { height: 6px; margin: 4px 0 1px; }
+.card.info { box-shadow: none; border-radius: 12px; padding: 8px 10px; }
+.card.info header { font-size: 0.84rem; }
+.card.info p.fact { margin: 6px 0 0; }
+
+/* The realm in a line, in the panel: it opens the world map. */
+#research button.link {
+  display: block; width: 100%; text-align: left; border: 0; background: none; padding: 2px 4px; margin: -2px -4px; border-radius: 8px;
+  font-size: inherit; cursor: pointer;
+}
+#research button.link:hover { background: #fff; }
+
+/* The world map: the canvas takes all the room, the creator's hand over the pioneers stands beside it. */
+#atlas { width: min(1640px, calc(100vw - 20px)); max-width: none; height: calc(100vh - 20px); max-height: none; padding: 0; overflow: hidden; }
+#atlas[open] { display: grid; grid-template-columns: minmax(0, 1fr) 292px; grid-template-rows: minmax(0, 1fr); }
+#atlas-map { position: relative; min-width: 0; min-height: 0; background: #3d93c6; overflow: hidden; }
+#atlas-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#atlas-canvas.pointing { cursor: pointer; }
+#atlas-side { min-height: 0; overflow-y: auto; padding: 14px 14px 16px; border-left: 1.5px solid var(--line); }
+#atlas-side .shrine-head h1 { font-size: 1.2rem; }
+#atlas-side .note { margin: 6px 0; }
+#atlas-lead { font-weight: 600; overflow-wrap: anywhere; }
+#atlas-side .figures { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 12px 0 4px; background: var(--paper-2); border-radius: 12px; padding: 9px 12px; font-size: 0.85rem; }
+#atlas-side .figures dt { color: var(--ink-soft); white-space: nowrap; }
+#atlas-side .figures dd { margin: 0; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#atlas-side .steer { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 12px; }
+#atlas-side .steer button { background: #fff; border: 1.5px solid var(--line); box-shadow: none; padding: 5px 8px; text-align: left; font-weight: 600; }
+#atlas-side .steer button:hover:not(:disabled) { border-color: var(--gold); }
+#atlas-side .steer button[aria-pressed='true'] { background: #fff3c9; border-color: var(--gold); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.1); }
+#atlas-side button.bless { width: 100%; padding: 7px 12px; font-size: 0.88rem; }
+#atlas button:disabled { background: #e6dcc6; color: var(--ink-soft); cursor: not-allowed; box-shadow: none; }
+#atlas-side .steer button:disabled { background: var(--paper-2); }
+#atlas-side .purse { white-space: nowrap; }
+#atlas-fact { margin-top: 12px; }
+#atlas-card { position: absolute; left: 8px; top: 8px; width: min(286px, calc(100% - 16px)); max-height: calc(100% - 16px); overflow-y: auto; animation: pop 0.2s ease-out; }
+#atlas-card[hidden] { display: none; }
+#atlas-card header { padding-right: 28px; flex-wrap: wrap; }
+#atlas-card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 8px 0 0; font-size: 0.8rem; }
+#atlas-card dt { color: var(--ink-soft); }
+#atlas-card dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+#atlas-card .bar { margin-top: 9px; }
+#atlas-card button.primary { margin-top: 10px; width: 100%; padding: 7px 10px; }
+#atlas-card-close {
+  position: absolute; top: 8px; right: 8px; border: 0; border-radius: 99px; width: 24px; height: 24px; padding: 0;
+  background: var(--paper-2); color: var(--ink-soft); font-weight: 700; font-size: 0.75rem; cursor: pointer; box-shadow: none;
+}
+#atlas-card-close:hover { background: #fff; color: var(--ink); }
+@media (max-width: 1100px) {
+  #pop-chip .wide, #to-map .wide { display: none; }
+}
+@media (max-width: 980px) {
+  #atlas[open] { grid-template-columns: minmax(0, 1fr) 250px; }
+  #atlas-side { padding: 12px 11px 14px; }
+  #atlas-side .shrine-head h1 { font-size: 1.02rem; white-space: nowrap; }
+  #atlas-side button.bless { font-size: 0.8rem; padding: 7px 6px; }
+  #atlas-side .figures { padding: 8px 10px; font-size: 0.82rem; }
+}
+@media (max-width: 760px) {
+  /* A narrow screen stacks: the map on top, the creator's hand under it. */
+  #atlas[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 58%) minmax(0, 1fr); }
+  #atlas-side { border-left: 0; border-top: 1.5px solid var(--line); }
+}

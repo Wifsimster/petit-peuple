@@ -34,6 +34,7 @@ import {
   troubled,
 } from '../src/sim/life';
 import { CHRONICLE_MAX, COLONY_FLOOR, COLONY_MAX_POP, FALLBACK_WORKS } from '../src/sim/history';
+import { localDaughter } from '../src/sim/realm';
 import { deserialize, fastForward, serialize } from '../src/sim/save';
 import { DAY_LENGTH, HAPPENINGS, HAPPENING_KINDS, SEASONS, SEASON_IDS, SEASON_LENGTH, YEAR_LENGTH, climate, seasonOf, yearNumber } from '../src/sim/seasons';
 import {
@@ -331,7 +332,7 @@ describe('a long game with a generous creator', () => {
   });
 
   it('founds a second village that trades, and the first one stays large', () => {
-    const colony = state.colony!;
+    const colony = localDaughter(state)!;
     expect(colony).not.toBeNull();
     expect(colony.by).toBe('game');
     expect(seen.has('colony') && seen.has('trade')).toBe(true);

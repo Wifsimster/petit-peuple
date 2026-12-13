@@ -7,6 +7,8 @@
  * because the sources import each other without file extensions).
  */
 import { MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type SkillId, type ToolId } from '../src/sim/catalog';
+import { CITY, LAST_RANK, RANKS, TOWN, formatPop, growthQuality, popCap, population } from '../src/sim/ranks';
+import { bless, blessable, realmPopulation } from '../src/sim/realm';
 import { SEASON_LENGTH, seasonOf } from '../src/sim/seasons';
 import {
   MAX_INSPIRATION,
@@ -559,4 +561,143 @@ export function milestones(all: ReadonlyArray<readonly RunStats[]>): string {
   }
   out.push('(* not reached on every seed)');
   return out.join('\n');
+}
+
+// ------------------------------------------------------------ the long game
+
+/**
+ * The long game: from a village to a megalopolis, over tens of simulated hours.
+ *
+ * Up to writing the game is played exactly as by the attentive robot above, at
+ * the display's thirty steps a second. From then on the world runs at the
+ * coarse step of the offline catch-up (0.2 s), which is five times cheaper
+ * and what most of these hours really are for a player: time away, caught up.
+ * `attentive` keeps answering prayers, cuddling and blessing pioneers;
+ * `idle` does nothing at all after writing.
+ */
+export type LongProfile = 'attentive' | 'idle';
+
+export interface LongStats {
+  seed: number;
+  profile: LongProfile;
+  hours: number;
+  writing: number | null;
+  /** Hours at which the home settlement reached each rank (by rank index). */
+  ranks: Array<number | null>;
+  /** Hours at which the first, fifth and tenth daughter were founded. */
+  daughters: { first: number | null; fifth: number | null; tenth: number | null };
+  /** Hours at which a daughter first became a town, then a city. */
+  daughterTown: number | null;
+  daughterCity: number | null;
+  /** State every hour: population of the home settlement, visible settlers, daughters, everyone everywhere. */
+  hourly: Array<{ pop: number; visible: number; settlements: number; realm: number; quality: number }>;
+  /** Visible departures from the home village, and the fewest faces it ever showed after writing. */
+  departures: number;
+  minVisible: number;
+  blessings: number;
+  /** Seconds spent full at a rank's threshold, waiting for what the next rank asks for. */
+  blockedSeconds: number;
+}
+
+const COARSE_STEPS = 5;
+const COARSE_DT = 1 / COARSE_STEPS;
+
+export function simulateLong(seed: number, hours: number, profile: LongProfile = 'attentive', onHour?: (hour: number, state: GameState) => void): LongStats {
+  const state = createGame(seed);
+  const events: GameEvent[] = [];
+  const stats: LongStats = {
+    seed,
+    profile,
+    hours,
+    writing: null,
+    ranks: RANKS.map(() => null),
+    daughters: { first: null, fifth: null, tenth: null },
+    daughterTown: null,
+    daughterCity: null,
+    hourly: [],
+    departures: 0,
+    minVisible: Infinity,
+    blessings: 0,
+    blockedSeconds: 0,
+  };
+  stats.ranks[0] = 0;
+  let petTurn = 0;
+  const hands: Hands = {
+    teach: (id) => teach(state, id, events).ok,
+    tool: (id) => giveTool(state, id, events).ok,
+    manna: () => manna(state, events).ok,
+    pet() {
+      const ready = state.settlers.filter((x) => x.petCooldown <= 0);
+      if (!ready.length) return false;
+      const s = ready.sort((a, b) => (b.sick > 0 ? 1 : 0) - (a.sick > 0 ? 1 : 0) || a.mood - b.mood)[petTurn++ % Math.min(3, ready.length)]!;
+      return pet(state, s.id, events);
+    },
+  };
+  const total = Math.round(hours * 3600);
+  let qSum = 0;
+  let qN = 0;
+  for (let second = 0; second < total; second++) {
+    const wrote = knows(state, 'writing');
+    if (!wrote || profile === 'attentive') {
+      attentive(state, hands, second);
+      // Once they send pioneers, an attentive creator blesses them when inspiration is plentiful.
+      if (wrote && second % 30 === 0 && state.inspiration > 120 && blessable(state) && bless(state, events).ok) stats.blessings++;
+    }
+    const steps = wrote ? COARSE_STEPS : STEPS_PER_SECOND;
+    const dt = wrote ? COARSE_DT : DT;
+    for (let i = 0; i < steps; i++) step(state, dt, events);
+    const hour = state.time / 3600;
+    for (const e of events) {
+      if (e.type === 'rank') stats.ranks[e.rank] ??= hour;
+      else if (e.type === 'departure') stats.departures++;
+      else if (e.type === 'learn' && e.skill === 'writing') stats.writing = hour;
+    }
+    events.length = 0;
+    if (needsDirection(state)) proposeFallback(state);
+    const n = state.realm.settlements.length;
+    if (n >= 1) stats.daughters.first ??= hour;
+    if (n >= 5) stats.daughters.fifth ??= hour;
+    if (n >= 10) stats.daughters.tenth ??= hour;
+    if (second % 60 === 0) {
+      if (state.realm.settlements.some((d) => d.rank >= TOWN)) stats.daughterTown ??= hour;
+      if (state.realm.settlements.some((d) => d.rank >= CITY)) stats.daughterCity ??= hour;
+    }
+    if (wrote) {
+      stats.minVisible = Math.min(stats.minVisible, state.settlers.length);
+      if (state.rank < LAST_RANK && population(state) >= popCap(state)) stats.blockedSeconds++;
+      qSum += growthQuality(state);
+      qN++;
+    }
+    if (second % 3600 === 3599) {
+      stats.hourly.push({ pop: population(state), visible: state.settlers.length, settlements: n, realm: realmPopulation(state), quality: qN ? qSum / qN : 0 });
+      qSum = 0;
+      qN = 0;
+      onHour?.((second + 1) / 3600, state);
+    }
+  }
+  return stats;
+}
+
+/** The measured timeline of the long game, one line per seed and a line of medians. */
+export function reportLong(runs: readonly LongStats[]): string {
+  const h = (v: number | null): string => lpad(v === null ? '–' : v.toFixed(1), 6);
+  const lines: string[] = [];
+  const first = runs[0];
+  if (!first) return '';
+  lines.push(`Le long jeu (${first.profile}), ${first.hours} h simulées — heures pour atteindre chaque rang`);
+  lines.push(`${pad('graine', 8)}${lpad('écrit', 6)}${RANKS.slice(1).map((r) => lpad(r.name.slice(0, 6), 7)).join('')}  ${lpad('1re f.', 6)}${lpad('5e', 6)}${lpad('10e', 6)}${lpad('f.ville', 8)}${lpad('f.cité', 7)}  filles  départs  visibles≥  bloqué(min)`);
+  for (const r of runs) {
+    lines.push(
+      `${pad(String(r.seed), 8)}${h(r.writing)}${r.ranks.slice(1).map((v) => ` ${h(v)}`).join('')}  ${h(r.daughters.first)}${h(r.daughters.fifth)}${h(r.daughters.tenth)}  ${h(r.daughterTown)} ${h(r.daughterCity)}  ${lpad(String(r.hourly.at(-1)?.settlements ?? 0), 6)}  ${lpad(String(r.departures), 7)}  ${lpad(String(r.minVisible), 9)}  ${lpad(String(Math.round(r.blockedSeconds / 60)), 10)}`,
+    );
+  }
+  const med = (get: (r: LongStats) => number | null): number | null => {
+    const v = runs.map(get);
+    return v.some((x) => x === null) ? null : median(v as number[]);
+  };
+  lines.push(`${pad('médiane', 8)}${h(med((r) => r.writing))}${RANKS.slice(1).map((_, i) => ` ${h(med((r) => r.ranks[i + 1] ?? null))}`).join('')}`);
+  const every = Math.max(1, Math.floor(first.hours / 12));
+  lines.push(`Population du foyer (et du peuple entier), toutes les ${every} h, graine ${first.seed} :`);
+  lines.push(first.hourly.filter((_, i) => (i + 1) % every === 0).map((x, i) => `${(i + 1) * every} h: ${formatPop(x.pop)} (${formatPop(x.realm)}, ${x.settlements} filles, q=${x.quality.toFixed(2)})`).join(' · '));
+  return lines.join('\n');
 }

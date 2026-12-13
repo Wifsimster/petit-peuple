@@ -1,7 +1,10 @@
 import { MANNA, SKILLS, TOOLS, type SkillId, type ToolId } from './catalog';
 import { CRAFTS, TRAITS, countAnswer, keeper, quote, remember } from './people';
 import { cheer, giveTool, manna, pushChat, pushLog, sanctuary, say, teach, voiced, whisper, whisperCost, type ActionResult } from './sim';
-import type { GameEvent, GameState, Invention, Settler } from './types';
+import { BLESS_COST, SITES, bless, steer, steerable } from './realm';
+import type { GameEvent, GameState, Invention, Settler, SiteKind } from './types';
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 import { pick, rand } from './world';
 
 /** What the creator means, once a mind (LLM or instinct) has read their words. */
@@ -16,9 +19,11 @@ export interface Intent {
 /** What a mind makes of words spoken at the sanctuary: an intent, or an idea of the creator's own to pass around. */
 export interface Communion extends Intent {
   idea: Invention | null;
+  /** What the creator said about the pioneers, if anything: a kind of place to head for, or a blessing. */
+  pioneers?: SiteKind | 'bless' | null;
 }
 
-export type Outcome = 'taught' | 'given' | 'miracle' | 'known' | 'locked' | 'poor' | 'chat' | 'sown' | 'busy';
+export type Outcome = 'taught' | 'given' | 'miracle' | 'known' | 'locked' | 'poor' | 'chat' | 'sown' | 'busy' | 'steered' | 'blessed';
 
 /** Settlers awake enough to answer. */
 export function awake(state: GameState): Settler[] {
@@ -167,6 +172,30 @@ export function applyCommunion(state: GameState, communion: Communion, listenerI
     } else {
       answer(voiced(state, [['Hin hin !'], ['Déjà ! Sait !'], ['Mais… on fait déjà comme ça !']]));
       outcome = 'known';
+    }
+  } else if (communion.pioneers && !communion.target && steerable(state)) {
+    const answer = (text: string): void => {
+      say(listener, text, 6);
+      pushLog(state, 'settler', `${listener.name} : ${text}`);
+    };
+    if (communion.pioneers === 'bless') {
+      const result = bless(state, events);
+      if (result.ok) {
+        answer(communion.reply || 'Merci ! Les pionniers partiront le cœur léger.');
+        outcome = 'blessed';
+      } else if (result.reason === 'inspiration') {
+        answer('Nous sentons ta bonté… mais elle n’arrive pas jusqu’à eux.');
+        pushLog(state, 'system', `Il te manque ${result.lacking} ✨ d’inspiration pour bénir les pionniers (coût : ${BLESS_COST} ✨).`);
+        outcome = 'poor';
+      } else {
+        answer(communion.reply || 'Personne ne se prépare à partir pour l’instant, mais nous leur dirons que tu veilles sur eux.');
+        outcome = 'chat';
+      }
+    } else {
+      steer(state, communion.pioneers);
+      answer(communion.reply || `${capital(SITES[communion.pioneers].toward)} ? Nous le dirons aux pionniers !`);
+      remember(listener, `Le créateur a montré la voie aux pionniers : ${SITES[communion.pioneers].toward}`);
+      outcome = 'steered';
     }
   } else {
     outcome = applyIntent(state, communion, events, { speakerId: listener.id, said });

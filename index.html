@@ -13,6 +13,11 @@
     <header id="top">
       <div class="top-group">
         <strong class="brand" id="brand">Petit Peuple</strong>
+        <!-- How many they really are and what kind of place this is; its card (facts, sources, next rank) opens under it. Kept apart from the other chips, which are rewritten all the time: a link in the card must survive a click. -->
+        <div id="pop">
+          <button id="pop-chip" class="chip button" type="button" aria-expanded="false" aria-controls="rank-card"></button>
+          <div id="rank-card" role="group" aria-label="Le rang de ton peuple"></div>
+        </div>
         <div id="resources" class="chips"></div>
       </div>
       <div class="top-group end">
@@ -23,6 +28,7 @@
         <button data-speed="2">×2</button>
         <button data-speed="4">×4</button>
       </div>
+      <button id="to-map" class="chip button" type="button" title="Carte du monde : les villages-filles, les pionniers en route, les terres libres" hidden>🗺️<span class="wide"> Carte</span></button>
       <button id="to-shrine" class="chip button" title="Aller au sanctuaire : converser avec ton peuple, lui souffler des idées" hidden></button>
       <span id="llm-badge" class="chip"></span>
       <button id="sound-toggle" class="chip button" type="button" aria-label="Couper le son" aria-pressed="false">🔊</button>
@@ -112,6 +118,29 @@
         <label class="limit"><input type="checkbox" id="shrine-voice" /> Lire leurs réponses à voix haute</label>
       </div>
       <div id="shrine-annals" class="annals" role="tabpanel" hidden></div>
+    </dialog>
+
+    <!-- The world map: its own canvas, a card for what was clicked on it, and a side panel to guide the pioneers. -->
+    <dialog id="atlas" aria-labelledby="atlas-title">
+      <div id="atlas-map">
+        <canvas id="atlas-canvas" role="img" aria-label="Carte du monde : la grande terre, les îles, les villages-filles et les pionniers en route"></canvas>
+        <aside id="atlas-card" aria-live="polite" hidden>
+          <button type="button" id="atlas-card-close" title="Fermer la fiche">✕</button>
+          <div id="atlas-card-body"></div>
+        </aside>
+      </div>
+      <aside id="atlas-side">
+        <header class="shrine-head">
+          <div>
+            <h1 id="atlas-title">🗺️ Carte du monde</h1>
+            <p id="atlas-lead" class="note"></p>
+          </div>
+          <button type="button" id="atlas-close" title="Revenir au village (Échap)">✕</button>
+        </header>
+        <div id="atlas-summary"></div>
+        <div id="atlas-steer"></div>
+        <div id="atlas-fact"></div>
+      </aside>
     </dialog>
 
     <script type="module" src="/src/main.ts"></script>

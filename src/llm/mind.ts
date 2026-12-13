@@ -3,8 +3,10 @@ import type { Communion, Intent, Target } from '../sim/creator';
 import { CRAFTS, TRAITS, childrenOf, parentsOf, partnerOf, siblingsOf } from '../sim/people';
 import { HISTORY_AGES, MONUMENTS, MONUMENT_SHAPES, SPECIALITIES, SPECIALITY_IDS, annalDate, colonyReady, harbour, monuments } from '../sim/history';
 import { DAY_LENGTH, HAPPENINGS, SEASONS, seasonOf, yearNumber } from '../sim/seasons';
+import { RANKS, formatPop, missingNeeds, needLabel, population, rankDef, LAST_RANK } from '../sim/ranks';
+import { SITES, SITE_KINDS, homeParty, localDaughter, realmLines, steerInstinct, steerable, type PendingPlace } from '../sim/realm';
 import { ADULT_AGE, dayNumber, isNight, nameRank, voiceLevel, type MindStage, type VoiceLevel } from '../sim/sim';
-import type { Annal, Direction, DirectionKind, GameState, Invention, MonumentShape, Settler, Speciality } from '../sim/types';
+import type { Annal, Direction, DirectionKind, GameState, Invention, MonumentShape, Settler, SiteKind, Speciality } from '../sim/types';
 import { emptyBook, overLimit, record, type Talk, type UsageBook } from './usage';
 import { chat, detectAll, type Candidate, type Connection, type ModelInfo, type Reasoning } from './client';
 
@@ -202,13 +204,24 @@ const SEASON_SIGHTS = {
  * every request. Lines about things that do not exist yet (ancestors, their
  * own buildings, the daughter village) are simply left out.
  */
+/** Where the home settlement stands on the ladder, and what the next step asks for: said to the model so that their choices can lead there. */
+export function rankLine(state: GameState): string {
+  const def = rankDef(state.rank);
+  if (state.rank >= LAST_RANK) return `Leur rang : ${def.name}, le plus haut qui soit.`;
+  const next = RANKS[state.rank + 1] as (typeof RANKS)[number];
+  const missing = missingNeeds(state).map(needLabel);
+  return `Leur rang : ${def.name}. Pour devenir ${next.a}, il faut ${formatPop(next.pop)} habitants${missing.length ? ` et il leur manque encore : ${missing.join(' ; ')}` : ''}.`;
+}
+
 export function situation(state: GameState, effort: Effort): string {
   const known = state.known.length ? state.known.map((id) => SKILLS[id].name).join(', ') : 'rien encore';
   const worries = state.prayers.length ? state.prayers.map((p) => `« ${p.text} »`).join(' ') : 'aucun';
   const season = seasonOf(state);
   const elders = state.settlers.filter((s) => s.elder).map((s) => s.name);
   const lines = [
-    `Jour ${dayNumber(state)}, ${isNight(state) ? 'la nuit' : 'en journée'}. ${state.settlers.length} habitants${
+    `Jour ${dayNumber(state)}, ${isNight(state) ? 'la nuit' : 'en journée'}. ${rankDef(state.rank).a === 'un campement' ? '' : `Ils forment ${rankDef(state.rank).a}. `}${
+      population(state) > state.settlers.length ? `${formatPop(population(state))} habitants en tout ; les ${state.settlers.length} que l'on connaît par leur nom` : `${state.settlers.length} habitants`
+    }${
       elders.length ? `, dont ${elders.length > 1 ? 'les anciens' : 'un·e ancien·ne'} aux cheveux blancs : ${elders.slice(0, 4).join(', ')}` : ''
     }.`,
     `Saison : ${SEASONS[season].name.toLowerCase()} de leur an ${yearNumber(state)} (${SEASON_SIGHTS[season]}).`,
@@ -236,16 +249,18 @@ export function situation(state: GameState, effort: Effort): string {
     const coming = [...built.filter((b) => b.progress < 1).map((b) => b.monument?.name), ...state.works.map((w) => w.name)];
     lines.push(`Ce qu'ils ont bâti de leur propre chef : ${standing.length ? standing.join(', ') : 'rien encore'}${coming.length ? ` ; en chantier : ${coming.join(', ')}` : ''}.`);
   }
-  if (state.colony) {
-    const c = state.colony;
+  const c = localDaughter(state);
+  if (c) {
     lines.push(
       `Leur village-fille : ${c.name}, ${SPECIALITIES[c.speciality].label}, ${Math.floor(c.pop)} habitants, fondé au jour ${Math.floor(c.founded / DAY_LENGTH) + 1}${
         c.founders.length ? ` par ${c.founders.join(', ')}` : ''
       } ; ${c.overseas ? 'une barque' : 'une caravane'} fait l'aller-retour.`,
     );
-  } else if (state.expedition) {
-    lines.push(`Quelques-uns se préparent à partir fonder un second village : ${state.expedition.name}.`);
   }
+  if (state.expedition) {
+    lines.push(`Des pionniers se préparent à partir fonder un nouveau village${state.expedition.name ? ` : ${state.expedition.name}` : ''}${state.realm.wish ? `, ${SITES[state.realm.wish].toward} comme le créateur l'a montré` : ''}.`);
+  }
+  lines.push(...realmLines(state));
   lines.push(`Leurs soucis : ${worries}`, `Leur façon de parler : ${speechStyle(state, effort)}`);
   return lines.join('\n');
 }
@@ -304,13 +319,12 @@ export function crossroads(state: GameState): string {
     `Ce qu'ils ont déjà inventé seuls : ${list(state.inventions.slice(-12).map((i) => `${i.name} (${EFFECT_LABELS[i.effect]})`))}.`,
     `Leurs coutumes : ${list(own.slice(-8))}.`,
     `Formes d'édifice qu'ils n'ont encore jamais bâties : ${list(never)}.${harbour(state) ? '' : ' Un ponton (pier) leur ouvrirait la mer.'}`,
-    state.colony
-      ? 'Un second village : déjà fondé, pas de "colony".'
-      : state.expedition
-        ? 'Un second village : le départ est déjà décidé, pas de "colony".'
-        : colonyReady(state)
-          ? 'Un second village : possible dès maintenant ("colony"), ils sont assez nombreux et leurs réserves sont pleines.'
-          : 'Un second village : pas encore possible (ils ne sont pas assez nombreux ou leurs réserves sont trop maigres), pas de "colony".',
+    state.expedition || homeParty(state)
+      ? 'Envoyer des pionniers : un départ est déjà décidé ou en route, pas de "colony".'
+      : colonyReady(state)
+        ? 'Envoyer des pionniers fonder un nouveau village : possible dès maintenant ("colony"), ils sont assez nombreux et leurs réserves sont pleines.'
+        : 'Envoyer des pionniers : pas encore possible (ils ne sont pas assez nombreux, leurs réserves sont trop maigres, ou les derniers viennent de partir), pas de "colony".',
+    rankLine(state),
   ];
   return lines.join('\n');
 }
@@ -705,10 +719,11 @@ Trois choses peuvent se passer :
 1. Le créateur transmet un savoir, un outil ou un miracle de cette liste (identifiant : nom — effet) : mets son identifiant dans "id".
 ${CATALOGUE}
 2. Le créateur les incite à quelque chose ou leur souffle une idée qui n'est PAS dans la liste (une coutume, une habitude, une façon de faire, une fête, une règle…) et que le peuple pourrait adopter : décris-la dans "idea".
-3. Simple conversation : "id" et "idea" valent null.
+3. Le créateur parle des pionniers (ceux qui partent fonder un village ailleurs), si le message dit que le peuple en envoie : s'il dit OÙ aller, mets dans "pioneers" le lieu parmi ${SITE_KINDS.map((k) => `${k} (${SITES[k].label})`).join(', ')} ; s'il les bénit ou leur souhaite bonne route, mets "bless". Sinon "pioneers" vaut null.
+4. Simple conversation : "id", "idea" et "pioneers" valent null.
 
 Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
-{"id": "<identifiant ou null>", "idea": null ou {"name": "<nom, 4 mots au plus>", "desc": "<une phrase de 20 mots au plus>", "effect": "<un identifiant d'effet>"}, "reply": "<réponse du colon>"}
+{"id": "<identifiant ou null>", "idea": null ou {"name": "<nom, 4 mots au plus>", "desc": "<une phrase de 20 mots au plus>", "effect": "<un identifiant d'effet>"}, "pioneers": "<un lieu, bless ou null>", "reply": "<réponse du colon>"}
 
 "effect" dit ce que l'idée change dans le jeu, à choisir parmi :
 ${EFFECTS.map((e) => `- ${e} : ${EFFECT_LABELS[e]}`).join('\n')}
@@ -725,7 +740,58 @@ export function parseCommunion(raw: string): Communion | null {
   if (!intent) return null;
   const obj = readObject(raw);
   const idea = obj && obj.idea && typeof obj.idea === 'object' ? readIdea(obj.idea as Record<string, unknown>, 'creator') : null;
-  return { ...intent, idea: intent.target ? null : idea };
+  const communion: Communion = { ...intent, idea: intent.target ? null : idea };
+  // Where the pioneers should go is one of the closed kinds of place, whatever word the model used for it.
+  const pioneers = obj ? closest(firstOf(obj, ['pioneers', 'pionniers', 'pioneer', 'vers', 'toward', 'lieu']), PIONEER_WORDS) : undefined;
+  if (pioneers && !communion.target && !communion.idea) communion.pioneers = pioneers;
+  return communion;
+}
+
+const PIONEER_WORDS: Record<SiteKind | 'bless', readonly string[]> = {
+  ...(Object.fromEntries(SITE_KINDS.map((k) => [k, SITES[k].words])) as Record<SiteKind, readonly string[]>),
+  bless: ['bless', 'beni', 'benediction', 'bonne route'],
+};
+
+const PIONEER_TALK = /pionni|partez|partir|allez|aller |fondez|fonder|installez|voyage|expedition|cap sur|dirigez|colon/;
+
+/**
+ * Without an LLM: what the creator's words say about the pioneers, by
+ * keywords. Only heard when they speak of leaving or of pioneers, so that
+ * « apprenez à pêcher en mer » still teaches fishing.
+ */
+export function pioneersFromText(text: string, state: GameState): SiteKind | 'bless' | null {
+  if (!steerable(state)) return null;
+  const t = normalize(text);
+  if (!PIONEER_TALK.test(t)) return null;
+  if (/beni|benis|benediction|bonne route/.test(t)) return 'bless';
+  return steerInstinct(text);
+}
+
+const PLACES_SYSTEM = `Tu es l'esprit d'un petit peuple dans un jeu de civilisation. Des pionniers partent fonder de nouveaux villages : trouve le nom que chaque groupe donne au lieu où il s'installe, d'après le paysage, ce dont le village vivra, et la façon de nommer de ce peuple.
+
+Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
+{"lieux": [{"n": <numéro du lieu>, "name": "<nom du village, 3 mots au plus>", "desc": "<une phrase de 15 mots au plus : ce qu'on y trouve>"}]}
+
+Un nom par lieu demandé, tous différents, en français, sans emoji, jamais un nom déjà pris.`;
+
+/** Reads the names a model found for the places asked about; whatever cannot be tied to one of them is left out. */
+export function parsePlaces(raw: string, places: readonly PendingPlace[]): Array<{ key: string; name: string; desc: string }> {
+  const out: Array<{ key: string; name: string; desc: string }> = [];
+  const root = tryJson(raw);
+  const list: unknown = Array.isArray(root) ? root : root && typeof root === 'object' ? firstOf(root as Record<string, unknown>, ['lieux', 'places', 'villages', 'noms', 'names']) : null;
+  if (!Array.isArray(list)) return out;
+  list.forEach((item, i) => {
+    if (!item || typeof item !== 'object') return;
+    const obj = item as Record<string, unknown>;
+    const n = Number(firstOf(obj, ['n', 'numero', 'numéro', 'id', 'lieu']) ?? i + 1);
+    const place = places[(Number.isInteger(n) ? n : i + 1) - 1];
+    const raw = firstOf(obj, ['name', 'nom']);
+    if (!place || typeof raw !== 'string' || out.some((o) => o.key === place.key)) return;
+    const name = cleanLine(raw.replace(/\p{Extended_Pictographic}|️/gu, ''), 32).replace(/[.!…]+$/, '');
+    if (name.length < 2 || out.some((o) => o.name.toLowerCase() === name.toLowerCase())) return;
+    out.push({ key: place.key, name, desc: typeof obj.desc === 'string' ? cleanLine(obj.desc, 160) : '' });
+  });
+  return out;
 }
 
 const EFFECT_WORDS: Record<EffectKind, readonly string[]> = {
@@ -769,6 +835,7 @@ Trouve le nom qu'ils se donnent maintenant, d'après ce qu'ils savent, leur île
 - Langage articulé : un nom de clan imagé.
 - Agriculteurs : un nom de village ou de peuple.
 - Avec l'écriture : un nom de cité, de royaume ou de civilisation.
+- Devenus bourg, ville, cité, métropole ou mégalopole : un nom à la mesure de ce qu'ils sont devenus.
 
 Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
 {"name": "<le nom, 5 mots au plus>"}`;
@@ -988,19 +1055,25 @@ export class Mind {
       .join('\n');
     const raw = await this.ask(
       SANCTUARY_SYSTEM,
-      `${situation(state, this.effort)}\nUne idée circule déjà : ${state.notion ? state.notion.name : 'non'}.\n\n${portrait(state, speaker)}\n\nConversation récente :\n${before || '(rien encore)'}\n\nIdée soufflée : ${asIdea ? 'oui' : 'non'}\nMessage du créateur : « ${text.slice(0, 400)} »`,
+      `${situation(state, this.effort)}\nUne idée circule déjà : ${state.notion ? state.notion.name : 'non'}.\n\n${portrait(state, speaker)}\n\nConversation récente :\n${before || '(rien encore)'}\n\nIdée soufflée : ${asIdea ? 'oui' : 'non'}${steerable(state) ? `\nPionniers : le peuple en envoie fonder des villages${state.expedition ? ', un départ se prépare' : ''}.` : ''}\nMessage du créateur : « ${text.slice(0, 400)} »`,
       this.effort.maxTokens,
       true,
     );
     const communion = raw === null ? null : parseCommunion(raw);
     if (communion) {
       if (asIdea && !communion.target && !communion.idea) communion.idea = ideaFromText(text);
+      // A model that answered kindly but forgot the field: the creator's plain words about the pioneers still count.
+      if (!communion.target && !communion.idea && !communion.pioneers) {
+        const heard = pioneersFromText(text, state);
+        if (heard) communion.pioneers = heard;
+      }
       return { ...communion, by: 'llm' };
     }
     // Without a model to weigh the words, the creator's explicit choice decides: an idea is an idea.
     const idea = asIdea ? ideaFromText(text) : null;
     const intent = instinct(text, state);
-    return { target: idea ? null : intent.target, reply: idea ? '' : intent.reply, idea, by: 'instinct' };
+    const pioneers = idea || intent.target ? null : pioneersFromText(text, state);
+    return { target: idea ? null : intent.target, reply: idea || pioneers ? '' : intent.reply, idea, ...(pioneers ? { pioneers } : {}), by: 'instinct' };
   }
 
   /** What they believe in, in the LLM's words. Null: let the game decide. */
@@ -1019,7 +1092,7 @@ export class Mind {
     const former = [...state.formerNames, ...(state.people ? [state.people.name] : [])];
     const raw = await this.ask(
       NAME_SYSTEM,
-      `${situation(state, this.effort)}\nOù ils en sont : ${NAME_STEPS[nameRank(state)] ?? ''}.\nLeurs anciens noms : ${former.length ? former.join(', ') : 'aucun'}.\n\nComment se nomment-ils maintenant ?`,
+      `${situation(state, this.effort)}\nOù ils en sont : ${nameRank(state) > 4 ? `peuple de l’écriture, devenu ${rankDef(state.rank).a} de ${formatPop(population(state))} habitants` : (NAME_STEPS[nameRank(state)] ?? '')}.\nLeurs anciens noms : ${former.length ? former.join(', ') : 'aucun'}.\n\nComment se nomment-ils maintenant ?`,
       this.effort.maxTokens,
       true,
     );
@@ -1027,6 +1100,27 @@ export class Mind {
     if (!obj || typeof obj.name !== 'string') return null;
     const name = cleanLine(obj.name, 32).replace(/[.!…]+$/, '');
     return name.length >= 2 ? name : null;
+  }
+
+  /**
+   * The names of the places pioneers are about to found: ONE request for all
+   * the `places` given, while they travel. Empty when there is no LLM, when it
+   * is busy or capped, or when nothing it wrote can be used: the game's own
+   * list then names them on arrival.
+   */
+  async placeNames(state: GameState, places: readonly PendingPlace[]): Promise<Array<{ key: string; name: string; desc: string }>> {
+    if (!this.model || this.busy || this.capped || !places.length) return [];
+    const taken = [...state.realm.settlements.map((d) => d.name), ...state.realm.parties.map((p) => p.name).filter(Boolean)];
+    const list = places
+      .map((p, i) => `Lieu n° ${i + 1} : ${p.kind ? `${SITES[p.kind].emoji} ${SITES[p.kind].label}` : 'un lieu encore inconnu'}, futur ${SPECIALITIES[p.speciality].label}`)
+      .join('\n');
+    const raw = await this.ask(
+      PLACES_SYSTEM,
+      `${situation(state, this.effort)}\nNoms déjà pris : ${taken.length ? taken.slice(-20).join(', ') : 'aucun'}.\n\n${list}\n\nNomme ${places.length > 1 ? `ces ${places.length} lieux` : 'ce lieu'}.`,
+      Math.round(this.effort.maxTokens / 2) + places.length * 60,
+      false,
+    );
+    return raw === null ? [] : parsePlaces(raw, places);
   }
 
   /** After the catalogue of the first ages, the LLM decides where the people go next. Null: let the game decide. */

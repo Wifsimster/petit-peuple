@@ -33,6 +33,9 @@ const MIN_GAP: Record<GameEvent['type'], number> = {
   farewell: 1.0,
   colony: 1.5,
   trade: 1.0,
+  rank: 2.0,
+  departure: 1.5,
+  incident: 1.0,
 };
 const UI_GAP = 0.045;
 const BABBLE_GAP = 0.13;
@@ -748,6 +751,38 @@ export class Sound {
         if (!this.room(11)) return false;
         this.tone(g, bus, t, { freq: midi(55), peak: 0.05, attack: 0.03, decay: 1.6 });
         [67, 67, 72, 74, 79].forEach((note, i) => this.mallet(g, bus, t + i * 0.15, midi(note), 0.07, i === 4 ? 1.3 : 0.3, 0.9));
+        return true;
+      case 'rank': {
+        // The place has grown: a broad, bright chord that opens upward, one more note for each rank climbed.
+        if (!this.room(12)) return false;
+        const steps = Math.max(3, Math.min(5, 2 + Math.floor(event.rank / 2)));
+        this.tone(g, bus, t, { freq: midi(48), peak: 0.05, attack: 0.05, decay: 2.6 });
+        this.tone(g, bus, t, { freq: midi(55), peak: 0.035, attack: 0.08, decay: 2.4 });
+        [60, 64, 67, 72, 76].slice(0, steps).forEach((note, i) => this.mallet(g, bus, t + i * 0.13, midi(note), 0.065, i === steps - 1 ? 1.6 : 0.5, 0.9));
+        return true;
+      }
+      case 'departure':
+        // They walk away: a few steady steps on the path, and a little tune that waves goodbye and stays hopeful.
+        if (!this.room(9)) return false;
+        [0, 0.28, 0.56].forEach((dt) => this.thud(g, bus, t + dt, 520, 0.035, 0.05));
+        [64, 67, 72].forEach((note, i) => this.pipe(g, bus, t + 0.14 + i * 0.28, midi(note), 0.045, i === 2 ? 1.8 : 0.5));
+        this.tone(g, bus, t, { freq: midi(52), peak: 0.035, attack: 0.2, decay: 2.2 });
+        return true;
+      case 'incident':
+        if (!this.room(5)) return false;
+        if (event.kind === 'omen') {
+          // Cranes overhead: three bright calls, rising.
+          [84, 88, 91].forEach((note, i) => this.tone(g, bus, t + i * 0.16, { freq: midi(note), peak: 0.03, attack: 0.01, decay: 0.35, wave: 'triangle', pan: -0.4 + i * 0.4 }));
+        } else if (event.kind === 'storm') {
+          // Far thunder: a low roll, nothing sharp.
+          this.thud(g, bus, t, 140, 0.09, 0.7);
+          this.tone(g, bus, t + 0.05, { freq: 58, peak: 0.07, attack: 0.05, decay: 1.4, bend: 0.8, bendTime: 0.9 });
+        } else {
+          // Water in the way: two soft plops and a splash.
+          this.tone(g, bus, t, { freq: 420, peak: 0.05, attack: 0.004, decay: 0.16, bend: 1.7, bendTime: 0.08 });
+          this.tone(g, bus, t + 0.22, { freq: 520, peak: 0.045, attack: 0.004, decay: 0.18, bend: 1.6, bendTime: 0.08 });
+          this.thud(g, bus, t + 0.4, 2400, 0.03, 0.25);
+        }
         return true;
       case 'trade': {
         // The caravan is back: two little bells on its harness, and a knock as the load is set down.

@@ -1,6 +1,23 @@
 import { EFFECTS, EFFECT_LABELS, FALLBACK_DIRECTIONS, type EffectKind } from './catalog';
 import { troubled } from './life';
 import { childrenOf, keeper, of, parentsOf, partnerOf, remember, siblingsOf } from './people';
+import { TOWN, deservedRank, formatPop, population, wantedShapes } from './ranks';
+import {
+  LOCAL_MAX_POP,
+  PIONEER_GAP,
+  SITES,
+  addSettlement,
+  backfillRealm,
+  chooseTarget,
+  crowded,
+  fallbackPlace,
+  homeParty,
+  localDaughter,
+  sendParty,
+  siteOf,
+  tickRealm,
+  type Target,
+} from './realm';
 import { DAY_LENGTH, SEASONS, SEASON_IDS, seasonIndex, seasonOf, yearNumber } from './seasons';
 import { ADULT_AGE, addIdeas, dayNumber, dayPhase, isNight, knows, pushChat, pushLog, say, stockCap, store } from './sim';
 import type {
@@ -135,7 +152,7 @@ export function historyWeight(state: GameState): number {
   let n = state.inventions.length + state.works.length + monuments(state).length;
   // A custom of their own is a smaller step than an invention; the creator's whispers are paid for otherwise.
   for (const c of state.customs) if (c.by !== 'creator') n += 0.5;
-  if (state.colony || state.expedition) n += 1;
+  if (state.realm.settlements.length || state.realm.parties.length || state.expedition) n += 1;
   return n;
 }
 
@@ -147,7 +164,8 @@ export function nameTaken(state: GameState, lower: string): boolean {
     state.customs.some((c) => same(c.name)) ||
     state.works.some((w) => same(w.name)) ||
     state.buildings.some((b) => !!b.monument && same(b.monument.name)) ||
-    (!!state.colony && same(state.colony.name)) ||
+    state.realm.settlements.some((d) => same(d.name)) ||
+    state.realm.parties.some((p) => same(p.name)) ||
     (!!state.expedition && same(state.expedition.name))
   );
 }
@@ -186,14 +204,14 @@ export function planDirection(state: GameState, idea: Direction): DirectionPlan 
 }
 
 /** The journal line when they set out on a direction. */
-export function announce(plan: DirectionPlan, name: string, desc: string): string {
+export function announce(plan: DirectionPlan, name: string, desc: string, again = false): string {
   switch (plan.kind) {
     case 'building':
       return `Ils décident seuls de bâtir : ${name} (${MONUMENTS[plan.shape as MonumentShape].label.toLowerCase()}). ${desc}`;
     case 'custom':
       return `Une coutume se dessine parmi eux : ${name}. ${desc}`;
     case 'colony':
-      return `Ils rêvent d’un second village : ${name}. ${desc}`;
+      return again ? `Ils rêvent d’envoyer des pionniers fonder ${name}. ${desc}` : `Ils rêvent d’un second village : ${name}. ${desc}`;
     default:
       return `Ils décident seuls de leur voie : ${name}. ${desc}`;
   }
@@ -222,7 +240,7 @@ export function achieve(state: GameState, quest: Quest, events: GameEvent[]): vo
       speciality: isSpeciality(quest.speciality) ? quest.speciality : null,
     };
     pushLog(state, 'learn', `C’est décidé : quelques-uns partiront fonder ${quest.name}, au premier beau matin, dès que les paniers seront pleins.`);
-    say(speaker, `${quest.name}… nous y bâtirons un second village !`, 6);
+    say(speaker, state.realm.settlements.length ? `${quest.name}… des pionniers iront le fonder !` : `${quest.name}… nous y bâtirons un second village !`, 6);
   }
   events.push({ type: 'invent', name: quest.name });
   events.push({ type: 'sparkle', x: speaker.x, y: speaker.y });
@@ -300,7 +318,8 @@ export function fallbackIdeas(state: GameState): Direction[] {
     if (idea) out.push({ ...idea, kind, by: 'game' });
   };
   const done = Math.floor(historyWeight(state));
-  if (done >= COLONY_AFTER && colonyReady(state)) {
+  // The game's own list only dreams up the first daughter village: afterwards pioneers leave by themselves when the place is cramped.
+  if (done >= COLONY_AFTER && !state.realm.settlements.length && colonyReady(state)) {
     const pool = FALLBACK_COLONIES.filter((c) => !taken(c.name));
     const place = (pool.length ? pool : FALLBACK_COLONIES)[Math.abs(state.seed) % (pool.length || FALLBACK_COLONIES.length)];
     if (place) add({ ...place, effect: 'carry' }, 'colony');
@@ -309,6 +328,10 @@ export function fallbackIdeas(state: GameState): Direction[] {
   // Plans pile up when wood and stone are short: they think of something else meanwhile.
   if (kind === 'building' && state.works.length < 2) {
     const shore = !!monumentSite(state, 'pier');
+    // What the next rank asks for comes first: a council thinks of its market before its statue.
+    const wanted = wantedShapes(state);
+    const useful = FALLBACK_WORKS.filter((w) => wanted.includes(w.shape));
+    if (useful.length) add(fresh(useful), 'building');
     add(fresh(FALLBACK_WORKS.filter((w) => w.shape !== 'pier' || shore)), 'building');
   } else if (kind === 'custom') {
     add(fresh(FALLBACK_CUSTOMS), 'custom');
@@ -414,20 +437,26 @@ export const SPECIALITY_IDS = Object.keys(SPECIALITIES) as Speciality[];
 
 /** A village this large starts to feel cramped: half of what the island can hold. */
 export const COLONY_MIN_POP = 20;
-/** The mother village never goes below this because of a founding. */
+/** The mother village never shows fewer people than this because of a departure. */
 export const COLONY_FLOOR = 16;
 /** Those who leave: four at most, three at least. */
 export const COLONY_FOUNDERS = 4;
 const COLONY_FOUNDERS_MIN = 3;
-/** What the founders take with them. */
+/** What the pioneers take with them. */
 export const COLONY_PROVISIONS = { food: 24, wood: 16, stone: 8 } as const;
 /** Food per head the mother village keeps for itself before giving any away. */
 const COLONY_KEEP_FOOD = 4;
-/** The daughter village is far enough to be another place. */
+/** The daughter village of the home island is far enough to be another place. */
 const COLONY_DISTANCE = 11;
-/** It grows by one head every two and a half days, up to a hamlet. */
-const COLONY_GROWTH = 2.5 * DAY_LENGTH;
-export const COLONY_MAX_POP = 16;
+export const COLONY_MAX_POP = LOCAL_MAX_POP;
+/** When pioneers leave by themselves (nobody decided it), the faces on screen get time to come back: twice the usual wait, and a fuller village. */
+const URGE_GAP = 2 * PIONEER_GAP;
+const URGE_MIN_POP = 24;
+/** Share of the unseen crowd that follows the visible pioneers, and of a town that leaves as plain numbers. */
+const FOLLOWERS_SHARE = 0.05;
+const ABSTRACT_SHARE = 0.02;
+const ABSTRACT_MIN = 20;
+const ABSTRACT_MAX = 5000;
 /** The day of a caravan, as phases of the day: it leaves in the morning and is back well before dusk. */
 export const TRADE_LEAVES = 0.1;
 export const TRADE_ARRIVES = 0.3;
@@ -437,6 +466,8 @@ export const TRADE_BACK = 0.56;
 const TRADE_BASE = 6;
 const TRADE_PER_HEAD = 0.75;
 export const TRADE_MAX = 16;
+/** What all routes together may bring the home village in a day, however many daughters there are: three full caravans. */
+export const TRADE_DAY_MAX = 48;
 
 /**
  * Breadth-first search over the tiles `open` accepts. Returns for each tile
@@ -582,29 +613,55 @@ function leavesEnough(state: GameState, leaving: readonly Settler[]): boolean {
   return staying.filter(ableAdult).length >= Math.max(6, Math.ceil(staying.length / 3));
 }
 
+/** From a town on, the home settlement is too large for a departure to be a few faces: pioneers leave as numbers, with a line in the journal. */
+const leavesAsNumbers = (state: GameState): boolean => state.rank >= TOWN;
+
+/** Where the next pioneers of the home village would go: the far end of their own island first, then the wider world. */
+function destination(state: GameState): { local: ColonySite } | { far: Target } | null {
+  // The creator's word about where to go is about the wider world: it skips the island.
+  if (!localDaughter(state) && !state.realm.wish) {
+    const site = colonySite(state);
+    if (site) return { local: site };
+  }
+  const far = chooseTarget(state, 0, state.realm.wish);
+  return far ? { far } : null;
+}
+
 /**
- * True when a second village may be decided upon: they write, they are many,
- * they can keep stores, and there are both people free to go and a place for
- * them. Only one daughter village is ever founded.
+ * True when pioneers may be decided upon: they write, they are many, they can
+ * keep stores, the last ones left long enough ago, and there are both people
+ * free to go and somewhere to go.
  */
 export function colonyReady(state: GameState): boolean {
-  if (state.colony || state.expedition || !knows(state, 'writing')) return false;
+  if (state.expedition || !knows(state, 'writing') || homeParty(state)) return false;
+  if (state.time - state.realm.lastDeparture < PIONEER_GAP) return false;
   if (state.settlers.length < COLONY_MIN_POP) return false;
   if (state.stock.food < state.settlers.length * COLONY_KEEP_FOOD) return false;
-  const leaving = colonists(state);
-  return leaving.length >= COLONY_FOUNDERS_MIN && leavesEnough(state, leaving) && !!colonySite(state);
+  if (!leavesAsNumbers(state)) {
+    const leaving = colonists(state);
+    if (leaving.length < COLONY_FOUNDERS_MIN || !leavesEnough(state, leaving)) return false;
+  }
+  return !!destination(state);
+}
+
+/** True when the home village, left to itself, decides that some must go: it is cramped, and everything allows it. */
+export function pioneerUrge(state: GameState): boolean {
+  if (state.expedition || !crowded(state)) return false;
+  if (!leavesAsNumbers(state) && (state.settlers.length < URGE_MIN_POP || state.time - state.realm.lastDeparture < URGE_GAP)) return false;
+  return colonyReady(state);
 }
 
 export type FoundingBlock = 'none' | 'away' | 'hour' | 'winter' | 'troubled' | 'stores' | 'people' | 'site';
 
 /**
- * Why the founders do not set off right now; null when they may. Kept apart
- * from the founding itself so that each guard can be tested on its own.
+ * Why the pioneers do not set off right now; null when they may. Kept apart
+ * from the departure itself so that each guard can be tested on its own.
  */
 export function foundingBlock(state: GameState): FoundingBlock | null {
-  if (!state.expedition || state.colony) return 'none';
-  // Nobody leaves the village while the creator is away: they wait to wave goodbye together.
-  if (state.away) return 'away';
+  if (!state.expedition) return 'none';
+  const numbers = leavesAsNumbers(state);
+  // Nobody the creator knows leaves the village while they are away: they wait to wave goodbye together.
+  if (state.away && !numbers) return 'away';
   // They set off in the morning, with the whole day ahead.
   if (isNight(state) || dayPhase(state) > 0.4) return 'hour';
   if (seasonOf(state) === 'winter') return 'winter';
@@ -617,25 +674,44 @@ export function foundingBlock(state: GameState): FoundingBlock | null {
   ) {
     return 'stores';
   }
-  const leaving = colonists(state);
-  if (leaving.length < COLONY_FOUNDERS_MIN || !leavesEnough(state, leaving)) return 'people';
-  return colonySite(state) ? null : 'site';
+  if (!numbers) {
+    const leaving = colonists(state);
+    if (leaving.length < COLONY_FOUNDERS_MIN || !leavesEnough(state, leaving)) return 'people';
+  }
+  return destination(state) ? null : 'site';
 }
 
-/** While a founding is decided, the village also saves up what the founders will take along. */
+/** While a departure is decided, the village also saves up what the pioneers will take along. */
 export function provision(state: GameState): void {
   if (!state.expedition) return;
   state.plan.wood += COLONY_PROVISIONS.wood;
   state.plan.stone += COLONY_PROVISIONS.stone;
 }
 
-/** The founders set off, if every guard allows it this morning. Returns true when the daughter village is founded. */
+const listNames = (names: readonly string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} et ${names[names.length - 1]}` : (names[0] as string));
+
+/** The tiles the pioneers walk through before they are out of sight: to the pier when they sail, else to the nearest shore, where their rafts wait. */
+function wayOut(state: GameState, bySea: boolean): number[] {
+  const port = bySea ? harbour(state) : null;
+  const start = idx(state, state.camp.x, state.camp.y);
+  const path = port
+    ? findPath(state, state.camp.x, state.camp.y, (x, y) => x === port.x && y === port.y)
+    : findPath(state, state.camp.x, state.camp.y, (x, y, tile) => walkable(tile) && Math.hypot(x - state.camp.x, y - state.camp.y) > 6 && touchesWater(state, x, y));
+  return [start, ...(path ?? [])];
+}
+
+/**
+ * The pioneers set off, if every guard allows it this morning. The first ones
+ * found a hamlet at the far end of the home island, at once; later ones take
+ * the road (or the sea) to a site of the wider world. Returns true when they left.
+ */
 export function foundColony(state: GameState, events: GameEvent[]): boolean {
   const plan = state.expedition;
   if (!plan || foundingBlock(state) !== null) return false;
-  const site = colonySite(state);
-  if (!site) return false;
-  const leaving = colonists(state);
+  const dest = destination(state);
+  if (!dest) return false;
+  const numbers = leavesAsNumbers(state);
+  const leaving = numbers ? [] : colonists(state);
   // Family is looked up while they are still among the others.
   const kin = new Map<Settler, string>();
   for (const s of leaving) {
@@ -643,49 +719,84 @@ export function foundColony(state: GameState, events: GameEvent[]): boolean {
       if (!leaving.includes(o) && !kin.has(o)) kin.set(o, s.name);
     }
   }
+  // Behind the faces the creator knows, others follow: a share of the unseen crowd.
+  const all = population(state);
+  const crowd = Math.floor(state.crowd);
+  const followers = numbers ? Math.min(crowd, Math.max(ABSTRACT_MIN, Math.min(ABSTRACT_MAX, Math.round(all * ABSTRACT_SHARE)))) : Math.min(crowd, Math.round(crowd * FOLLOWERS_SHARE));
+  const walkers = leaving.map((s) => ({ name: s.name, look: s.look }));
   state.settlers = state.settlers.filter((s) => !leaving.includes(s));
+  state.crowd -= followers;
   state.stock.food -= COLONY_PROVISIONS.food;
   state.stock.wood -= COLONY_PROVISIONS.wood;
   state.stock.stone -= COLONY_PROVISIONS.stone;
-  // A clearing for the first roofs.
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      const tile = tileAt(state, site.x + dx, site.y + dy);
-      if (tile) tile.node = null;
-    }
-  }
-  const speciality = plan.speciality ?? siteSpeciality(state, site);
-  const names = leaving.map((s) => s.name);
-  const colony: Colony = {
-    name: plan.name,
-    desc: plan.desc,
-    by: plan.by,
-    x: site.x,
-    y: site.y,
-    founded: state.time,
-    founders: names,
-    pop: leaving.length,
-    speciality,
-    overseas: site.overseas,
-    route: site.route,
-    lastTrade: dayNumber(state),
-    trades: 0,
-  };
-  state.colony = colony;
   state.expedition = null;
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} et ${names[names.length - 1]}` : (names[0] as string);
-  const way = site.overseas ? 'par la mer, depuis le ponton' : 'par le sentier';
-  const text =
-    `${list} quittent le village ${way}, les bras chargés de provisions, pour fonder ${colony.name} : un ${SPECIALITIES[speciality].label}. ` +
-    'On s’embrasse, on se promet des nouvelles : une caravane fera bientôt l’aller-retour.';
-  pushLog(state, 'story', `🏘️ ${text}`);
-  pushChat(state, 'system', text);
-  chronicle(state, 'colony', `${list} ont fondé ${colony.name}, ${SPECIALITIES[speciality].label}, ${site.overseas ? 'de l’autre côté de l’eau' : 'à l’autre bout de l’île'}. ${colony.desc}`);
-  for (const [o, name] of kin) remember(o, `${name}, de sa famille, est parti·e fonder ${colony.name}`);
-  for (const s of state.settlers) s.mood = Math.min(100, s.mood + 3);
+  state.realm.lastDeparture = state.time;
+  const names = leaving.map((s) => s.name);
+  const size = leaving.length + followers;
+  const who = names.length ? `${listNames(names)}${followers ? ` et ${formatPop(followers)} autres` : ''}` : `${formatPop(size)} pionniers`;
+  const verb = names.length === 1 && !followers ? 'quitte' : 'quittent';
   const close = [...kin.keys()][0] ?? state.settlers[0];
-  if (close) say(close, `Bonne route ! Donnez des nouvelles ${of(colony.name)} !`, 6);
-  events.push({ type: 'colony', name: colony.name });
+
+  if ('local' in dest) {
+    const site = dest.local;
+    // A clearing for the first roofs.
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const tile = tileAt(state, site.x + dx, site.y + dy);
+        if (tile) tile.node = null;
+      }
+    }
+    const speciality = plan.speciality ?? siteSpeciality(state, site);
+    const pool = FALLBACK_COLONIES.filter((c) => !nameTaken(state, c.name.toLowerCase()));
+    const own = pool[Math.abs(state.seed) % (pool.length || 1)];
+    const colony = addSettlement(state, {
+      site: state.realm.home,
+      name: plan.name || own?.name || fallbackPlace(state, 'plain'),
+      desc: plan.desc || (plan.name ? '' : (own?.desc ?? '')),
+      by: plan.by,
+      founded: state.time,
+      founders: names,
+      parent: 0,
+      pop: Math.min(LOCAL_MAX_POP, size * (plan.blessed ? 1.5 : 1)),
+      speciality,
+      overseas: site.overseas,
+      local: { x: site.x, y: site.y, route: site.route },
+      blessed: !!plan.blessed,
+    });
+    const way = site.overseas ? 'par la mer, depuis le ponton' : 'par le sentier';
+    const text =
+      `${who} ${verb} le village ${way}, les bras chargés de provisions, pour fonder ${colony.name} : un ${SPECIALITIES[speciality].label}. ` +
+      'On s’embrasse, on se promet des nouvelles : une caravane fera bientôt l’aller-retour.';
+    pushLog(state, 'story', `🏘️ ${text}`);
+    pushChat(state, 'system', text);
+    chronicle(state, 'colony', `${who} ont fondé ${colony.name}, ${SPECIALITIES[speciality].label}, ${site.overseas ? 'de l’autre côté de l’eau' : 'à l’autre bout de l’île'}. ${colony.desc}`);
+    for (const [o, name] of kin) remember(o, `${name}, de sa famille, est parti·e fonder ${colony.name}`);
+    for (const s of state.settlers) s.mood = Math.min(100, s.mood + 3);
+    if (close) say(close, `Bonne route ! Donnez des nouvelles ${of(colony.name)} !`, 6);
+    events.push({ type: 'departure', walkers, route: site.overseas ? wayOut(state, true) : site.route, bySea: site.overseas });
+    events.push({ type: 'colony', name: colony.name });
+    events.push({ type: 'sparkle', x: state.camp.x, y: state.camp.y });
+    return true;
+  }
+
+  const target = dest.far;
+  const kind = SITES[siteOf(state, target.site).kind];
+  const joined = target.join !== null ? state.realm.settlements.find((d) => d.id === target.join) : undefined;
+  sendParty(state, 0, target, { size, founders: names, blessed: !!plan.blessed, name: plan.name, desc: plan.desc, by: plan.by, speciality: plan.speciality });
+  state.realm.wish = null;
+  const way = target.bySea ? 'en barque, depuis le ponton' : 'en radeau, par le détroit';
+  const goal = joined ? `prêter main-forte à ${joined.name}` : `fonder ${plan.name || 'un nouveau foyer'} ${kind.toward}`;
+  const text = numbers
+    ? `🎒 ${who} ${verb} ${state.people?.name ?? 'la ville'} ${way} pour ${goal}.`
+    : `🎒 ${who} ${verb} le village ${way}, les bras chargés de provisions, pour ${goal}. On s’embrasse longuement au bord de l’eau : la route est longue, mais ils donneront des nouvelles.`;
+  pushLog(state, 'story', text);
+  chronicle(state, 'pioneers', `${who} ${names.length ? 'sont partis' : 'sont partis de la ville'} ${kind.toward} pour ${goal}.`);
+  if (numbers) return true;
+  pushChat(state, 'system', text);
+  for (const [o, name] of kin) remember(o, `${name}, de sa famille, est parti·e en pionnier ${kind.toward}`);
+  for (const s of state.settlers) s.mood = Math.min(100, s.mood + 3);
+  if (close) say(close, 'Bonne route ! Revenez nous raconter !', 6);
+  events.push({ type: 'departure', walkers, route: wayOut(state, target.bySea), bySea: target.bySea });
   events.push({ type: 'sparkle', x: state.camp.x, y: state.camp.y });
   return true;
 }
@@ -701,12 +812,14 @@ function trading(state: GameState, colony: Colony): boolean {
 }
 
 /**
- * Where the caravan (or the boat) is right now, in tiles; null while it rests
- * at either end. Purely a matter of the hour, so nothing has to be simulated.
+ * Where the caravan (or the boat) of the home island is right now, in tiles;
+ * null while it rests at either end. Purely a matter of the hour, so nothing
+ * has to be simulated.
  */
 export function caravanAt(state: GameState): { x: number; y: number; back: boolean; boat: boolean } | null {
-  const colony = state.colony;
-  if (!colony || colony.route.length < 2 || !trading(state, colony)) return null;
+  const colony = localDaughter(state);
+  const route = colony?.local?.route;
+  if (!colony || !route || route.length < 2 || !trading(state, colony)) return null;
   const phase = dayPhase(state);
   let f: number;
   let back = false;
@@ -715,10 +828,10 @@ export function caravanAt(state: GameState): { x: number; y: number; back: boole
     f = 1 - (phase - TRADE_RETURNS) / (TRADE_BACK - TRADE_RETURNS);
     back = true;
   } else return null;
-  const at = f * (colony.route.length - 1);
-  const i = Math.min(colony.route.length - 2, Math.floor(at));
-  const a = colony.route[i] as number;
-  const b = colony.route[i + 1] as number;
+  const at = f * (route.length - 1);
+  const i = Math.min(route.length - 2, Math.floor(at));
+  const a = route[i] as number;
+  const b = route[i + 1] as number;
   const k = at - i;
   const ax = a % state.w;
   const bx = b % state.w;
@@ -727,44 +840,64 @@ export function caravanAt(state: GameState): { x: number; y: number; back: boole
   return { x: ax + (bx - ax) * k, y: ay + (by - ay) * k, back, boat: colony.overseas };
 }
 
-function tickColony(state: GameState, colony: Colony, events: GameEvent[]): void {
-  colony.pop = Math.min(COLONY_MAX_POP, colony.pop + 1 / COLONY_GROWTH);
+/**
+ * Once the caravans are back: what each daughter sends the home village
+ * today. All routes together never bring more than `TRADE_DAY_MAX`, and
+ * every gift goes through the village's own limits: a full store stays full.
+ */
+function tickTrade(state: GameState, events: GameEvent[]): void {
+  const realm = state.realm;
+  const all = realm.settlements;
+  if (!all.length) return;
   const day = dayNumber(state);
-  if (colony.lastTrade >= day || dayPhase(state) < TRADE_BACK || !trading(state, colony)) return;
-  colony.lastTrade = day;
-  colony.trades++;
-  const n = tradeAmount(colony);
-  // Every gift goes through the village's own limits: a full store stays full, nothing is conjured beyond it.
-  switch (colony.speciality) {
-    case 'fishers':
-    case 'farmers':
-      store(state, 'food', n);
-      break;
-    case 'woodcutters':
-      store(state, 'wood', Math.round(n * 0.75));
-      break;
-    case 'quarriers':
-      store(state, 'stone', Math.round(n * 0.5));
-      break;
-    case 'artisans':
-      for (const s of state.settlers) s.mood = Math.min(100, s.mood + n / 4);
-      break;
-    case 'scholars':
-      addIdeas(state, n / 2, events);
-      break;
+  if (realm.tradeDay !== day) {
+    realm.tradeDay = day;
+    realm.tradeToday = 0;
   }
-  // The first return is news; afterwards the journal only mentions it now and then.
-  if (colony.trades === 1 || colony.trades % 4 === 0) {
-    const gift = SPECIALITIES[colony.speciality].gift;
-    pushLog(
-      state,
-      'story',
-      colony.trades === 1
-        ? `${colony.overseas ? '⛵ La première barque' : '🛒 La première caravane'} revient ${of(colony.name)} avec ${gift} et des nouvelles de tout le monde : là-bas, on est ${Math.floor(colony.pop)}.`
-        : `${colony.overseas ? '⛵ La barque' : '🛒 La caravane'} ${of(colony.name)} est de retour avec ${gift}. Là-bas, on est ${Math.floor(colony.pop)} désormais.`,
-    );
+  if (dayPhase(state) < TRADE_BACK) return;
+  let back = false;
+  for (let k = 0; k < all.length; k++) {
+    // Each day another daughter is served first, so that none is always left out once the day's share is spent.
+    const colony = all[(k + day) % all.length] as Colony;
+    if (colony.lastTrade >= day || !trading(state, colony)) continue;
+    colony.lastTrade = day;
+    const n = Math.min(tradeAmount(colony), TRADE_DAY_MAX - realm.tradeToday);
+    if (n <= 0) continue;
+    realm.tradeToday += n;
+    colony.trades++;
+    back = true;
+    switch (colony.speciality) {
+      case 'fishers':
+      case 'farmers':
+        store(state, 'food', n);
+        break;
+      case 'woodcutters':
+        store(state, 'wood', Math.round(n * 0.75));
+        break;
+      case 'quarriers':
+        store(state, 'stone', Math.round(n * 0.5));
+        break;
+      case 'artisans':
+        for (const s of state.settlers) s.mood = Math.min(100, s.mood + n / 4);
+        break;
+      case 'scholars':
+        addIdeas(state, n / 2, events);
+        break;
+    }
+    // The first return is news; afterwards the journal only mentions it now and then, and less so as routes multiply.
+    if (colony.trades === 1 || colony.trades % (all.length > 2 ? 16 : 4) === 0) {
+      const gift = SPECIALITIES[colony.speciality].gift;
+      const there = formatPop(colony.pop);
+      pushLog(
+        state,
+        'story',
+        colony.trades === 1
+          ? `${colony.overseas ? '⛵ La première barque' : '🛒 La première caravane'} revient ${of(colony.name)} avec ${gift} et des nouvelles de tout le monde : là-bas, on est ${there}.`
+          : `${colony.overseas ? '⛵ La barque' : '🛒 La caravane'} ${of(colony.name)} est de retour avec ${gift}. Là-bas, on est ${there} désormais.`,
+      );
+    }
   }
-  events.push({ type: 'trade', x: state.camp.x, y: state.camp.y });
+  if (back) events.push({ type: 'trade', x: state.camp.x, y: state.camp.y });
 }
 
 // --------------------------------------------------------------------- tick
@@ -801,11 +934,34 @@ export function tickHistory(state: GameState, events: GameEvent[]): void {
     const last = state.ancestors[state.ancestors.length - 1];
     if (last) chronicle(state, 'passing', `${last.name} a fermé les yeux paisiblement, après une longue vie, et repose près du sanctuaire parmi les ancêtres.`);
   }
+  tickRealm(state, events);
+  // Nobody has to decide it: a cramped village sends pioneers by itself. Asked every few seconds only, the answer costs a look at the whole island.
+  if (!state.expedition && Math.floor(state.time) % 10 === 0 && pioneerUrge(state)) {
+    state.expedition = { name: '', desc: '', by: 'game', speciality: null };
+    pushLog(state, 'story', '🎒 On se serre trop ici : des pionniers se préparent à partir fonder un nouveau foyer, au premier beau matin, dès que les paniers seront pleins.');
+  }
   if (state.expedition) foundColony(state, events);
-  if (state.colony) tickColony(state, state.colony, events);
+  tickTrade(state, events);
 }
 
 // -------------------------------------------------------------- old saves
+
+/** The single daughter village as older saves kept it. */
+interface OldColony {
+  name: string;
+  desc?: string;
+  by?: string;
+  x: number;
+  y: number;
+  founded: number;
+  founders?: string[];
+  pop: number;
+  speciality?: string;
+  overseas?: boolean;
+  route: number[];
+  lastTrade?: number;
+  trades?: number;
+}
 
 /** Gives a save from before History what it lacks, and drops whatever does not belong to the closed lists. */
 export function backfillHistory(state: GameState): void {
@@ -823,7 +979,10 @@ export function backfillHistory(state: GameState): void {
   state.chronicle = Array.isArray(state.chronicle)
     ? state.chronicle.filter((a) => !!a && typeof a.fact === 'string' && Number.isFinite(a.time) && Number.isFinite(a.id)).slice(-CHRONICLE_MAX)
     : [];
-  const c = state.colony;
+  backfillRealm(state);
+  // The single daughter village of older saves becomes the first settlement of the realm, where it stood on the home island.
+  const old = state as unknown as { colony?: OldColony | null };
+  const c = old.colony;
   const sound =
     !!c &&
     typeof c === 'object' &&
@@ -834,22 +993,33 @@ export function backfillHistory(state: GameState): void {
     Number.isFinite(c.founded) &&
     Array.isArray(c.route) &&
     inBounds(state, c.x, c.y);
-  if (!sound) state.colony = null;
-  else if (c) {
-    if (!isSpeciality(c.speciality)) c.speciality = 'farmers';
-    if (!Array.isArray(c.founders)) c.founders = [];
-    if (typeof c.desc !== 'string') c.desc = '';
-    if (!Number.isFinite(c.lastTrade)) c.lastTrade = 0;
-    if (!Number.isFinite(c.trades)) c.trades = 0;
-    c.route = c.route.filter((i) => Number.isInteger(i) && i >= 0 && i < state.tiles.length);
-    c.overseas = !!c.overseas;
-    c.pop = Math.min(COLONY_MAX_POP, Math.max(1, c.pop));
+  if (sound && c && !localDaughter(state)) {
+    const d = addSettlement(state, {
+      site: state.realm.home,
+      name: c.name,
+      desc: typeof c.desc === 'string' ? c.desc : '',
+      by: c.by === 'llm' ? 'llm' : 'game',
+      founded: c.founded,
+      founders: Array.isArray(c.founders) ? c.founders.filter((n) => typeof n === 'string') : [],
+      parent: 0,
+      pop: Math.min(COLONY_MAX_POP, Math.max(1, c.pop)),
+      speciality: isSpeciality(c.speciality) ? c.speciality : 'farmers',
+      overseas: !!c.overseas,
+      local: { x: c.x, y: c.y, route: c.route.filter((i) => Number.isInteger(i) && i >= 0 && i < state.tiles.length) },
+    });
+    d.lastTrade = Number.isFinite(c.lastTrade) ? (c.lastTrade as number) : 0;
+    d.trades = Number.isFinite(c.trades) ? (c.trades as number) : 0;
   }
+  delete old.colony;
+  if (!Number.isFinite(state.crowd) || state.crowd < 0) state.crowd = 0;
+  // A save from before the ranks starts where it already stands, without fanfare.
+  if (!Number.isInteger(state.rank) || state.rank < 0) state.rank = deservedRank(state);
   const e = state.expedition;
   if (!e || typeof e !== 'object' || typeof e.name !== 'string') state.expedition = null;
   else {
     if (typeof e.desc !== 'string') e.desc = '';
     if (!isSpeciality(e.speciality)) e.speciality = null;
+    if (e.blessed !== true) delete e.blessed;
   }
   // -1 lets a village that already writes open its annals at the next tick.
   if (!Number.isInteger(state.era)) state.era = -1;

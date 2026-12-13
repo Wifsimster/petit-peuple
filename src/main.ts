@@ -1,13 +1,16 @@
 import { Sound } from './audio/sound';
 import { Chatter, canSpeak } from './llm/chatter';
 import { Mind, murmurPlan } from './llm/mind';
+import { Namer } from './llm/namer';
 import { Scribe } from './llm/scribe';
 import { loadBook, saveBook } from './llm/usage';
 import { Renderer } from './render/renderer';
 import { applyCommunion, applyIntent, awake, sanctuaryListener } from './sim/creator';
+import { bootSaves, newWorld, startSaves } from './save/saves';
 import { catchUp, clearStorage, fastForward, loadFromStorage, saveToStorage } from './sim/save';
 import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
 import { SKILLS, TOOLS, MANNA } from './sim/catalog';
+import { bless, steer } from './sim/realm';
 import type { GameEvent, GameState, Settler } from './sim/types';
 import { pick } from './sim/world';
 import { Hud, colonyTip, monumentTip } from './ui/hud';
@@ -27,6 +30,8 @@ function freshWorld(): GameState {
   return createGame((Math.random() * 0x7fffffff) | 0);
 }
 
+// The disk may hold a more recent game than this browser, and settings it has never seen.
+await bootSaves();
 const saved = loadFromStorage();
 let state = saved ?? freshWorld();
 catchUp(state, Date.now());
@@ -72,6 +77,8 @@ function report(result: ActionResult, label: string, cost: number): void {
 const chatter = new Chatter();
 /** Now and then, a few lines of their chronicle are told in their own voice. */
 const scribe = new Scribe();
+/** Asks the LLM, in one request, for the names of the places pioneers are about to found. */
+const namer = new Namer();
 
 const hud = new Hud({
   teach: (id) => report(teach(state, id, events), SKILLS[id].name, SKILLS[id].inspirationCost),
@@ -82,12 +89,14 @@ const hud = new Hud({
     chooseMind(choice);
     if (fresh) {
       clearStorage();
+      newWorld();
       state = freshWorld();
       stage = mindStage(state);
       mind.setStage(stage);
       renderer.centerOn(state.camp.x, state.camp.y);
       hud.closePerson();
       chatter.clear();
+      namer.clear();
     }
     started = true;
   },
@@ -106,6 +115,9 @@ const hud = new Hud({
     mind.book.talk = talk;
     saveBook(mind.book);
   },
+  // From the world map: the creator's hand over the pioneers. The realm says in the journal what came of it.
+  steer: (kind) => sound.ui(steer(state, kind, true) ? 'click' : 'deny'),
+  bless: () => sound.ui(bless(state, events).ok ? 'click' : 'deny'),
   ui: (kind) => sound.ui(kind),
 }, sound);
 
@@ -243,6 +255,7 @@ mind.onModel = (model, previous) => {
 };
 setInterval(() => started && saveToStorage(state), 10_000);
 addEventListener('pagehide', () => saveToStorage(state));
+startSaves({ state: () => state, started: () => started });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) saveToStorage(state);
 });
@@ -356,6 +369,8 @@ function frame(now: number): void {
     // The chronicle is rewritten rarely, several entries at once, and never behind a hidden tab.
     scribe.tick(elapsed);
     if (scribe.due && !document.hidden) void scribe.write(state, mind);
+    namer.tick(elapsed);
+    if (namer.due && !document.hidden) void namer.name(state, mind);
   }
   if (started) voices();
   renderer.selected = hud.person;
@@ -389,9 +404,11 @@ if (import.meta.env.DEV) {
       },
       mind,
       renderer,
+      hud,
       sound,
       chatter,
       scribe,
+      namer,
       skip: (seconds: number) => fastForward(state, seconds),
     },
   });

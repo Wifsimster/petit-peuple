@@ -32,6 +32,8 @@ import {
   workFactor,
 } from './people';
 import { MONUMENT_WEIGHT, achieve, announce, chronicle, fallbackIdeas, historyWeight, inaugurate, monumentCost, monumentSite, nameTaken, planDirection, provision, tickHistory } from './history';
+import { RANK_PEOPLE_NAMES, VILLAGE, extraBeds, popCap, population, rankPrayer, tickRanks } from './ranks';
+import { localDaughter, makeRealm, pioneerPrayers } from './realm';
 import { CUDDLE_CURE, ELDER_EARSHOT, ELDER_TEACHING, ELDER_WISDOM, MANNA_CURE, eldersHelp, firstHappening, happeningPrayer, tickLife } from './life';
 import { DAY_LENGTH, NIGHT_START, SEASONS, SEASON_LENGTH, climate, seasonProgress, type Climate } from './seasons';
 import { WORLD_H, WORLD_W, findPath, generateWorld, idx, isShore, pathTo, pick, rand, randInt, tileAt, walkable } from './world';
@@ -212,7 +214,9 @@ export function beliefFallback(state: GameState): void {
 
 /** How far they have come, as far as naming themselves goes: 0 means no words yet, so no name. */
 export function nameRank(state: GameState): number {
-  return ['protolanguage', 'speech', 'farming', 'writing'].filter((id) => knows(state, id as SkillId)).length;
+  const words = ['protolanguage', 'speech', 'farming', 'writing'].filter((id) => knows(state, id as SkillId)).length;
+  // Once they write, each rank their settlement climbs beyond a village is a reason to find a greater name.
+  return words < 4 ? words : 4 + Math.max(0, state.rank - VILLAGE);
 }
 
 /** True when they have outgrown their name, or never had one. */
@@ -236,7 +240,7 @@ export function namePeople(state: GameState, name: string, by: 'llm' | 'game'): 
 }
 
 export function nameFallback(state: GameState): void {
-  const names = FALLBACK_NAMES[Math.min(nameRank(state), FALLBACK_NAMES.length) - 1] ?? [];
+  const names = (state.rank > VILLAGE && nameRank(state) > 4 ? RANK_PEOPLE_NAMES[state.rank] : undefined) ?? FALLBACK_NAMES[Math.min(nameRank(state), FALLBACK_NAMES.length) - 1] ?? [];
   const free = names.filter((n) => n !== state.people?.name && !state.formerNames.includes(n));
   namePeople(state, pick(state, free.length ? free : ['Le Petit Peuple']), 'game');
 }
@@ -336,7 +340,7 @@ export function proposeQuest(state: GameState, idea: Direction): boolean {
   if (plan.speciality) state.quest.speciality = plan.speciality;
   state.ideas = 0;
   state.questWait = 0;
-  pushLog(state, 'story', announce(plan, name, desc));
+  pushLog(state, 'story', announce(plan, name, desc, state.realm.settlements.length > 0));
   return true;
 }
 
@@ -403,8 +407,10 @@ export function createGame(seed: number): GameState {
     away: false,
     works: [],
     chronicle: [],
-    colony: null,
     expedition: null,
+    crowd: 0,
+    rank: 0,
+    realm: makeRealm(seed),
     era: -1,
     hardWinter: false,
     seasonMark: 0,
@@ -698,6 +704,7 @@ function slowTick(state: GameState, events: GameEvent[]): void {
   planBuildings(state);
   provision(state);
   growPopulation(state, events);
+  tickRanks(state, events);
   tickLife(state, events);
   tickHistory(state, events);
   state.prayers = computePrayers(state);
@@ -742,7 +749,8 @@ function isFree(state: GameState, x: number, y: number): boolean {
   const tile = tileAt(state, x, y);
   if (!tile || tile.terrain !== 'grass' || tile.node || tile.building !== null) return false;
   // The daughter village keeps its clearing.
-  if (state.colony && Math.abs(x - state.colony.x) <= 1 && Math.abs(y - state.colony.y) <= 1) return false;
+  const hamlet = localDaughter(state)?.local;
+  if (hamlet && Math.abs(x - hamlet.x) <= 1 && Math.abs(y - hamlet.y) <= 1) return false;
   return !(x === state.camp.x && y === state.camp.y);
 }
 
@@ -780,7 +788,9 @@ function nextWanted(state: GameState): BuildingKind | null {
   if (knows(state, 'storage') && countBuildings(state, 'granary') < 1 + Math.floor(pop / 10)) return 'granary';
   // What they decided to build for themselves comes once nobody lacks a roof, a field or a granary.
   if (state.works.length) return 'monument';
-  if (knows(state, 'shelter') && planned < Math.min(MAX_POP, pop + 2)) return dwelling;
+  // A place of higher rank keeps building roofs: each one then stands for many more people than it shows.
+  const extra = extraBeds(state.rank);
+  if (knows(state, 'shelter') && planned < Math.min(MAX_POP, pop + 2) + extra) return dwelling;
   return null;
 }
 
@@ -834,6 +844,8 @@ function growPopulation(state: GameState, events: GameEvent[]): void {
       ? `${baby.name} est né·e, enfant ${of(parents[0].name)} et ${of(parents[1].name)} ! La famille compte ${state.settlers.length} membres.`
       : `${baby.name} ouvre les yeux à son tour, sans parents, comme les tout premiers. Le village l’adopte : ${state.settlers.length} membres.`,
   );
+  // A settlement that is full for its rank does not grow by a birth on screen: the newborn is one of the crowd who now has a face.
+  if (state.crowd >= 1 && population(state) > popCap(state)) state.crowd -= 1;
   say(baby, 'Areuh ?', 4);
   events.push({ type: 'birth', name: baby.name });
   events.push({ type: 'heart', x: baby.x, y: baby.y });
@@ -968,6 +980,9 @@ function computePrayers(state: GameState): Prayer[] {
   }
   const block = growthBlock(state);
   if (block && state.settlers.length < housing(state)) prayers.push(block);
+  const rank = rankPrayer(state);
+  if (rank) prayers.push(rank);
+  for (const p of pioneerPrayers(state)) prayers.push(p);
   if (!state.research.id && researchable(state).length === 0) {
     const ready = SKILL_IDS.filter((id) => id !== 'forage' && skillStatus(state, id) === 'available');
     if (ready.length) {

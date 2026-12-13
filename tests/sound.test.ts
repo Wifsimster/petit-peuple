@@ -28,6 +28,12 @@ const LATER: GameEvent[] = [
   { type: 'farewell', name: 'Mamie Lune' },
   { type: 'colony', name: 'Port-Lilas' },
   { type: 'trade', x: 3, y: 3 },
+  { type: 'rank', rank: 4, name: 'bourg' },
+  { type: 'rank', rank: 8, name: 'mégalopole' },
+  { type: 'departure', walkers: [], route: [], bySea: false },
+  { type: 'incident', kind: 'storm' },
+  { type: 'incident', kind: 'crossing' },
+  { type: 'incident', kind: 'omen' },
 ];
 
 function exercise(sound: Sound): void {

@@ -3,9 +3,10 @@ import { INSTINCT, TALKING, describeTask, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type SkillId, type ToolId } from '../sim/catalog';
-import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, monumentCost, monuments } from '../sim/history';
+import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, harbour, monumentCost, monuments } from '../sim/history';
 import { ELDER_WISDOM } from '../sim/life';
-import { CRAFTS, TRAITS, childrenOf, parentsOf, partnerOf, siblingsOf } from '../sim/people';
+import { CRAFTS, TRAITS, childrenOf, of, parentsOf, partnerOf, siblingsOf } from '../sim/people';
+import { LAST_RANK, PIONEER_FACT, RANKS, formatPop, missingNeeds, needLabel, population, rankDef } from '../sim/ranks';
 import { DAY_LENGTH, SEASONS, seasonOf } from '../sim/seasons';
 import {
   ADULT_AGE,
@@ -24,8 +25,10 @@ import {
   skillStatus,
   stockCap,
 } from '../sim/sim';
+import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, localDaughter, realmPopulation, settlementById, siteOf } from '../sim/realm';
 import { SOURCES } from '../sim/sources';
-import type { Building, GameState, Settler } from '../sim/types';
+import type { Building, GameState, Party, Settlement, Settler, Site, SiteKind } from '../sim/types';
+import { WorldMap, sameTarget, type MapTarget } from '../render/worldmap';
 
 export interface HudActions {
   teach(id: SkillId): void;
@@ -43,6 +46,10 @@ export interface HudActions {
   limit(requests: number): void;
   /** How often the settlers speak up on their own. */
   talk(talk: Talk): void;
+  /** The creator points the next pioneers of the home village to a kind of place. */
+  steer(kind: SiteKind): void;
+  /** The creator blesses the pioneers getting ready, on the road, or just settled. */
+  bless(): void;
   /** A little sound for something the player just did in the interface. */
   ui(kind: UiSound): void;
 }
@@ -55,11 +62,17 @@ export interface SoundSettings {
 }
 
 /** Where a card's evidence can be checked: opens in a new tab, away from the game. */
-function sourceLink(id: SkillId): string {
-  const source = SOURCES[id];
+function sourceAnchor(source: { label: string; url: string } | undefined): string {
   // Only a web address may become a link, whatever ends up in the data.
   if (!source || !/^https?:\/\//i.test(source.url)) return '';
   return `<a class="source" href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">Source : ${escapeHtml(source.label)}</a>`;
+}
+
+const sourceLink = (id: SkillId): string => sourceAnchor(SOURCES[id]);
+
+/** What is known of such a place or such a journey, when, and where to check it: the same card as for what they learn. */
+function factHtml(card: { when: string; fact: string; sources: ReadonlyArray<{ label: string; url: string }> }): string {
+  return `<p class="fact"><strong>${escapeHtml(card.when)}</strong><br>${escapeHtml(card.fact)}${card.sources.map(sourceAnchor).join('')}</p>`;
 }
 
 const escapeHtml = (text: string): string =>
@@ -94,6 +107,21 @@ export class Hud {
   private readonly homeVolume = el<HTMLInputElement>('home-volume');
   private readonly soundChip = el<HTMLButtonElement>('sound-toggle');
   private readonly brand = el('brand');
+  private readonly popBox = el('pop');
+  private readonly popChip = el<HTMLButtonElement>('pop-chip');
+  private readonly rankCard = el('rank-card');
+  private readonly toMap = el<HTMLButtonElement>('to-map');
+  private readonly atlas = el<HTMLDialogElement>('atlas');
+  private readonly atlasCanvas = el<HTMLCanvasElement>('atlas-canvas');
+  private readonly atlasCard = el('atlas-card');
+  private readonly atlasCardBody = el('atlas-card-body');
+  private readonly atlasLead = el('atlas-lead');
+  private readonly atlasSummary = el('atlas-summary');
+  private readonly atlasSteer = el('atlas-steer');
+  private readonly atlasFact = el('atlas-fact');
+  private readonly map = new WorldMap(this.atlasCanvas);
+  /** Counts the openings of the map, so that a frame asked for by an earlier one stops by itself. */
+  private mapRun = 0;
   private readonly toShrine = el<HTMLButtonElement>('to-shrine');
   private readonly shrine = el<HTMLDialogElement>('shrine');
   private readonly shrineTitle = el('shrine-title');
@@ -150,6 +178,8 @@ export class Hud {
       actions.say(text);
     });
     el('to-home').addEventListener('click', () => actions.home());
+    this.wireRank();
+    this.wireMap();
     el('person-close').addEventListener('click', () => this.closePerson());
     this.toShrine.addEventListener('click', () => this.openShrine());
     el('shrine-close').addEventListener('click', () => this.shrine.close());
@@ -243,6 +273,167 @@ export class Hud {
     });
   }
 
+  /** The population chip: its card shows under the pointer, and a click (or a tap, or Enter) keeps it open. */
+  private wireRank(): void {
+    const pin = (open: boolean): void => {
+      this.popBox.classList.toggle('open', open);
+      this.popChip.setAttribute('aria-expanded', String(open));
+    };
+    this.popChip.addEventListener('click', () => {
+      pin(!this.popBox.classList.contains('open'));
+      this.actions.ui('click');
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.popBox.contains(e.target as Node)) pin(false);
+    });
+    this.popBox.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      pin(false);
+      this.popChip.blur();
+    });
+  }
+
+  private wireMap(): void {
+    this.toMap.addEventListener('click', () => this.openMap());
+    // The line about the realm, in the panel, opens the map too. That panel is rewritten often: a press may begin on one button
+    // and end on its successor, which is no click for the browser, so the release is listened to as well.
+    for (const type of ['click', 'pointerup'] as const) {
+      this.research.addEventListener(type, (e) => {
+        if ((e.target as HTMLElement).closest?.('[data-map]')) this.openMap();
+      });
+    }
+    el('atlas-close').addEventListener('click', () => this.atlas.close());
+    el('atlas-card-close').addEventListener('click', () => this.pick(null));
+    // Escape first puts the open card away, then leaves the map.
+    this.atlas.addEventListener('cancel', (e) => {
+      if (this.atlasCard.hidden) return;
+      e.preventDefault();
+      this.pick(null);
+    });
+    this.atlas.addEventListener('close', () => {
+      this.mapRun++;
+      this.map.selected = null;
+      this.map.hover = null;
+      this.atlasCard.hidden = true;
+    });
+    const canvas = this.atlasCanvas;
+    const under = (e: PointerEvent | MouseEvent): MapTarget | null => {
+      if (!this.state) return null;
+      const box = canvas.getBoundingClientRect();
+      return this.map.targetAt(this.state, e.clientX - box.left, e.clientY - box.top);
+    };
+    canvas.addEventListener('pointermove', (e) => {
+      const target = under(e);
+      // Under a finger there is no hovering.
+      this.map.hover = e.pointerType === 'mouse' ? target : null;
+      canvas.classList.toggle('pointing', !!target);
+    });
+    canvas.addEventListener('pointerleave', () => {
+      this.map.hover = null;
+    });
+    canvas.addEventListener('click', (e) => {
+      const target = under(e);
+      // The home village is the way back to it.
+      if (target?.kind === 'home') return this.atlas.close();
+      if (target && !sameTarget(target, this.map.selected)) this.actions.ui('open');
+      this.pick(target);
+    });
+    const act = (e: Event): void => {
+      const button = (e.target as HTMLElement).closest('button');
+      if (!button || button.disabled) return;
+      const kind = button.dataset.steer;
+      if (isSiteKind(kind)) this.actions.steer(kind);
+      else if (button.dataset.bless) this.actions.bless();
+      else return;
+      if (this.state) this.updateAtlas(this.state);
+    };
+    this.atlasSteer.addEventListener('click', act);
+    this.atlasCardBody.addEventListener('click', act);
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => {
+        if (!this.atlas.open) return;
+        this.map.resize();
+        this.placeCard();
+      }).observe(canvas);
+    }
+  }
+
+  /** True while the world map is up. */
+  get mapping(): boolean {
+    return this.atlas.open;
+  }
+
+  /** Opens the world map over the village; it is drawn frame by frame for as long as it stays open, and not at all otherwise. */
+  openMap(): void {
+    if (this.atlas.open || this.toMap.hidden || this.homeDialog.open || !this.state) return;
+    if (this.shrine.open) this.shrine.close();
+    this.popBox.classList.remove('open');
+    this.actions.ui('open');
+    this.atlas.showModal();
+    this.map.resize();
+    this.updateAtlas(this.state);
+    const run = ++this.mapRun;
+    const frame = (now: number): void => {
+      if (run !== this.mapRun || !this.atlas.open) return;
+      if (this.state) this.map.draw(this.state, now / 1000);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  closeMap(): void {
+    if (this.atlas.open) this.atlas.close();
+  }
+
+  /** Opens the card of something of the map, or closes it with null. */
+  private pick(target: MapTarget | null): void {
+    this.map.selected = target;
+    if (this.state) this.updateAtlas(this.state);
+    this.placeCard();
+  }
+
+  /** Puts the card beside what it is about, on the side where there is room, and whole inside the map. */
+  private placeCard(): void {
+    const target = this.map.selected;
+    if (!target || !this.state || this.atlasCard.hidden) return;
+    // The map lays its labels out when it draws: make sure it has, at this size.
+    this.map.draw(this.state, performance.now() / 1000);
+    const at = this.map.anchor(this.state, target);
+    if (!at) return;
+    const box = this.atlasCanvas.getBoundingClientRect();
+    const w = this.atlasCard.offsetWidth;
+    const h = this.atlasCard.offsetHeight;
+    // Beside it, label included, on the side where there is room.
+    const room = this.map.extent(target) ?? { left: at.x - at.r, right: at.x + at.r };
+    let x = room.right + 12;
+    if (x + w > box.width - 8) x = room.left - 12 - w;
+    x = Math.max(8, Math.min(box.width - w - 8, x));
+    const y = Math.max(8, Math.min(box.height - h - 8, at.y - h / 2));
+    this.atlasCard.style.left = `${Math.round(x)}px`;
+    this.atlasCard.style.top = `${Math.round(y)}px`;
+  }
+
+  /** Everything around the map's canvas: the summary, the creator's hand over the pioneers, and the open card. */
+  private updateAtlas(state: GameState): void {
+    const def = rankDef(state.rank);
+    this.set(this.atlasLead, `${escapeHtml(state.people?.name ?? 'Ton peuple')} · ${def.emoji} ${escapeHtml(def.name)}`);
+    this.set(this.atlasSummary, realmSummaryHtml(state));
+    this.set(this.atlasSteer, steerHtml(state));
+    this.set(this.atlasFact, `<div class="card info"><header>🎒 De village en village</header>${factHtml(PIONEER_FACT)}</div>`);
+    const html = this.map.selected ? targetHtml(state, this.map.selected) : null;
+    if (html === null) {
+      // Nothing picked, or it is no longer there: pioneers who arrived, a site someone settled.
+      this.map.selected = null;
+      this.atlasCard.hidden = true;
+      return;
+    }
+    const before = this.last.get(this.atlasCardBody);
+    this.set(this.atlasCardBody, html);
+    const shown = !this.atlasCard.hidden;
+    this.atlasCard.hidden = false;
+    if (!shown || before !== html) this.placeCard();
+  }
+
   /** The three sound controls say the same thing: the checkbox, the slider and the chip of the top bar. */
   private showSound(): void {
     const muted = this.sound.muted;
@@ -264,7 +455,7 @@ export class Hud {
   }
 
   openShrine(): void {
-    if (this.shrine.open || this.toShrine.hidden || this.homeDialog.open) return;
+    if (this.shrine.open || this.toShrine.hidden || this.homeDialog.open || this.atlas.open) return;
     this.actions.ui('open');
     this.shrine.showModal();
     this.shrineInput.focus();
@@ -453,6 +644,8 @@ export class Hud {
       : 'Deux petits êtres viennent d’ouvrir les yeux. Ils ne savent rien, et ils comptent sur toi.';
     el('home-play').textContent = resume ? `Continuer · ${resume}` : 'Commencer';
     el('home-new').hidden = !resume;
+    this.closeMap();
+    this.popBox.classList.remove('open');
     if (!this.homeDialog.open) this.homeDialog.showModal();
     if (this.mind) this.updateMind(this.mind);
   }
@@ -475,7 +668,6 @@ export class Hud {
         `<span class="chip" title="Nourriture">🍓 ${n(state.stock.food)}<small>/${cap}</small></span>`,
         `<span class="chip" title="Bois">🪵 ${n(state.stock.wood)}</span>`,
         `<span class="chip" title="Pierre">🪨 ${n(state.stock.stone)}</span>`,
-        `<span class="chip" title="Habitants / lits">👥 ${state.settlers.length}${housing(state) ? `<small>/${housing(state)}</small>` : ''}</span>`,
         `<span class="chip" title="Humeur du village">${averageMood(state) > 60 ? '😊' : averageMood(state) > 40 ? '😐' : '😢'} ${n(averageMood(state))}</span>`,
         // Full means wasted: say so, since nothing else tells a player who is only watching.
         state.inspiration >= MAX_INSPIRATION - 0.5
@@ -483,6 +675,19 @@ export class Hud {
           : `<span class="chip" title="Ton inspiration : elle sert à enseigner et à offrir. Le premier câlin du jour à chaque colon en donne aussi.">✨ ${n(state.inspiration)} <small class="rate">+${(inspirationRate(state) * 60).toFixed(0)}/min</small></span>`,
       ].join(''),
     );
+    // How many they really are, and what kind of place that makes; the card under it tells the rest.
+    const rank = rankDef(state.rank);
+    this.set(this.popChip, `👥 ${formatPop(population(state))} <small>${rank.emoji}<span class="wide"> ${escapeHtml(rank.name)}</span></small>`);
+    const about = `${formatPop(population(state))} habitants : ${rank.a}`;
+    if (this.popChip.getAttribute('aria-label') !== about) this.popChip.setAttribute('aria-label', about);
+    this.set(this.rankCard, rankHtml(state));
+    // The map is offered once there is a world to look at: a people that writes will soon send pioneers.
+    const realm = state.realm;
+    this.toMap.hidden = !(knows(state, 'writing') || realm.settlements.length > 0 || realm.parties.length > 0 || !!state.expedition);
+    if (this.atlas.open) {
+      if (this.toMap.hidden) this.atlas.close();
+      else this.updateAtlas(state);
+    }
     this.set(this.brand, escapeHtml(state.people?.name ?? 'Petit Peuple'));
     // A long name is cut with an ellipsis: the whole of it stays one hover away.
     const title = state.people ? `${state.people.name} : le nom que ton peuple s’est donné` : 'Petit Peuple';
@@ -725,7 +930,7 @@ export function monumentTip(b: Building): string | null {
 
 /** The card shown when the pointer is on the daughter village. */
 export function colonyTip(state: GameState): string | null {
-  const c = state.colony;
+  const c = localDaughter(state);
   if (!c) return null;
   const spec = SPECIALITIES[c.speciality];
   const founders = c.founders.length ? ` par ${c.founders.map(escapeHtml).join(', ')}` : '';
@@ -752,14 +957,234 @@ function historyHtml(state: GameState): string {
       }`,
     );
   });
-  if (state.expedition) parts.push(`🎒 Départ décidé pour <strong>${escapeHtml(state.expedition.name)}</strong><br><small>Ils attendent un beau matin et des paniers pleins.</small>`);
-  if (state.colony) {
-    const c = state.colony;
+  if (state.expedition) {
+    parts.push(
+      `🎒 Départ décidé${state.expedition.name ? ` pour <strong>${escapeHtml(state.expedition.name)}</strong>` : ' : des pionniers se préparent'}${state.expedition.blessed ? ' ✨' : ''}<br><small>Ils attendent un beau matin et des paniers pleins.</small>`,
+    );
+  }
+  const c = localDaughter(state);
+  if (c) {
     parts.push(`🏘️ <strong>${escapeHtml(c.name)}</strong> · ${Math.floor(c.pop)} habitants<br><small>${SPECIALITIES[c.speciality].emoji} ${escapeHtml(capitalize(SPECIALITIES[c.speciality].label))}</small>`);
+  }
+  // The wider realm in a line, which opens the map. A lone hamlet on the home island is already told above.
+  const realm = state.realm;
+  const count = realm.settlements.length;
+  if (realm.settlements.some((d) => !d.local)) {
+    parts.push(
+      `<button type="button" class="link" data-map title="Ouvrir la carte du monde">🗺️ <strong>${count} ${count > 1 ? 'villages-filles' : 'village-fille'}</strong> · ${formatPop(realmPopulation(state))} âmes</button>`,
+    );
+  }
+  if (realm.parties.length) {
+    const road = realm.parties.length;
+    const heads = realm.parties.reduce((n, p) => n + p.size, 0);
+    const own = realm.parties.find((p) => p.from === 0);
+    parts.push(
+      `<button type="button" class="link" data-map title="Les suivre sur la carte du monde">🎒 <strong>${road > 1 ? `${road} groupes de pionniers` : 'Des pionniers'}</strong> en route · ${formatPop(heads)} ${heads > 1 ? 'personnes' : 'personne'}</button>${
+        own ? `<small>Ceux du village vont ${escapeHtml(SITES[siteOf(state, own.to).kind].toward)}${own.blessed ? ' ✨' : ''}.</small>` : ''
+      }`,
+    );
   }
   const age = HISTORY_AGES[Math.max(0, state.era)];
   if (age) parts.push(`<small>📜 ${escapeHtml(capitalize(age.name))}</small>`);
   return parts.map((p) => `<div class="site">${p}</div>`).join('');
+}
+
+/** The card under the population chip: what kind of place this is, what is known of such places, and what the next rank asks for. */
+function rankHtml(state: GameState): string {
+  const def = rankDef(state.rank);
+  const pop = population(state);
+  const seen = state.settlers.length;
+  const beds = housing(state);
+  const parts = [
+    `<header><strong>${def.emoji} ${escapeHtml(capitalize(def.name))}</strong><span class="tag">rang ${state.rank + 1} sur ${RANKS.length}</span></header>`,
+    `<p class="now"><strong>${formatPop(pop)} habitant${pop > 1 ? 's' : ''}</strong>${pop > seen ? `, dont ${seen} que tu connais par leur nom` : ''}${
+      beds ? `<br>${beds} lit${beds > 1 ? 's' : ''} au village${pop > seen ? ' : chaque toit en abrite bien d’autres' : ''}` : ''
+    }</p>`,
+    factHtml(def),
+  ];
+  if (state.rank >= LAST_RANK) {
+    parts.push('<h3>Tout en haut</h3>', '<p class="now">Il n’y a pas de rang plus élevé : ton peuple a tout gravi, du campement à la mégalopole.</p>');
+  } else {
+    const next = rankDef(state.rank + 1);
+    const missing = missingNeeds(state);
+    const enough = pop >= next.pop;
+    parts.push(
+      `<h3>Pour devenir ${escapeHtml(next.a)} ${next.emoji}</h3>`,
+      '<ul class="needs">',
+      `<li${enough ? ' class="done"' : ''}>${formatPop(next.pop)} habitants <small>· ${enough ? 'ils y sont' : `encore ${formatPop(next.pop - pop)}`}</small><div class="bar"><i style="width:${Math.min(100, (pop / Math.max(1, next.pop)) * 100).toFixed(0)}%"></i></div></li>`,
+      ...missing.map((need) => `<li>${escapeHtml(needLabel(need))}</li>`),
+      missing.length ? '' : '<li class="done">rien d’autre : il ne manque que du monde</li>',
+      '</ul>',
+    );
+  }
+  return `<div class="info">${parts.join('')}</div>`;
+}
+
+const SITE_CHIPS: Record<SiteKind, string> = { coast: 'côte', river: 'fleuve', plain: 'plaine', forest: 'forêt', hills: 'collines', island: 'île' };
+
+/** What each kind of place is like, for the card of a free site. */
+const SITE_ABOUT: Record<SiteKind, string> = {
+  coast: 'Un rivage abrité : on y pêche, et les barques y trouvent un port.',
+  river: 'Une vallée qu’un fleuve arrose : la terre la plus généreuse.',
+  plain: 'Une grande plaine ouverte, bonne pour les champs.',
+  forest: 'Une forêt profonde : du bois à foison, des champs à gagner sur les arbres.',
+  hills: 'Des collines pierreuses : de la belle pierre, une terre plus dure.',
+  island: 'Une île au large : il faut des barques pour l’atteindre.',
+};
+
+const INCIDENT_TOLD = {
+  storm: '⛈️ Un orage les a retenus une demi-journée, trempés mais tous là.',
+  crossing: '🌊 Une rivière en crue leur a barré la route : ils ont trouvé un gué.',
+  omen: '🕊️ Un vol de grues, bon présage, leur a fait presser le pas.',
+} as const;
+
+const list = (names: readonly string[]): string => {
+  const safe = names.map(escapeHtml);
+  return safe.length > 1 ? `${safe.slice(0, -1).join(', ')} et ${safe[safe.length - 1]}` : (safe[0] ?? '');
+};
+
+const dayOf = (time: number): number => Math.floor(time / DAY_LENGTH) + 1;
+
+/** What a settlement is called on the map's cards; 0 is the home village. */
+const placeName = (state: GameState, id: number): string => (id === 0 ? (state.people?.name ?? 'ton village') : (settlementById(state, id)?.name ?? 'un village oublié'));
+
+/** « du village », « de Beau-Méandre », « d’Eau-Vive » : where people come from. The home people's name often begins with an article, so it is not used here. */
+const fromOf = (state: GameState, id: number): string => (id === 0 ? 'du village' : of(placeName(state, id)));
+
+/** The realm in three figures, beside the map. */
+function realmSummaryHtml(state: GameState): string {
+  const realm = state.realm;
+  const count = realm.settlements.length;
+  const heads = realm.parties.reduce((n, p) => n + p.size, 0);
+  const road = realm.parties.length;
+  return [
+    '<dl class="figures">',
+    `<dt>🏘️ Villages-filles</dt><dd>${count || 'aucun encore'}</dd>`,
+    `<dt>👥 Âmes en tout</dt><dd>${formatPop(realmPopulation(state))}</dd>`,
+    `<dt>🎒 En route</dt><dd>${road ? `${road} groupe${road > 1 ? 's' : ''} · ${formatPop(heads)}` : 'personne'}</dd>`,
+    '</dl>',
+    state.expedition
+      ? `<p class="note">🎒 Au village, des pionniers se préparent${state.expedition.name ? ` à fonder <strong>${escapeHtml(state.expedition.name)}</strong>` : ''}${state.expedition.blessed ? ' ✨' : ''} : ils attendent un beau matin et des paniers pleins.</p>`
+      : '',
+  ].join('');
+}
+
+/** The creator's hand over the pioneers of the home village: where to go, and a blessing. */
+function steerHtml(state: GameState): string {
+  const wish = state.realm.wish;
+  const can = knows(state, 'writing');
+  const what = blessable(state);
+  const rich = state.inspiration + 1e-9 >= BLESS_COST;
+  const chips = SITE_KINDS.map(
+    (kind) =>
+      `<button type="button" data-steer="${kind}" aria-pressed="${wish === kind}"${can ? '' : ' disabled'} title="${escapeHtml(`Les prochains pionniers iront ${SITES[kind].toward}`)}">${SITES[kind].emoji} ${SITE_CHIPS[kind]}</button>`,
+  ).join('');
+  const blessNote = !what
+    ? 'Personne à bénir pour l’instant : ni pionniers qui se préparent, ni en route, ni village tout juste fondé.'
+    : !rich
+      ? `Il te manque ${Math.ceil(BLESS_COST - state.inspiration)} ✨ d’inspiration.`
+      : what === 'expedition'
+        ? 'Ceux qui se préparent partiront le cœur léger, iront plus vite et s’installeront plus forts.'
+        : what === 'party'
+          ? 'Ceux du village qui sont en route arriveront plus tôt, et plus forts.'
+          : 'Le village qu’ils viennent de fonder prendra courage.';
+  return [
+    '<h3>Où iront les prochains pionniers ?</h3>',
+    `<p class="note">${
+      !can
+        ? 'Quand ton peuple saura écrire, tu pourras lui montrer la voie.'
+        : wish
+          ? `Tu leur as montré la voie : <strong>${escapeHtml(SITES[wish].toward)}</strong>. Ils choisiront la meilleure terre libre de ce genre.`
+          : 'Ils choisiront seuls. Tu peux leur montrer un genre de lieu :'
+    }</p>`,
+    `<div class="steer">${chips}</div>`,
+    `<button type="button" class="primary bless" data-bless="1"${what && rich ? '' : ' disabled'}>✨ Bénir les pionniers (${BLESS_COST})</button>`,
+    `<p class="note">${blessNote} <span class="purse">Tu as ${Math.floor(state.inspiration)} ✨.</span></p>`,
+  ].join('');
+}
+
+/** The card of whatever was clicked on the map; null when it is no longer there. Everything from the state is escaped. */
+function targetHtml(state: GameState, target: MapTarget): string | null {
+  if (target.kind === 'settlement') {
+    const d = settlementById(state, target.id);
+    return d ? settlementHtml(state, d) : null;
+  }
+  if (target.kind === 'party') {
+    const p = state.realm.parties.find((o) => o.id === target.id);
+    return p ? partyHtml(state, p) : null;
+  }
+  if (target.kind === 'site') {
+    const s = state.realm.sites[target.id];
+    // Once someone lives there it is no longer free land: the settlement has its own card.
+    return s && !state.realm.settlements.some((d) => d.site === s.id && !d.local) ? siteHtml(state, s) : null;
+  }
+  return null;
+}
+
+function settlementHtml(state: GameState, d: Settlement): string {
+  const def = rankDef(d.rank);
+  const spec = SPECIALITIES[d.speciality];
+  const site = SITES[siteOf(state, d.site).kind];
+  const pop = Math.floor(d.pop);
+  const mother = placeName(state, d.parent);
+  const by = d.founders.length ? list(d.founders) : `des pionniers ${escapeHtml(fromOf(state, d.parent))}`;
+  // « village de pêche » is how the game names what a place lives on; a city that lives on it is a « cité de pêche ».
+  const living = `${def.name} ${spec.label.replace(/^village\s+/, '')}`;
+  return [
+    `<header><strong>${escapeHtml(d.name)}</strong><span class="tag">${def.emoji} ${escapeHtml(def.name)}</span></header>`,
+    `<p class="now"><strong>${formatPop(pop)} habitant${pop > 1 ? 's' : ''}</strong> · ${spec.emoji} ${escapeHtml(capitalize(living))}</p>`,
+    d.desc ? `<p class="desc">${escapeHtml(d.desc)}</p>` : '',
+    '<dl>',
+    `<dt>Fondation</dt><dd>Jour ${dayOf(d.founded)}, par ${by}${d.blessed ? ' ✨' : ''}</dd>`,
+    `<dt>Village-mère</dt><dd>${escapeHtml(capitalize(mother))}</dd>`,
+    `<dt>Lieu</dt><dd>${d.local ? '🏝️ sur l’île du village' : `${site.emoji} ${escapeHtml(site.label)}`}</dd>`,
+    `<dt>Échanges</dt><dd>${d.overseas ? '⛵ Une barque' : '🛒 Une caravane'} en rapporte ${escapeHtml(spec.gift)}, sauf en hiver</dd>`,
+    '</dl>',
+    factHtml(def),
+  ].join('');
+}
+
+function partyHtml(state: GameState, p: Party): string {
+  const site = siteOf(state, p.to);
+  const def = SITES[site.kind];
+  const joined = p.join === null ? null : settlementById(state, p.join);
+  const from = placeName(state, p.from);
+  const done = Math.max(0, Math.min(1, (state.time - p.left) / Math.max(1, p.arrives - p.left)));
+  const goal = joined
+    ? `prêter main-forte à <strong>${escapeHtml(joined.name)}</strong>`
+    : `fonder ${p.name ? `<strong>${escapeHtml(p.name)}</strong>` : 'un nouveau foyer'}`;
+  return [
+    `<header><strong>🎒 Pionniers</strong><span class="tag">${p.bySea ? '⛵ en barque' : '🥾 à pied'}</span></header>`,
+    `<p class="now"><strong>${formatPop(p.size)} ${p.size > 1 ? 'personnes' : 'personne'}</strong> ${p.size > 1 ? 'vont' : 'va'} ${escapeHtml(def.toward)} (${def.emoji} ${escapeHtml(def.label)}) pour ${goal}.</p>`,
+    p.desc && !joined ? `<p class="desc">${escapeHtml(p.desc)}</p>` : '',
+    '<dl>',
+    `<dt>Qui</dt><dd>${p.founders.length ? `${list(p.founders)}${p.size > p.founders.length ? ' et les leurs' : ''}` : `des familles ${escapeHtml(fromOf(state, p.from))}`}</dd>`,
+    `<dt>Départ</dt><dd>Jour ${dayOf(p.left)}, depuis ${escapeHtml(from)}</dd>`,
+    `<dt>Arrivée</dt><dd>${p.arrives - state.time < DAY_LENGTH ? 'bientôt' : `vers le jour ${dayOf(p.arrives)}`}${p.blessed ? ' · ✨ bénis' : ''}</dd>`,
+    '</dl>',
+    `<div class="bar" title="Chemin parcouru"><i style="width:${(done * 100).toFixed(0)}%"></i></div>`,
+    `<p class="desc">${p.incident ? INCIDENT_TOLD[p.incident] : 'Rien à signaler en chemin : nul ne se perd jamais sur ces routes.'}</p>`,
+  ].join('');
+}
+
+function siteHtml(state: GameState, s: Site): string {
+  const def = SITES[s.kind];
+  const coming = state.realm.parties.find((p) => p.to === s.id && p.join === null);
+  const can = knows(state, 'writing');
+  const wished = state.realm.wish === s.kind;
+  const boats = s.kind !== 'island' || !!harbour(state);
+  return [
+    `<header><strong>${def.emoji} ${escapeHtml(capitalize(def.label))}</strong><span class="tag free">${coming ? 'bientôt habitée' : 'terre libre'}</span></header>`,
+    `<p class="now">${SITE_ABOUT[s.kind]}</p>`,
+    `<p class="desc">On y vivrait en ${escapeHtml(SPECIALITIES[def.speciality].label)} ; un tel lieu peut grandir jusqu’à devenir ${escapeHtml(rankDef(s.capacity).a)}.${def.hard ? ' La terre y est rude : les débuts seront plus lents.' : ''}</p>`,
+    coming ? `<p class="desc">🎒 ${formatPop(coming.size)} pionniers ${escapeHtml(fromOf(state, coming.from))} sont déjà en route pour s’y installer.</p>` : '',
+    `<button type="button" class="primary" data-steer="${s.kind}"${can && !wished ? '' : ' disabled'}>${wished ? `✓ Ils iront ${escapeHtml(def.toward)}` : 'Envoyer les prochains pionniers par ici'}</button>`,
+    `<p class="note">${
+      !can
+        ? 'Quand ton peuple saura écrire, tu pourras lui montrer la voie.'
+        : `Tu ne leur montres qu’un genre de lieu : ils iront « ${escapeHtml(def.toward)} », sur la meilleure terre libre de ce genre.${boats ? '' : ' Sans embarcadère au village, ils ne pourront pas prendre la mer.'}`
+    }</p>`,
+  ].join('');
 }
 
 /** Who a settler is, for their card. Everything that comes from the game state is escaped. */
