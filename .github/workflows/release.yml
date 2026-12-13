@@ -106,7 +106,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          # semantic-release 26 asks for Node 26; the game itself is built and shipped with Node 24 above.
+          node-version: 26
       - uses: actions/download-artifact@v8
         with:
           name: windows-packages
