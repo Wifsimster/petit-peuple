@@ -54,6 +54,8 @@ export interface HudActions {
   steer(kind: SiteKind): void;
   /** The creator blesses the pioneers getting ready, on the road, or just settled. */
   bless(): void;
+  /** Opens a daughter settlement: the local one is shown in the village, a distant one is focused on the map. */
+  viewSettlement(id: number): void;
   /** A little sound for something the player just did in the interface. */
   ui(kind: UiSound): void;
 }
@@ -421,6 +423,10 @@ export class Hud {
     const act = (e: Event): void => {
       const button = (e.target as HTMLElement).closest('button');
       if (!button || button.disabled) return;
+      if (button.dataset.settlement) {
+        this.actions.viewSettlement(Number(button.dataset.settlement));
+        return;
+      }
       const kind = button.dataset.steer;
       if (isSiteKind(kind)) this.actions.steer(kind);
       else if (button.dataset.bless) this.actions.bless();
@@ -464,6 +470,12 @@ export class Hud {
 
   closeMap(): void {
     if (this.atlas.open) this.atlas.close();
+  }
+
+  /** Recentre la carte sur une colonie distante, sans quitter sa fiche. */
+  focusSettlement(id: number): void {
+    if (!this.state) return;
+    this.map.focusSettlement(this.state, id);
   }
 
   /** Opens the card of something of the map, or closes it with null. */
@@ -1275,6 +1287,7 @@ function settlementHtml(state: GameState, d: Settlement): string {
     `<dt>Lieu</dt><dd>${d.local ? '🏝️ sur l’île du village' : `${site.emoji} ${escapeHtml(site.label)}`}</dd>`,
     `<dt>Échanges</dt><dd>${d.overseas ? '⛵ Une barque' : '🛒 Une caravane'} en rapporte ${escapeHtml(spec.gift)}, sauf en hiver</dd>`,
     '</dl>',
+    `<button type="button" class="primary" data-settlement="${d.id}">${d.local ? 'Voir le hameau dans le village' : 'Voir ce village sur la carte'}</button>`,
     factHtml(def),
   ].join('');
 }

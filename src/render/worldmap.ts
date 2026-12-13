@@ -210,6 +210,18 @@ export class WorldMap {
     this.look();
   }
 
+  /** Recentre la carte sur un village-fille, assez près pour que son nom reste lisible. */
+  focusSettlement(state: GameState, id: number): void {
+    if (!this.w) this.resize();
+    const settlement = settlementById(state, id);
+    if (!settlement) return;
+    const at = placeOf(state, id);
+    this.z = Math.max(this.z, 1.8);
+    this.cx = at.x;
+    this.cy = at.y;
+    this.look();
+  }
+
   /** Moves the view by so many screen pixels: the map follows the hand. */
   pan(dx: number, dy: number): void {
     this.cx -= dx / this.z / this.mw;
