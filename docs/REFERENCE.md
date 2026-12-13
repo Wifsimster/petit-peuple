@@ -195,6 +195,9 @@ pour lui. Un clic sur un colon le câline et ouvre sa fiche.
 
 - **Saisons** : trois jours chacune. L'hiver, plus rien ne pousse et le rivage gèle : on vit sur
   les réserves, d'où l'intérêt des greniers, de la poterie et du comptage.
+- **Le village s'étend** : huttes, maisons, greniers et sanctuaire se serrent autour du feu, les
+  champs sont semés au-delà. Plus le village grossit, plus les champs sont loin ; un champ
+  rattrapé par les maisons est rebâti en habitation et ressemé plus loin.
 - **Aléas** rares et bornés, chacun avec sa prière et son remède : sécheresse, gel, orage qui
   abîme un bâtiment, rhume ; et des bonheurs : banc de poissons, abondance, arc-en-ciel.
 - **Anciens** : cheveux blancs, plus lents, ils racontent, ce qui nourrit les idées et fait

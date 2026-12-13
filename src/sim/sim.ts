@@ -910,6 +910,34 @@ function findSite(state: GameState, minDist: number, grid: boolean): { x: number
   return null;
 }
 
+/** Ring distance from the camp, the measure `findSite` walks outwards by. */
+function campRing(state: GameState, at: { x: number; y: number }): number {
+  return Math.max(Math.abs(at.x - state.camp.x), Math.abs(at.y - state.camp.y));
+}
+
+/**
+ * How far from the camp the built-up heart of the village reaches: the smallest ring whose plots hold
+ * every roof, granary and shrine, with a few to spare. It widens as the people grow, and the fields
+ * are kept beyond it.
+ */
+export function villageRadius(state: GameState): number {
+  const built = state.buildings.length - countBuildings(state, 'farm');
+  let r = 2;
+  // A ring of radius r, one plot in two, holds (r + 1)² - 1 buildings around the camp.
+  while (r < 12 && (r + 1) * (r + 1) - 1 < built + 4) r += 2;
+  return r;
+}
+
+/** A field the village has grown around, nearest the camp first: the next roof goes up on it. */
+function swallowedField(state: GameState, within: number): Building | null {
+  let best: Building | null = null;
+  for (const b of state.buildings) {
+    if (b.kind !== 'farm' || b.progress < 1 || campRing(state, b) > within) continue;
+    if (!best || campRing(state, b) < campRing(state, best)) best = b;
+  }
+  return best;
+}
+
 function countBuildings(state: GameState, kind: BuildingKind): number {
   let n = 0;
   for (const b of state.buildings) if (b.kind === kind) n++;
@@ -945,7 +973,24 @@ function planBuildings(state: GameState): void {
     state.plan = { wood: cost.wood, stone: cost.stone };
     return;
   }
-  const site = kind === 'campfire' ? findSite(state, 1, false) : ((work && monumentSite(state, work.shape)) ?? findSite(state, work ? 3 : 2, true));
+  // Fields are laid out beyond the houses, so they move further out as the village grows.
+  const radius = villageRadius(state);
+  const site =
+    kind === 'campfire'
+      ? findSite(state, 1, false)
+      : kind === 'farm'
+        ? findSite(state, radius + 2, true)
+        : ((work && monumentSite(state, work.shape)) ?? findSite(state, work ? 3 : 2, true));
+  // A village that has grown around an old field builds on it; the field is sown again further out.
+  const field = kind === 'campfire' || kind === 'farm' || work ? null : swallowedField(state, Math.min(radius, site ? campRing(state, site) - 1 : radius));
+  if (field) {
+    state.stock.wood -= cost.wood;
+    state.stock.stone -= cost.stone;
+    field.kind = kind;
+    field.progress = 0;
+    field.growth = 0;
+    return;
+  }
   if (!site) return;
   state.stock.wood -= cost.wood;
   state.stock.stone -= cost.stone;

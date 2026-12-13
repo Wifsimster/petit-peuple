@@ -69,6 +69,7 @@ import {
   step,
   stockCap,
   teach,
+  villageRadius,
   voiceLevel,
 } from '../src/sim/sim';
 import type { GameEvent, GameState, Settler } from '../src/sim/types';
@@ -191,6 +192,35 @@ describe('teaching', () => {
     expect(teach(state, 'masonry', events)).toEqual({ ok: true });
     expect(state.buildings.filter((b) => b.kind === 'hut')).toHaveLength(0);
     expect(state.buildings.filter((b) => b.kind === 'house')).toHaveLength(2);
+  });
+
+  it('pushes the fields out as the village fills up, and builds over the ones it has grown around', () => {
+    const state = createGame(3);
+    state.known.push('shelter', 'farming');
+    state.stock.wood = 10_000;
+    const add = (kind: 'hut' | 'farm', dx: number, dy: number) => {
+      const b = { id: state.nextId++, kind, x: state.camp.x + dx, y: state.camp.y + dy, progress: 1, fuel: 0, growth: 1 };
+      state.buildings.push(b);
+      tileAt(state, b.x, b.y)!.building = b.id;
+      return b;
+    };
+    const small = villageRadius(state);
+    const old = add('farm', 2, 0);
+    for (const [dx, dy] of [[-2, -2], [0, -2], [2, -2], [-2, 0], [-2, 2], [0, 2], [2, 2]] as const) add('hut', dx, dy);
+    expect(villageRadius(state)).toBeGreaterThan(small);
+
+    // Roofs for all but one: the next hut takes the old field at the foot of the camp…
+    while (state.settlers.length < 15) state.settlers.push({ ...structuredClone(state.settlers[0]!), id: state.nextId++ });
+    for (let i = 0; i < 20 && old.kind === 'farm'; i++) step(state, 0.1, []);
+    expect(old.kind).toBe('hut');
+    expect(old.progress).toBe(0);
+    // …and the field is sown again beyond the houses.
+    old.progress = 1;
+    for (let i = 0; i < 20 && !state.buildings.some((b) => b.kind === 'farm'); i++) step(state, 0.1, []);
+    const ring = (b: { x: number; y: number }) => Math.max(Math.abs(b.x - state.camp.x), Math.abs(b.y - state.camp.y));
+    const fields = state.buildings.filter((b) => b.kind === 'farm');
+    expect(fields.length).toBeGreaterThan(0);
+    for (const f of fields) expect(ring(f)).toBeGreaterThan(villageRadius(state));
   });
 
   it('refuses what is known, too early, or too expensive', () => {
@@ -1304,6 +1334,8 @@ describe('elders and ancestors', () => {
     expect(troubled(state)).toBe(true);
     expect(averageMood(state)).toBeLessThan(before - 10);
     for (const f of family) expect(f.mood, f.name).toBeLessThan(80);
+    // No rainbow in the meantime: it would lift every heart to the brim and hide the difference.
+    state.nextHappening = state.time + 10 * DAY_LENGTH;
     const calm = clone(state);
     calm.mourning = 0;
     run(state, 60);
