@@ -124,3 +124,22 @@ describe('the axes of a civilisation', () => {
     expect(parseDirection('{"name":"Truc","desc":"Une chose.","effect":"mood","axis":"n\'importe quoi"}')?.axis).toBeUndefined();
   });
 });
+
+describe('explaining a line of the journal', () => {
+  it('finds what the line names, the most precise name first', async () => {
+    const { topicOf } = await import('../src/ui/explain');
+    const state = literate();
+    expect(topicOf(state, 'Ils ont découvert seuls : 🗨️ Protolangage !')?.kind).toBe('Savoir');
+    expect(topicOf(state, 'Ils ont découvert seuls : Ramassage des pierres !')?.title).toBe('Ramassage des pierres');
+    expect(topicOf(state, 'Tu leur offres : 🧺 Paniers tressés.')?.kind).toBe('Outil offert');
+    expect(topicOf(state, 'Une manne tombe du ciel : de quoi manger pour tout le monde.')?.title).toBe('Manne');
+    expect(topicOf(state, 'Luce a trouvé sa place : Œil des buissons.')).toBeNull();
+    proposeQuest(state, { name: 'Jetons de cuivre', desc: 'De petits disques pour payer.', effect: 'storage', by: 'llm', axis: 'economy' });
+    addIdeas(state, 1e7, [] as GameEvent[]);
+    const topic = topicOf(state, 'Ils ont inventé : Jetons de cuivre !')!;
+    expect(topic.kind).toContain('Invention');
+    expect(topic.fact?.when).toContain('Dans notre histoire');
+    const skill = topicOf(state, 'Ils ont découvert seuls : Protolangage !')!;
+    expect(skill.fact?.source?.url).toMatch(/^https?:/);
+  });
+});

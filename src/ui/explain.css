@@ -1,0 +1,42 @@
+#journal .entry.more {
+  pointer-events: auto;
+  cursor: pointer;
+}
+#journal .entry.more::after {
+  content: ' ⓘ';
+  opacity: 0.55;
+  font-weight: 400;
+}
+#journal .entry.more:hover,
+#journal .entry.more:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--gold, #e0a322);
+  outline-offset: 1px;
+}
+#explain {
+  width: min(480px, 94vw);
+}
+#explain h2 {
+  font-size: 1.35rem;
+}
+.explain-kind {
+  margin: 0 0 2px;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.explain-fact {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--gold, #e0a322);
+  background: rgb(0 0 0 / 5%);
+  border-radius: 0 10px 10px 0;
+  font-size: 0.88rem;
+}
+.explain-fact p {
+  margin: 4px 0 6px;
+}
+.explain-fact a {
+  font-size: 0.8rem;
+}

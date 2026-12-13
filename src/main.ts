@@ -1,3 +1,4 @@
+import { initExplain } from './ui/explain';
 import { openIntro, startTour, takeTourWish } from './ui/guide';
 import { initMenu } from './ui/menu';
 import { AXIS_DEFS } from './sim/axes';
@@ -271,6 +272,7 @@ setInterval(() => started && saveToStorage(state), 10_000);
 addEventListener('pagehide', () => saveToStorage(state));
 startSaves({ state: () => state, started: () => started });
 initMenu();
+initExplain(document.getElementById('journal') as HTMLElement, () => state);
 initCivPanel({ state: () => state, encourage: (axis) => report(encourage(state, axis), `Encourager ${AXIS_DEFS[axis].name}`, ENCOURAGE_COST) });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) saveToStorage(state);

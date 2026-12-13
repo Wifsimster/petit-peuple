@@ -11,8 +11,11 @@ sont bloqués. Leur esprit est un LLM détecté sur ta machine.
 
 ## Télécharger (Windows)
 
-La [dernière version](https://github.com/Wifsimster/petit-peuple/releases/latest) fournit un
-installeur : télécharge `PetitPeuple-x64.msi`, double-clique dessus, puis lance « Petit Peuple »
+**[Télécharger l'installeur Windows](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.msi)**
+(`PetitPeuple-x64.msi`, pour presque tous les PC : processeur Intel ou AMD). Les fichiers `arm64` de la
+[page des versions](https://github.com/Wifsimster/petit-peuple/releases/latest) ne concernent que les PC à
+processeur Snapdragon : sur un autre PC, Windows les refuse (« pas pris en charge par ce type de
+processeur »). Double-clique sur l'installeur, puis lance « Petit Peuple »
 depuis le Bureau ou le menu Démarrer. Rien d'autre à installer ; il se désinstalle depuis les
 paramètres de Windows. Une version portable sans installation existe aussi
 (`PetitPeuple-win-x64.zip`). Rien n'est signé : Windows peut afficher un avertissement.

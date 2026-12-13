@@ -1,3 +1,4 @@
+import { topicOf } from './explain';
 import type { UiSound } from '../audio/sound';
 import { INSTINCT, TALKING, describeTask, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
@@ -755,7 +756,11 @@ export class Hud {
       this.journal,
       state.log
         .slice(-7)
-        .map((e) => `<div class="entry ${e.kind}${state.time - e.time > 45 ? ' old' : ''}">${escapeHtml(e.text)}</div>`)
+        .map((e) => {
+          // A line that names something they learnt, made or reached opens its explanation.
+          const more = topicOf(state, e.text) ? ' more" role="button" tabindex="0" title="Cliquer pour savoir ce que c’est' : '';
+          return `<div class="entry ${e.kind}${state.time - e.time > 45 ? ' old' : ''}${more}">${escapeHtml(e.text)}</div>`;
+        })
         .join(''),
     );
 
