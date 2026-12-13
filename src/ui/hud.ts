@@ -263,7 +263,7 @@ export class Hud {
     });
     this.showSound();
     el('home-new').addEventListener('click', () => {
-      if (!confirm('Commencer un monde tout neuf ? La partie en cours reste dans « Sauvegarder / Charger ».')) return;
+      if (!confirm('Commencer un monde tout neuf ? La partie en cours reste dans « Sauvegardes ».')) return;
       this.fresh = true;
       this.homeDialog.close();
     });
@@ -644,7 +644,9 @@ export class Hud {
     el('home-lead').textContent = resume
       ? 'Ton peuple t’attend.'
       : 'Deux petits êtres viennent d’ouvrir les yeux. Ils ne savent rien, et ils comptent sur toi.';
-    el('home-play').innerHTML = resume ? `Continuer<small>${escapeHtml(resume)}</small>` : 'Nouvelle partie';
+    el('home-play').innerHTML = `<span class="menu-ico" aria-hidden="true">▶</span><span class="menu-label">${
+      resume ? `Continuer<small>${escapeHtml(resume)}</small>` : 'Nouvelle partie'
+    }</span>`;
     el('home-new').hidden = !resume;
     this.closeMap();
     this.popBox.classList.remove('open');
@@ -859,23 +861,25 @@ export class Hud {
     if (selected === INSTINCT) return '<p class="note">Sans LLM, ton peuple ne consomme rien.</p>';
     const conn = mind.found.find((c) => c.providerId === selected);
     const subscription = PROVIDERS.find((p) => p.id === selected)?.kind === 'cli';
-    const line = (t: Tally): string => {
-      if (!t.requests) return 'rien encore';
-      const tokens = t.input + t.output ? ` · ${compact(t.input)} jetons lus, ${compact(t.output)} écrits` : '';
-      const cost = t.cost ? ` · ≈ ${t.cost.toFixed(2).replace('.', ',')} $` : '';
-      return `${t.requests} message${t.requests > 1 ? 's' : ''}${tokens}${cost}`;
+    const detail = (t: Tally): string => {
+      if (!t.requests) return '';
+      const tokens = t.input + t.output ? `${compact(t.input)} jetons lus · ${compact(t.output)} écrits` : '';
+      const cost = !t.cost ? '' : t.cost < 0.005 ? '< 0,01 $' : `≈ ${t.cost.toFixed(2).replace('.', ',')} $`;
+      return [tokens, cost].filter(Boolean).join(' · ');
     };
     const today = spentToday(mind.book, selected);
     const all = spentInAll(mind.book, selected);
     const limit = mind.book.limit;
     const account = conn?.account ? capitalize(escapeHtml(conn.account)) : subscription ? 'Abonnement' : 'Serveur local, rien n’est facturé';
     const reached = limit > 0 && today.requests >= limit;
+    const tile = (label: string, t: Tally, extra = ''): string =>
+      `<div class="usage-tile"><span>${label}</span><b>${t.requests}</b><small>message${t.requests > 1 ? 's' : ''}${extra}</small><em>${detail(t)}</em></div>`;
     return [
-      '<dl>',
-      `<dt>Compte</dt><dd>${account}</dd>`,
-      `<dt>Aujourd’hui</dt><dd>${line(today)}${limit ? ` (limite : ${limit})` : ''}</dd>`,
-      `<dt>Depuis le début</dt><dd>${line(all)}</dd>`,
-      '</dl>',
+      `<p class="usage-account"><span>Compte</span><b>${account}</b></p>`,
+      '<div class="usage-tiles">',
+      tile('Aujourd’hui', today, limit ? ` sur ${limit}` : ''),
+      tile('Depuis le début', all),
+      '</div>',
       reached ? '<p class="warn">Limite du jour atteinte : ton peuple suit son instinct jusqu’à demain.</p>' : '',
       subscription
         ? `<p class="note">Seule la part du jeu est comptée${

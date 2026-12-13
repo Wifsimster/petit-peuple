@@ -64,48 +64,62 @@
 
     <div id="tip" role="tooltip" hidden></div>
 
-    <dialog id="home">
+    <dialog id="home" aria-labelledby="menu-title">
       <form method="dialog">
         <div id="menu-main" class="menu-page">
-          <img class="menu-logo" src="/logo.svg" alt="" width="132" height="132" />
-          <h1>Petit Peuple</h1>
-          <p class="lead" id="home-lead"></p>
-          <div class="menu-buttons">
-            <button type="submit" id="home-play" class="primary big">Commencer</button>
-            <button type="button" id="home-new">Nouvelle partie</button>
-            <button type="button" id="home-saves">Sauvegarder / Charger</button>
-            <button type="button" id="home-settings">Paramètres</button>
-            <button type="button" id="home-help">Comment jouer</button>
-            <button type="button" id="home-quit" hidden>Quitter</button>
+          <div class="menu-hero">
+            <img class="menu-logo" src="/logo.svg" alt="" width="112" height="112" />
+            <h1 id="menu-title">Petit Peuple</h1>
+            <p class="lead" id="home-lead"></p>
           </div>
-          <p class="note" id="menu-mind"></p>
+          <button type="submit" id="home-play" class="menu-play">Commencer</button>
+          <div class="menu-tiles">
+            <button type="button" id="home-new"><span class="menu-ico" aria-hidden="true">🌱</span>Nouvelle partie</button>
+            <button type="button" id="home-saves"><span class="menu-ico" aria-hidden="true">💾</span>Sauvegardes</button>
+            <button type="button" id="home-settings"><span class="menu-ico" aria-hidden="true">⚙️</span>Paramètres</button>
+            <button type="button" id="home-help"><span class="menu-ico" aria-hidden="true">📖</span>Comment jouer</button>
+          </div>
+          <div class="menu-foot">
+            <button type="button" id="menu-mind" class="menu-mind" title="Choisir l’esprit de ton peuple" hidden></button>
+            <button type="button" id="home-quit" class="menu-quit" hidden>Quitter le jeu</button>
+          </div>
         </div>
         <div id="menu-settings" class="menu-page" hidden>
-        <h2>Paramètres</h2>
-        <h3>L’esprit de ton peuple</h3>
-        <div id="home-providers" class="providers"></div>
-        <p id="home-note" class="note"></p>
-        <h3>Abonnement et consommation</h3>
-        <div id="home-usage" class="mind-info"></div>
-        <label class="limit">
-          Limite par jour
-          <select id="home-limit"></select>
-        </label>
-        <p class="note">Une fois la limite atteinte, ton peuple continue à l’instinct jusqu’au lendemain.</p>
-        <label class="limit">
-          Bavardage
-          <select id="home-talk"></select>
-        </label>
-        <p class="note">Règle combien tes colons parlent d’eux-mêmes ; quand c’est toi qui leur parles, ils répondent toujours.</p>
-        <h3>Son</h3>
-        <div class="sound">
-          <label><input type="checkbox" id="home-mute" /> Couper le son</label>
-          <label class="volume">Volume <input type="range" id="home-volume" min="0" max="100" step="5" /></label>
-        </div>
-        <div class="dialog-actions">
-          <span class="spacer"></span>
-          <button type="button" id="home-back" class="primary">Retour au menu</button>
-        </div>
+          <header class="settings-head">
+            <button type="button" id="home-back" class="settings-back" title="Retour au menu (Échap)"><span aria-hidden="true">←</span> Menu</button>
+            <h2 id="settings-title">Paramètres</h2>
+          </header>
+          <div id="settings-tabs" class="segmented" role="tablist" aria-label="Paramètres">
+            <button type="button" role="tab" id="settings-tab-mind" data-pane="mind" aria-controls="settings-mind" aria-selected="true" class="on"><span aria-hidden="true">🧠 </span>Esprit</button>
+            <button type="button" role="tab" id="settings-tab-usage" data-pane="usage" aria-controls="settings-usage" aria-selected="false" tabindex="-1"><span aria-hidden="true">📊 </span>Consommation</button>
+            <button type="button" role="tab" id="settings-tab-sound" data-pane="sound" aria-controls="settings-sound" aria-selected="false" tabindex="-1"><span aria-hidden="true">🔊 </span>Son</button>
+          </div>
+          <section id="settings-mind" class="settings-pane" role="tabpanel" aria-labelledby="settings-tab-mind">
+            <p class="settings-intro">Qui pense et parle pour tes colons.</p>
+            <div id="home-providers" class="providers"></div>
+            <p id="home-note" class="note"></p>
+            <label class="setting">
+              <span class="setting-text"><b>Bavardage</b><small>Combien tes colons parlent d’eux-mêmes. Quand c’est toi qui leur parles, ils répondent toujours.</small></span>
+              <select id="home-talk"></select>
+            </label>
+          </section>
+          <section id="settings-usage" class="settings-pane" role="tabpanel" aria-labelledby="settings-tab-usage" hidden>
+            <div id="home-usage" class="mind-info"></div>
+            <label class="setting">
+              <span class="setting-text"><b>Limite par jour</b><small>Une fois la limite atteinte, ton peuple continue à l’instinct jusqu’au lendemain.</small></span>
+              <select id="home-limit"></select>
+            </label>
+          </section>
+          <section id="settings-sound" class="settings-pane" role="tabpanel" aria-labelledby="settings-tab-sound" hidden>
+            <label class="setting">
+              <span class="setting-text"><b>Couper le son</b><small>Le village continue de vivre, en silence.</small></span>
+              <input type="checkbox" id="home-mute" class="switch" />
+            </label>
+            <label class="setting">
+              <span class="setting-text"><b>Volume</b></span>
+              <input type="range" id="home-volume" min="0" max="100" step="5" />
+            </label>
+          </section>
         </div>
       </form>
     </dialog>

@@ -3,18 +3,41 @@ import './menu.css';
 
 /**
  * The main menu the game opens on: continue, new game, load, settings, quit.
- * The settings are a second page of the same dialog; the buttons themselves
- * are wired where their meaning lives (hud.ts for play and new game, saves.ts
- * for loading and quitting).
+ * The settings are a second page of the same dialog, cut into three tabs; the
+ * buttons themselves are wired where their meaning lives (hud.ts for play and
+ * new game, saves.ts for loading and quitting).
  */
 export function initMenu(): void {
   const main = document.getElementById('menu-main');
   const settings = document.getElementById('menu-settings');
   const dialog = document.getElementById('home') as HTMLDialogElement | null;
   if (!main || !settings || !dialog) return;
-  const show = (page: 'main' | 'settings'): void => {
+  const tabs = [...settings.querySelectorAll<HTMLButtonElement>('#settings-tabs [data-pane]')];
+  const pick = (pane: string, focus = false): void => {
+    for (const tab of tabs) {
+      const on = tab.dataset.pane === pane;
+      tab.classList.toggle('on', on);
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      const panel = document.getElementById(`settings-${tab.dataset.pane}`);
+      if (panel) panel.hidden = !on;
+      if (on && focus) tab.focus();
+    }
+  };
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => pick(tab.dataset.pane ?? 'mind'));
+    // Arrow keys walk the tabs, as a tab list should.
+    tab.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      pick(tabs[(i + step + tabs.length) % tabs.length]?.dataset.pane ?? 'mind', true);
+    });
+  });
+  const show = (page: 'main' | 'settings', pane = 'mind'): void => {
     main.hidden = page !== 'main';
     settings.hidden = page !== 'settings';
+    if (page === 'settings') pick(pane);
     dialog.scrollTop = 0;
     (page === 'main' ? document.getElementById('home-play') : document.getElementById('home-back'))?.focus();
   };
@@ -37,14 +60,26 @@ export function initMenu(): void {
   // Escape leaves the settings, never the menu itself.
   dialog.addEventListener('cancel', () => show('main'));
   dialog.addEventListener('close', () => show('main'));
-  // The mind in use, in one line under the buttons: the detail is in the settings.
-  const line = document.getElementById('menu-mind');
+  // The mind in use, as a chip under the buttons: a click opens its settings.
+  const chip = document.getElementById('menu-mind');
+  chip?.addEventListener('click', () => show('settings', 'mind'));
   const paint = (): void => {
-    if (!line || !dialog.open) return;
+    if (!chip || !dialog.open) return;
     const picked = document.querySelector<HTMLInputElement>('#home-providers input:checked');
-    const name = picked?.closest('label')?.querySelector('strong, b, .name')?.textContent ?? picked?.closest('label')?.textContent ?? '';
-    const clean = name.replace(/\p{Extended_Pictographic}/gu, '').trim().replace(/\s+/g, ' ').slice(0, 60);
-    line.textContent = clean ? `🧠 Esprit de ton peuple : ${clean}` : '';
+    const label = picked?.closest('label');
+    const name = (label?.querySelector('strong')?.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    const state = !name ? '' : label?.classList.contains('down') ? 'down' : 'ok';
+    if (chip.dataset.name === name && chip.dataset.state === state) return;
+    chip.dataset.name = name;
+    chip.dataset.state = state;
+    chip.hidden = !name;
+    chip.replaceChildren();
+    if (!name) return;
+    const text = document.createElement('span');
+    text.textContent = name;
+    const more = document.createElement('small');
+    more.textContent = 'Changer';
+    chip.append(text, more);
   };
   paint();
   setInterval(paint, 1000);
