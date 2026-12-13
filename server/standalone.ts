@@ -1,0 +1,147 @@
+import { spawn } from 'node:child_process';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isLocalRequest, relay } from './relay.ts';
+
+/**
+ * Plays the built game without Vite: serves `dist/` and mounts the LLM relay
+ * under /llm. Run with plain `node`, which strips the types by itself, so
+ * nothing loaded from here may use syntax that needs a real compile step.
+ */
+
+const ROOT = fileURLToPath(new URL('../dist', import.meta.url));
+// The relay spends the player's subscription: it must never be reachable from the network.
+const HOST = '127.0.0.1';
+const FIRST_PORT = Number.parseInt(process.env.PORT ?? '', 10) || 4173;
+const PORT_TRIES = 20;
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+};
+
+function plain(res: ServerResponse, status: number, text: string): void {
+  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' });
+  res.end(text);
+}
+
+/** The file a request path names inside `dist/`, or null when it points anywhere else. */
+function fileFor(pathname: string): string | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (decoded.includes('\0')) return null;
+  const file = resolve(ROOT, `.${decoded.endsWith('/') ? `${decoded}index.html` : decoded}`);
+  // Resolving first, then comparing, is what defeats `..` however it was encoded.
+  return file === ROOT || file.startsWith(ROOT + sep) ? file : null;
+}
+
+async function serveFile(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return plain(res, 405, 'Méthode non autorisée');
+  const file = fileFor(pathname);
+  const info = file ? await stat(file).catch(() => null) : null;
+  if (!file || !info?.isFile()) return plain(res, 404, 'Introuvable');
+  res.writeHead(200, {
+    'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
+    'content-length': info.size,
+    // Built assets carry a hash in their name; the page itself must always be fetched again.
+    'cache-control': pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'x-content-type-options': 'nosniff',
+  });
+  if (req.method === 'HEAD') return void res.end();
+  createReadStream(file)
+    .on('error', () => res.destroy())
+    .pipe(res);
+}
+
+async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  // A foreign name resolving to 127.0.0.1 (DNS rebinding) must get nothing at all, not even the page.
+  if (!isLocalRequest(req)) return plain(res, 403, 'Accès refusé');
+  const url = req.url ?? '/';
+  const pathname = url.split(/[?#]/, 1)[0] ?? '/';
+  if (pathname === '/llm' || pathname.startsWith('/llm/')) {
+    // The relay expects what a connect-style mount would hand it: the URL without its prefix.
+    req.url = url.slice('/llm'.length) || '/';
+    return relay(req, res, () => {
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'not found' }));
+    });
+  }
+  return serveFile(req, res, pathname);
+}
+
+function openBrowser(url: string): void {
+  const [bin, args]: [string, string[]] =
+    process.platform === 'darwin'
+      ? ['open', [url]]
+      : process.platform === 'win32'
+        ? ['cmd', ['/c', 'start', '', url]]
+        : ['xdg-open', [url]];
+  try {
+    // A machine without a desktop simply has nothing to open: the printed address is enough.
+    const child = spawn(bin, args, { stdio: 'ignore', detached: true });
+    child.on('error', () => {});
+    child.unref();
+  } catch {
+    // Same as above.
+  }
+}
+
+if (!(await stat(resolve(ROOT, 'index.html')).catch(() => null))?.isFile()) {
+  console.error('Le jeu n’est pas encore construit : lancez « pnpm build » (ou « pnpm start », qui le fait pour vous).');
+  process.exit(1);
+}
+
+const server = createServer((req, res) => {
+  handle(req, res).catch(() => {
+    if (!res.headersSent) plain(res, 500, 'Erreur interne');
+    else res.destroy();
+  });
+});
+
+let port = FIRST_PORT;
+server.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EADDRINUSE' && port < FIRST_PORT + PORT_TRIES) {
+    port += 1;
+    server.listen(port, HOST);
+    return;
+  }
+  console.error(`Impossible de démarrer le serveur : ${err.message}`);
+  process.exit(1);
+});
+server.on('listening', () => {
+  const url = `http://localhost:${port}/`;
+  if (port !== FIRST_PORT) console.log(`Le port ${FIRST_PORT} est occupé, le suivant libre a été pris.`);
+  console.log(`Petit Peuple vous attend sur ${url}`);
+  console.log('Ctrl+C pour arrêter.');
+  if (process.env.NO_OPEN !== '1') openBrowser(url);
+});
+server.listen(port, HOST);

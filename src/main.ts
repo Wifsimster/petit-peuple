@@ -1,0 +1,398 @@
+import { Sound } from './audio/sound';
+import { Chatter, canSpeak } from './llm/chatter';
+import { Mind, murmurPlan } from './llm/mind';
+import { Scribe } from './llm/scribe';
+import { loadBook, saveBook } from './llm/usage';
+import { Renderer } from './render/renderer';
+import { applyCommunion, applyIntent, awake, sanctuaryListener } from './sim/creator';
+import { catchUp, clearStorage, fastForward, loadFromStorage, saveToStorage } from './sim/save';
+import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
+import { SKILLS, TOOLS, MANNA } from './sim/catalog';
+import type { GameEvent, GameState, Settler } from './sim/types';
+import { pick } from './sim/world';
+import { Hud, colonyTip, monumentTip } from './ui/hud';
+
+const STEP = 1 / 30;
+const CHOICE_KEY = 'petit-peuple-mind';
+
+const canvas = document.getElementById('world') as HTMLCanvasElement;
+const renderer = new Renderer(canvas);
+const events: GameEvent[] = [];
+/** Every sound of the game. Silent and harmless where the browser has no audio. */
+const sound = new Sound();
+// Browsers only let sound start from a gesture; any later one also wakes it up again after the tab slept.
+for (const gesture of ['pointerdown', 'keydown'] as const) addEventListener(gesture, () => sound.unlock(), { capture: true, passive: true });
+
+function freshWorld(): GameState {
+  return createGame((Math.random() * 0x7fffffff) | 0);
+}
+
+const saved = loadFromStorage();
+let state = saved ?? freshWorld();
+catchUp(state, Date.now());
+let speed = 1;
+renderer.centerOn(state.camp.x, state.camp.y);
+
+const storedChoice = ((): string | null => {
+  try {
+    return localStorage.getItem(CHOICE_KEY);
+  } catch {
+    return null;
+  }
+})();
+const mind = new Mind(undefined, storedChoice, loadBook());
+mind.onSpend = () => saveBook(mind.book);
+/** The world waits behind the home screen, where the mind is chosen. */
+let started = false;
+/** What the home screen offers to continue, or null for a world that has not begun. */
+const resume = (): string | null =>
+  saved || state.time > 0 ? `${state.people ? `${state.people.name} · ` : ''}Jour ${dayNumber(state)} · ${state.settlers.length} habitants` : null;
+
+function chooseMind(choice: string): void {
+  mind.choose(choice);
+  try {
+    localStorage.setItem(CHOICE_KEY, choice);
+  } catch {
+    // The choice simply will not be remembered.
+  }
+}
+
+/** Tells the player why a button did nothing, in the journal. */
+function report(result: ActionResult, label: string, cost: number): void {
+  sound.ui(result.ok ? 'click' : 'deny');
+  if (result.ok || result.reason === 'known') return;
+  if (result.reason === 'locked') {
+    pushLog(state, 'system', `« ${label} » est trop avancé pour eux. Il leur manque : ${result.missing.map((id) => SKILLS[id].name).join(', ')}.`);
+  } else {
+    pushLog(state, 'system', `Il te manque ${result.lacking} ✨ d’inspiration pour « ${label} » (coût : ${cost} ✨).`);
+  }
+}
+
+/** Remarks received in batches, said one by one. */
+const chatter = new Chatter();
+/** Now and then, a few lines of their chronicle are told in their own voice. */
+const scribe = new Scribe();
+
+const hud = new Hud({
+  teach: (id) => report(teach(state, id, events), SKILLS[id].name, SKILLS[id].inspirationCost),
+  gift: (id) => report(giveTool(state, id, events), TOOLS[id].name, TOOLS[id].inspirationCost),
+  manna: () => report(manna(state, events), 'Manne', MANNA.inspirationCost),
+  speed: (multiplier) => (speed = multiplier),
+  start: (choice, fresh) => {
+    chooseMind(choice);
+    if (fresh) {
+      clearStorage();
+      state = freshWorld();
+      stage = mindStage(state);
+      mind.setStage(stage);
+      renderer.centerOn(state.camp.x, state.camp.y);
+      hud.closePerson();
+      chatter.clear();
+    }
+    started = true;
+  },
+  home: () => {
+    saveToStorage(state);
+    started = false;
+    hud.showHome(resume());
+  },
+  say: (text) => void speak(text),
+  commune: (text, asIdea) => void commune(text, asIdea),
+  limit: (requests) => {
+    mind.book.limit = requests;
+    saveBook(mind.book);
+  },
+  talk: (talk) => {
+    mind.book.talk = talk;
+    saveBook(mind.book);
+  },
+  ui: (kind) => sound.ui(kind),
+}, sound);
+
+/** The creator speaks: a settler listens, a mind interprets, the rules decide. */
+async function speak(text: string): Promise<void> {
+  const world = state;
+  sound.ui('send');
+  pushLog(world, 'creator', `Toi : ${text}`);
+  const listener = pick(world, awake(world));
+  renderer.thinking = mind.status === 'connected' ? listener.id : null;
+  const intent = await mind.interpret(world, text, listener);
+  renderer.thinking = null;
+  if (world !== state) return; // a new world was started meanwhile
+  // The settler who listened is the one who answers, and who will remember it.
+  const outcome = applyIntent(world, intent, events, { speakerId: listener.id, said: text });
+  if (outcome === 'locked' || outcome === 'poor') sound.ui('deny');
+}
+
+/** At the sanctuary, the creator and the settler who keeps it talk; an idea may be whispered. */
+async function commune(text: string, asIdea: boolean): Promise<void> {
+  const world = state;
+  const listener = sanctuaryListener(world);
+  if (!listener) return;
+  sound.ui('send');
+  pushChat(world, 'creator', text);
+  pushLog(world, 'creator', `Toi, au sanctuaire : ${text}`);
+  hud.waiting = true;
+  renderer.thinking = mind.status === 'connected' ? listener.id : null;
+  try {
+    const communion = await mind.commune(world, text, listener, asIdea);
+    if (world === state) applyCommunion(world, communion, listener.id, events, text);
+  } finally {
+    hud.waiting = false;
+    renderer.thinking = null;
+  }
+}
+
+/** Their belief and their name are theirs to find: the LLM speaks for them, the game's own lists stand in without one. */
+let finding = false;
+async function findIdentity(): Promise<void> {
+  if (finding || mind.status === 'searching' || mind.warming) return;
+  const world = state;
+  finding = true;
+  try {
+    if (needsBelief(world)) {
+      const belief = await mind.belief(world);
+      if (world !== state || !needsBelief(world)) return;
+      if (!belief || !foundBelief(world, { ...belief, by: 'llm' })) beliefFallback(world);
+    } else if (needsName(world)) {
+      const name = await mind.peopleName(world);
+      if (world !== state || !needsName(world)) return;
+      if (!name || !namePeople(world, name, 'llm')) nameFallback(world);
+    }
+  } finally {
+    finding = false;
+  }
+}
+
+/** History has begun and nothing is being pursued: the LLM leads, the game's own list stands in without one. */
+let choosing = false;
+async function chooseDirection(): Promise<void> {
+  if (choosing || !needsDirection(state)) return;
+  choosing = true;
+  const world = state;
+  try {
+    const idea = await mind.direction(world);
+    if (world !== state || !needsDirection(world)) return;
+    if (!idea || !proposeQuest(world, idea)) proposeFallback(world);
+  } finally {
+    choosing = false;
+  }
+}
+
+/**
+ * Now and then, with an LLM, settlers say what is on their minds. One request
+ * brings back remarks for several of them (each request has a fixed cost that
+ * a single line would not be worth), and `chatter` hands them out afterwards.
+ */
+async function murmur(): Promise<void> {
+  const plan = murmurPlan(mind.effort, mind.book.talk);
+  // Not now: look again soon rather than wait a whole turn for a mind that is only waking up or busy.
+  chatter.rest(10);
+  if (document.hidden || speed === 0 || !started || !mind.model || mind.busy || mind.capped) return;
+  const world = state;
+  const up = world.settlers.filter((s) => s.task.kind !== 'sleep');
+  if (!up.length) return;
+  if (hud.communing) {
+    // At the sanctuary a settler speaks to the creator, there and then: one line, in the conversation.
+    const quiet = up.filter(canSpeak);
+    const settler = quiet[Math.floor(Math.random() * quiet.length)];
+    if (!settler) return;
+    chatter.rest(plan.sanctuary);
+    const line = await mind.murmur(world, settler, true);
+    if (!line || world !== state) return;
+    if (!settler.say) say(settler, line, 6);
+    pushChat(world, 'settler', `${settler.name} : ${line}`);
+    return;
+  }
+  chatter.rest(plan.every);
+  // Chance picks who speaks; it is not the simulation's own, so that listening never changes what happens.
+  for (let i = up.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [up[i], up[j]] = [up[j] as Settler, up[i] as Settler];
+  }
+  const chosen = up.slice(0, plan.batch);
+  // A village smaller than the batch still fills it, two remarks each at most.
+  const lines = await mind.murmurs(world, chosen, Math.min(plan.batch, chosen.length * 2));
+  if (world === state) chatter.add(world, lines);
+}
+
+/** Each settler's bubble at the last frame, to tell a new one from one still up. */
+const speaking = new Map<number, NonNullable<Settler['say']>>();
+/** Gives a voice to every bubble that has just appeared. */
+function voices(): void {
+  for (const s of state.settlers) {
+    if (!s.say) speaking.delete(s.id);
+    else if (speaking.get(s.id) !== s.say) {
+      speaking.set(s.id, s.say);
+      sound.babble(s.id, s.say.text, s.age < ADULT_AGE);
+    }
+  }
+}
+
+// Look around the machine now, then regularly; more often while the player is choosing.
+void mind.refresh();
+let sinceLook = 0;
+setInterval(() => {
+  sinceLook += 3;
+  if (mind.busy || (sinceLook < 15 && !hud.choosing)) return;
+  sinceLook = 0;
+  void mind.refresh();
+}, 3000);
+mind.onModel = (model, previous) => {
+  if (previous) pushLog(state, 'story', `L’esprit de ton peuple grandit : il pense désormais avec ${model}.`);
+};
+setInterval(() => started && saveToStorage(state), 10_000);
+addEventListener('pagehide', () => saveToStorage(state));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveToStorage(state);
+});
+addEventListener('resize', () => renderer.resize());
+addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || e.target instanceof HTMLInputElement) return;
+  e.preventDefault();
+  speed = speed === 0 ? 1 : 0;
+});
+
+// ------------------------------------------------------------- pointer
+
+/** The card for whatever landmark is under the pointer, or null. */
+function landmarkTip(x: number, y: number): string | null {
+  const mark = renderer.landmarkAt(state, x, y);
+  return !mark ? null : 'building' in mark ? monumentTip(mark.building) : colonyTip(state);
+}
+
+let drag: { x: number; y: number; moved: boolean } | null = null;
+canvas.addEventListener('pointerdown', (e) => {
+  drag = { x: e.clientX, y: e.clientY, moved: false };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag) {
+    const settler = renderer.settlerAt(state, e.clientX, e.clientY);
+    const tip = settler ? null : landmarkTip(e.clientX, e.clientY);
+    canvas.classList.toggle('pointing', !!settler || tip !== null || renderer.shrineAt(state, e.clientX, e.clientY));
+    // Under a finger there is no hovering: a tap shows the card, and it stays until the next one.
+    if (e.pointerType === 'mouse') hud.showTip(tip, e.clientX, e.clientY);
+    return;
+  }
+  hud.showTip(null);
+  const dx = e.clientX - drag.x;
+  const dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+  drag = { x: e.clientX, y: e.clientY, moved: true };
+  canvas.classList.add('dragging');
+  renderer.pan(dx, dy);
+});
+const release = (e: PointerEvent): void => {
+  if (drag && !drag.moved && e.type === 'pointerup') {
+    const settler = renderer.settlerAt(state, e.clientX, e.clientY);
+    if (settler) {
+      // A cuddle, and a closer look at who they are.
+      pet(state, settler.id, events);
+      if (hud.person !== settler.id) sound.ui('open');
+      hud.showPerson(settler.id);
+    } else if (renderer.shrineAt(state, e.clientX, e.clientY)) hud.openShrine();
+    else {
+      hud.closePerson();
+      // A building of their own, or the daughter village: its name and its story.
+      hud.showTip(landmarkTip(e.clientX, e.clientY), e.clientX, e.clientY);
+    }
+  }
+  drag = null;
+  canvas.classList.remove('dragging');
+};
+canvas.addEventListener('pointerleave', () => hud.showTip(null));
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    e.preventDefault();
+    renderer.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015));
+  },
+  { passive: false },
+);
+
+// ---------------------------------------------------------------- loop
+
+let last = performance.now();
+let acc = 0;
+let hudTimer = 0;
+let stage = mindStage(state);
+mind.setStage(stage);
+let wasCapped = false;
+
+function frame(now: number): void {
+  let elapsed = (now - last) / 1000;
+  last = now;
+  if (elapsed > 0.5) {
+    // The tab was in the background: the village lived on meanwhile.
+    if (speed > 0 && started) {
+      fastForward(state, elapsed * speed);
+      // What was waiting to be said has aged with the village.
+      chatter.tick(elapsed);
+    }
+    elapsed = 0;
+  }
+  if (started) acc += elapsed * speed;
+  let guard = 0;
+  while (acc >= STEP && guard++ < 20) {
+    step(state, STEP, events);
+    acc -= STEP;
+  }
+  if (acc >= STEP) acc = 0;
+  const playing = started && speed > 0;
+  sound.update(state, elapsed, playing);
+  if (events.length) {
+    renderer.emit(events);
+    sound.emit(events);
+    events.length = 0;
+  }
+  if (playing) {
+    chatter.tick(elapsed);
+    const remark = chatter.next(state, murmurPlan(mind.effort, mind.book.talk).gap);
+    if (remark) say(remark.settler, remark.text, 6);
+    if (chatter.due) void murmur();
+    // The chronicle is rewritten rarely, several entries at once, and never behind a hidden tab.
+    scribe.tick(elapsed);
+    if (scribe.due && !document.hidden) void scribe.write(state, mind);
+  }
+  if (started) voices();
+  renderer.selected = hud.person;
+  renderer.draw(state, elapsed);
+  hudTimer -= elapsed;
+  if (hudTimer <= 0) {
+    hudTimer = 0.2;
+    const now = mindStage(state);
+    if (now > stage) pushLog(state, 'story', `Ton peuple entre dans un nouvel âge : ${MIND_STAGES[now]}.`);
+    stage = now;
+    mind.setStage(stage);
+    if (started) void chooseDirection();
+    if (started) void findIdentity();
+    if (mind.capped && !wasCapped) pushLog(state, 'system', 'Limite du jour atteinte : ton peuple suit son instinct jusqu’à demain.');
+    wasCapped = mind.capped;
+    hud.update(state, mind, speed);
+  }
+  requestAnimationFrame(frame);
+}
+mind.onChange = () => hud.update(state, mind, speed);
+hud.update(state, mind, speed);
+hud.showHome(resume());
+requestAnimationFrame(frame);
+
+if (import.meta.env.DEV) {
+  // Handy in the browser console while developing.
+  Object.assign(window, {
+    game: {
+      get state() {
+        return state;
+      },
+      mind,
+      renderer,
+      sound,
+      chatter,
+      scribe,
+      skip: (seconds: number) => fastForward(state, seconds),
+    },
+  });
+}

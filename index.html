@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Petit Peuple</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛖</text></svg>" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="world"></canvas>
+
+    <header id="top">
+      <div class="top-group">
+        <strong class="brand" id="brand">Petit Peuple</strong>
+        <div id="resources" class="chips"></div>
+      </div>
+      <div class="top-group end">
+      <div id="clock" class="chip"></div>
+      <div id="speed" class="segmented" role="group" aria-label="Vitesse du temps">
+        <button data-speed="0" title="Pause (Espace)">II</button>
+        <button data-speed="1">×1</button>
+        <button data-speed="2">×2</button>
+        <button data-speed="4">×4</button>
+      </div>
+      <button id="to-shrine" class="chip button" title="Aller au sanctuaire : converser avec ton peuple, lui souffler des idées" hidden></button>
+      <span id="llm-badge" class="chip"></span>
+      <button id="sound-toggle" class="chip button" type="button" aria-label="Couper le son" aria-pressed="false">🔊</button>
+      <button id="to-home" class="chip button" title="Enregistrer et revenir à l’accueil (choix de l’esprit, nouveau monde)">☰<span class="wide"> Accueil</span></button>
+      </div>
+    </header>
+
+    <aside id="panel">
+      <section id="research"></section>
+      <h2>Ce que tu peux leur transmettre</h2>
+      <div id="teachable" class="cards"></div>
+      <h2>Ce qu’ils savent</h2>
+      <div id="known" class="known"></div>
+    </aside>
+
+    <!-- One column on the left: prayers on top, the journal and its input at the bottom, the settler's card in what is left. Stacked, so none can cover another. -->
+    <div id="left">
+      <aside id="prayers" aria-live="polite"></aside>
+      <aside id="person" aria-live="polite" hidden>
+        <button type="button" id="person-close" title="Fermer la fiche">✕</button>
+        <div id="person-body"></div>
+      </aside>
+      <section id="talk">
+        <div id="journal" aria-live="polite"></div>
+        <form id="say" autocomplete="off">
+          <input id="say-input" type="text" maxlength="300" placeholder="Parle à ton peuple…" />
+          <button type="submit">Dire</button>
+        </form>
+      </section>
+    </div>
+
+    <div id="tip" role="tooltip" hidden></div>
+
+    <dialog id="home">
+      <form method="dialog">
+        <h1>Petit Peuple</h1>
+        <p class="lead" id="home-lead"></p>
+        <h3>L’esprit de ton peuple</h3>
+        <div id="home-providers" class="providers"></div>
+        <p id="home-note" class="note"></p>
+        <h3>Abonnement et consommation</h3>
+        <div id="home-usage" class="mind-info"></div>
+        <label class="limit">
+          Limite par jour
+          <select id="home-limit"></select>
+        </label>
+        <p class="note">Une fois la limite atteinte, ton peuple continue à l’instinct jusqu’au lendemain.</p>
+        <label class="limit">
+          Bavardage
+          <select id="home-talk"></select>
+        </label>
+        <p class="note">Règle combien tes colons parlent d’eux-mêmes ; quand c’est toi qui leur parles, ils répondent toujours.</p>
+        <h3>Son</h3>
+        <div class="sound">
+          <label><input type="checkbox" id="home-mute" /> Couper le son</label>
+          <label class="volume">Volume <input type="range" id="home-volume" min="0" max="100" step="5" /></label>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" id="home-new" class="danger">Nouveau monde</button>
+          <span class="spacer"></span>
+          <button type="submit" id="home-play" class="primary big">Commencer</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="shrine">
+      <header class="shrine-head">
+        <div>
+          <h1 id="shrine-title"></h1>
+          <p id="shrine-desc" class="note"></p>
+        </div>
+        <button type="button" id="shrine-close" title="Quitter le sanctuaire (Échap)">✕</button>
+      </header>
+      <div id="shrine-tabs" class="segmented" role="tablist" aria-label="Au sanctuaire" hidden>
+        <button type="button" role="tab" data-tab="talk" class="on" aria-selected="true">💬 Parler</button>
+        <button type="button" role="tab" data-tab="annals" aria-selected="false" title="Les annales que ton peuple tient depuis qu’il sait écrire">📜 Chronique</button>
+      </div>
+      <div id="shrine-talk" role="tabpanel">
+        <div id="shrine-notion"></div>
+        <div id="shrine-chat" class="chat" aria-live="polite"></div>
+        <form id="shrine-form" autocomplete="off">
+          <button type="button" id="shrine-mic" title="Parler à voix haute" hidden>🎙️</button>
+          <input id="shrine-input" type="text" maxlength="300" placeholder="Parle-leur, pose une question…" />
+          <button type="button" id="shrine-idea" aria-pressed="false" title="Souffler une idée : elle part d’un colon et se propage de bouche à oreille. Adoptée par tout le village, elle devient une coutume."></button>
+          <button type="submit" class="primary">Dire</button>
+        </form>
+        <label class="limit"><input type="checkbox" id="shrine-voice" /> Lire leurs réponses à voix haute</label>
+      </div>
+      <div id="shrine-annals" class="annals" role="tabpanel" hidden></div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

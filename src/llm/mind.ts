@@ -1,0 +1,1090 @@
+import { EFFECTS, EFFECT_LABELS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type EffectKind, type SkillId, type ToolId } from '../sim/catalog';
+import type { Communion, Intent, Target } from '../sim/creator';
+import { CRAFTS, TRAITS, childrenOf, parentsOf, partnerOf, siblingsOf } from '../sim/people';
+import { HISTORY_AGES, MONUMENTS, MONUMENT_SHAPES, SPECIALITIES, SPECIALITY_IDS, annalDate, colonyReady, harbour, monuments } from '../sim/history';
+import { DAY_LENGTH, HAPPENINGS, SEASONS, seasonOf, yearNumber } from '../sim/seasons';
+import { ADULT_AGE, dayNumber, isNight, nameRank, voiceLevel, type MindStage, type VoiceLevel } from '../sim/sim';
+import type { Annal, Direction, DirectionKind, GameState, Invention, MonumentShape, Settler, Speciality } from '../sim/types';
+import { emptyBook, overLimit, record, type Talk, type UsageBook } from './usage';
+import { chat, detectAll, type Candidate, type Connection, type ModelInfo, type Reasoning } from './client';
+
+// ------------------------------------------------------------- instinct
+
+export function normalize(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[’']/g, ' ');
+}
+
+/**
+ * Understanding without an LLM: plain keyword matching. It is what the game
+ * falls back on when no model is running, or when a model answers nonsense.
+ */
+export function instinct(text: string, state?: GameState): Intent {
+  const t = normalize(text);
+  let best: Target = null;
+  let bestScore = 0;
+  // What they could learn right now beats what they know or cannot grasp yet:
+  // "fais un feu avec du bois" means fire once wood is known.
+  const rank = (requires: readonly SkillId[], owned: boolean): number =>
+    !state ? 0 : owned ? 0 : requires.every((r) => state.known.includes(r)) ? 2000 : 1000;
+  const consider = (target: Target, keywords: readonly string[], bonus: number): void => {
+    let score = 0;
+    for (const k of keywords) if (t.includes(k)) score += k.length;
+    if (score > 0 && score + bonus > bestScore) {
+      bestScore = score + bonus;
+      best = target;
+    }
+  };
+  for (const id of SKILL_IDS) {
+    const def = SKILLS[id];
+    consider({ type: 'skill', id }, [...def.keywords, normalize(def.name)], rank(def.requires, !!state?.known.includes(id)));
+  }
+  // A tool is named more precisely than the skill it relates to: let it win ties.
+  for (const id of TOOL_IDS) {
+    const def = TOOLS[id];
+    consider({ type: 'tool', id }, [...def.keywords, normalize(def.name)], 0.5 + rank(def.requires, !!state?.tools.includes(id)));
+  }
+  consider({ type: 'manna' }, MANNA.keywords, 0.5 + (state ? 2000 : 0));
+  return { target: best, reply: '' };
+}
+
+// ------------------------------------------------------------------ LLM
+
+/** How much thinking the game grants the settlers at each stage of their civilisation. */
+export interface Effort {
+  label: string;
+  reasoning: Reasoning;
+  maxTokens: number;
+  temperature: number;
+  timeoutMs: number;
+  /** Seconds between two spontaneous remarks. */
+  murmurEvery: number;
+  /** Longest line the style allows, in words: what `style` says, as a number the game can check. */
+  lineWords: number;
+  /** Output tokens granted for each further line of a batch of remarks. */
+  lineTokens: number;
+  /** How they speak, given to the model. */
+  style: string;
+}
+
+export const EFFORTS: readonly [Effort, Effort, Effort, Effort] = [
+  {
+    label: 'minimal',
+    reasoning: 'low',
+    maxTokens: 150,
+    temperature: 0.9,
+    timeoutMs: 45_000,
+    murmurEvery: 55,
+    lineWords: 6,
+    lineTokens: 30,
+    style: 'ils parlent à peine, comme de tout petits enfants : mots très simples, 3 à 6 mots.',
+  },
+  {
+    label: 'faible',
+    reasoning: 'low',
+    maxTokens: 250,
+    temperature: 0.8,
+    timeoutMs: 60_000,
+    murmurEvery: 45,
+    lineWords: 10,
+    lineTokens: 36,
+    style: 'ils parlent simplement : une phrase courte et naïve, 10 mots au plus.',
+  },
+  {
+    label: 'moyen',
+    reasoning: 'medium',
+    maxTokens: 500,
+    temperature: 0.7,
+    timeoutMs: 90_000,
+    murmurEvery: 35,
+    lineWords: 16,
+    lineTokens: 50,
+    style: 'ils parlent bien : une phrase complète et imagée, 16 mots au plus.',
+  },
+  {
+    label: 'élevé',
+    reasoning: 'high',
+    maxTokens: 900,
+    temperature: 0.7,
+    timeoutMs: 120_000,
+    murmurEvery: 25,
+    lineWords: 24,
+    lineTokens: 70,
+    style: 'ils sont réfléchis et un peu poètes : une phrase construite, 24 mots au plus.',
+  },
+];
+
+/**
+ * The model for a stage: the lightest one at the awakening, the heaviest one
+ * for a full civilisation, spread evenly in between. `avoid` holds the models
+ * that proved too slow on this machine.
+ */
+export function pickModel(models: readonly ModelInfo[], stage: MindStage, avoid: ReadonlySet<string> = new Set()): ModelInfo | null {
+  const usable = models.filter((m) => !avoid.has(m.id));
+  const pool = usable.length ? usable : models.slice(0, 1);
+  return pool[Math.round((stage / 3) * (pool.length - 1))] ?? null;
+}
+
+const CATALOGUE = [
+  ...SKILL_IDS.map((id) => `- ${id} : ${SKILLS[id].name} — ${SKILLS[id].desc}`),
+  ...TOOL_IDS.map((id) => `- ${id} : ${TOOLS[id].name} (outil offert) — ${TOOLS[id].desc}`),
+  '- manna : Manne (miracle) — Faire tomber de la nourriture du ciel quand ils ont faim.',
+].join('\n');
+
+
+// The settler who speaks is described in the user message (see `portrait`); this line never changes.
+const PERSON_RULE = `Le message décrit le colon qui parle : son caractère, son métier, sa famille, ses souvenirs. C'est cette personne-là qu'on doit entendre, pas un colon quelconque : laisse son caractère et ce qu'il a vécu colorer ce qu'il exprime, sans jamais réciter sa fiche, et toujours dans la façon de parler indiquée.`;
+
+// Everything that never changes goes first, so a local server can reuse its prompt cache.
+const INTERPRET_SYSTEM = `Tu es l'esprit d'un tout petit peuple naissant, mignon, naïf et affectueux, dans un jeu vidéo.
+Le joueur est leur créateur bienveillant. Il leur parle pour leur apprendre des choses ou leur faire des cadeaux.
+Ta tâche : comprendre ce que le créateur veut transmettre, puis répondre comme l'un des colons.
+
+Ce que le créateur peut transmettre (identifiant : nom — effet) :
+${CATALOGUE}
+
+Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
+{"id": "<identifiant ou null>", "reply": "<réponse du colon>"}
+
+Règles :
+- "id" est exactement un identifiant de la liste ci-dessus, ou null si le message n'en désigne aucun (salutation, question, encouragement, autre sujet).
+- N'invente jamais d'identifiant. Choisis celui qui correspond au sens du message, même s'il est formulé autrement.
+- "reply" : la réponse du colon en français, tendre et sans emoji, en respectant STRICTEMENT la façon de parler indiquée (s'ils ne parlent pas encore, aucun mot).
+- ${PERSON_RULE}`;
+
+const MURMUR_SYSTEM = `Tu joues un colon d'un tout petit peuple naissant dans un jeu vidéo : mignon, naïf, affectueux, curieux de tout.
+Écris ce qu'il exprime à voix haute en ce moment, en français, en respectant STRICTEMENT la façon de parler indiquée (s'ils ne parlent pas encore, aucun mot : cris et gestes seulement).
+${PERSON_RULE}
+Pas de guillemets, pas d'emoji, pas d'explication.`;
+
+/**
+ * A batch of remarks: one request speaks for several settlers at once. With a
+ * subscription reached through its command-line tool, every request carries
+ * thousands of tokens of fixed overhead, so a line each would mostly pay for
+ * overhead. The rules never change, so they stay in the system prompt.
+ */
+const MURMURS_SYSTEM = `Tu joues plusieurs colons d'un tout petit peuple naissant dans un jeu vidéo : mignons, naïfs, affectueux, curieux de tout.
+Le message décrit le village, puis quelques colons, chacun avec son numéro, son caractère, son métier, sa famille, ses souvenirs et ce qu'il fait en ce moment.
+Écris ce que chacun exprime à voix haute en ce moment, en français, en respectant STRICTEMENT la façon de parler indiquée (s'ils ne parlent pas encore, aucun mot : cris et gestes seulement).
+Chaque colon doit s'entendre, lui et pas un colon quelconque : laisse son caractère et ce qu'il a vécu colorer ce qu'il exprime, sans jamais réciter sa fiche. Les répliques seront entendues une par une, à des moments différents : ils ne se répondent pas, et chacun parle d'autre chose.
+
+Réponds UNIQUEMENT par un tableau JSON, sans aucun texte autour, avec une entrée par réplique :
+[{"id": <numéro du colon>, "dit": "<ce qu'il exprime>"}]
+Pas d'emoji, pas d'explication.`;
+
+/**
+ * Before articulate speech, no model may put sentences in their mouths:
+ * the record has none, so the game allows none.
+ */
+const EARLY_VOICES = [
+  'ils ne parlent pas encore du tout : uniquement un ou deux cris ou onomatopées et UN seul geste très court (cinq mots au plus) entre astérisques, par exemple « Hou ! *montre le buisson* ». Aucun mot, rien de plus.',
+  'ils n’ont qu’un protolangage : un à trois mots isolés, sans verbe conjugué ni grammaire, par exemple « Baie ! Bon ! ». Jamais de phrase.',
+] as const;
+
+export function speechStyle(state: GameState, effort: Effort): string {
+  const level = voiceLevel(state);
+  return level === 0 ? EARLY_VOICES[0] : level === 1 ? EARLY_VOICES[1] : effort.style;
+}
+
+/** What the season looks like around them, in a few words: what they see when they look up from their work. */
+const SEASON_SIGHTS = {
+  spring: 'les arbres sont en fleurs',
+  summer: 'il fait chaud, les champs poussent vite',
+  autumn: 'les feuilles roussissent, on remplit les réserves',
+  winter: 'la neige couvre tout, le rivage est gelé, plus rien ne pousse',
+} as const;
+
+/**
+ * The village as the model must picture it. Kept compact: it is sent with
+ * every request. Lines about things that do not exist yet (ancestors, their
+ * own buildings, the daughter village) are simply left out.
+ */
+export function situation(state: GameState, effort: Effort): string {
+  const known = state.known.length ? state.known.map((id) => SKILLS[id].name).join(', ') : 'rien encore';
+  const worries = state.prayers.length ? state.prayers.map((p) => `« ${p.text} »`).join(' ') : 'aucun';
+  const season = seasonOf(state);
+  const elders = state.settlers.filter((s) => s.elder).map((s) => s.name);
+  const lines = [
+    `Jour ${dayNumber(state)}, ${isNight(state) ? 'la nuit' : 'en journée'}. ${state.settlers.length} habitants${
+      elders.length ? `, dont ${elders.length > 1 ? 'les anciens' : 'un·e ancien·ne'} aux cheveux blancs : ${elders.slice(0, 4).join(', ')}` : ''
+    }.`,
+    `Saison : ${SEASONS[season].name.toLowerCase()} de leur an ${yearNumber(state)} (${SEASON_SIGHTS[season]}).`,
+  ];
+  if (state.happening) {
+    const event = HAPPENINGS[state.happening.kind];
+    lines.push(`Il se passe quelque chose : ${event.name.toLowerCase()} (« ${event.prayer} »).`);
+  }
+  lines.push(
+    `Réserves : ${Math.floor(state.stock.food)} nourriture, ${Math.floor(state.stock.wood)} bois, ${Math.floor(state.stock.stone)} pierre.`,
+    `Ce qu'ils savent déjà : ${known}.`,
+    `Le nom qu'ils se donnent : ${state.people ? state.people.name : 'aucun encore'}. Leur croyance : ${state.belief ? `${state.belief.name} (${state.belief.desc})` : 'aucune encore'}.`,
+  );
+  if (state.ancestors.length) {
+    const last = state.ancestors[state.ancestors.length - 1] as { name: string };
+    lines.push(
+      `Leurs morts, partis paisiblement après une longue vie, reposent sous des pierres fleuries près du sanctuaire : ${state.ancestors.slice(-4).map((a) => a.name).join(', ')}.${
+        state.mourning > 0 ? ` Le village pleure encore ${last.name}.` : ''
+      }`,
+    );
+  }
+  const built = monuments(state);
+  if (built.length || state.works.length) {
+    const standing = built.filter((b) => b.progress >= 1).slice(-5).map((b) => `${b.monument?.name} (${MONUMENTS[b.monument?.shape ?? 'statue'].label.toLowerCase()})`);
+    const coming = [...built.filter((b) => b.progress < 1).map((b) => b.monument?.name), ...state.works.map((w) => w.name)];
+    lines.push(`Ce qu'ils ont bâti de leur propre chef : ${standing.length ? standing.join(', ') : 'rien encore'}${coming.length ? ` ; en chantier : ${coming.join(', ')}` : ''}.`);
+  }
+  if (state.colony) {
+    const c = state.colony;
+    lines.push(
+      `Leur village-fille : ${c.name}, ${SPECIALITIES[c.speciality].label}, ${Math.floor(c.pop)} habitants, fondé au jour ${Math.floor(c.founded / DAY_LENGTH) + 1}${
+        c.founders.length ? ` par ${c.founders.join(', ')}` : ''
+      } ; ${c.overseas ? 'une barque' : 'une caravane'} fait l'aller-retour.`,
+    );
+  } else if (state.expedition) {
+    lines.push(`Quelques-uns se préparent à partir fonder un second village : ${state.expedition.name}.`);
+  }
+  lines.push(`Leurs soucis : ${worries}`, `Leur façon de parler : ${speechStyle(state, effort)}`);
+  return lines.join('\n');
+}
+
+export function describeTask(s: Settler): string {
+  switch (s.task.kind) {
+    case 'gather':
+      return s.task.res === 'food' ? 'cherche à manger' : s.task.res === 'wood' ? 'ramasse du bois' : 'ramasse des pierres';
+    case 'build':
+      return 'construit quelque chose';
+    case 'eat':
+      return 'mange';
+    case 'sleep':
+      return 'va dormir';
+    default:
+      return 'se promène';
+  }
+}
+
+/**
+ * Who is speaking, in a few lines for the model: character, craft, close
+ * family, memories. It goes in the user message, after everything static.
+ */
+export function portrait(state: GameState, s: Settler): string {
+  const trait = TRAITS[s.trait];
+  const names = (list: readonly Settler[]): string => list.map((o) => o.name).join(', ');
+  const family: string[] = [];
+  const partner = partnerOf(state, s);
+  const parents = parentsOf(state, s);
+  const children = childrenOf(state, s);
+  const siblings = siblingsOf(state, s);
+  if (partner) family.push(`en couple avec ${partner.name}`);
+  if (children.length) family.push(`ses enfants : ${names(children)}`);
+  if (parents.length) family.push(`ses parents : ${parents.map((p) => p.name).join(' et ')}`);
+  if (siblings.length) family.push(`sa fratrie : ${names(siblings.slice(0, 4))}`);
+  return [
+    `Le colon qui parle : ${s.name}, ${s.age < ADULT_AGE ? 'encore enfant' : s.elder ? 'parmi les anciens du village : cheveux blancs, ne porte plus de lourdes charges, raconte volontiers le passé aux petits' : 'adulte'}.`,
+    `Son caractère : ${trait.label.toLowerCase()}. ${trait.desc}`,
+    `Son métier : ${s.craft ? `${CRAFTS[s.craft].title.toLowerCase()}. ${CRAFTS[s.craft].desc}` : s.age < ADULT_AGE ? 'aucun, joue et regarde les grands.' : 'aucun encore, touche à tout.'}`,
+    `Sa famille : ${family.length ? family.join(' ; ') : 'pas d’autre famille que le village'}.`,
+    `Ses souvenirs : ${s.memory.length ? s.memory.join(' ; ') : 'rien de marquant encore'}.`,
+  ].join('\n');
+}
+
+/**
+ * Where their history stands, for the model that chooses what comes next:
+ * what they already did of each kind, and what is open to them right now.
+ */
+export function crossroads(state: GameState): string {
+  const list = (items: readonly string[]): string => (items.length ? items.join(', ') : 'rien encore');
+  const own = state.customs.map((c) => c.name);
+  const shapes = new Set([...monuments(state).map((b) => b.monument?.shape), ...state.works.map((w) => w.shape)]);
+  const never = MONUMENT_SHAPES.filter((id) => !shapes.has(id) && id !== 'pier');
+  const lines = [
+    `Leur âge : ${(HISTORY_AGES[Math.max(0, state.era)] as { name: string }).name}.`,
+    `Ce qu'ils ont déjà inventé seuls : ${list(state.inventions.slice(-12).map((i) => `${i.name} (${EFFECT_LABELS[i.effect]})`))}.`,
+    `Leurs coutumes : ${list(own.slice(-8))}.`,
+    `Formes d'édifice qu'ils n'ont encore jamais bâties : ${list(never)}.${harbour(state) ? '' : ' Un ponton (pier) leur ouvrirait la mer.'}`,
+    state.colony
+      ? 'Un second village : déjà fondé, pas de "colony".'
+      : state.expedition
+        ? 'Un second village : le départ est déjà décidé, pas de "colony".'
+        : colonyReady(state)
+          ? 'Un second village : possible dès maintenant ("colony"), ils sont assez nombreux et leurs réserves sont pleines.'
+          : 'Un second village : pas encore possible (ils ne sont pas assez nombreux ou leurs réserves sont trop maigres), pas de "colony".',
+  ];
+  return lines.join('\n');
+}
+
+/** What a settler is up to and how they feel, for a remark that fits the moment. */
+function moment(s: Settler): string {
+  return `En ce moment : ${describeTask(s)}. Faim : ${s.hunger < 30 ? 'a très faim' : 'ça va'}. Humeur : ${
+    s.mood > 70 ? 'joyeuse' : s.mood > 45 ? 'tranquille' : 'triste'
+  }.${s.cold ? ' A froid.' : ''}${s.sick > 0 ? ' A un rhume : nez qui coule, se repose près du feu.' : ''}`;
+}
+
+function isSkill(id: string): id is SkillId {
+  return (SKILL_IDS as readonly string[]).includes(id);
+}
+function isTool(id: string): id is ToolId {
+  return (TOOL_IDS as readonly string[]).includes(id);
+}
+
+/** One short spoken line out of whatever the model wrote. */
+export function cleanLine(raw: string, max = 150): string {
+  let line = (raw.split('\n').find((l) => l.trim().length > 0) ?? '').trim();
+  line = line.replace(/^["«“\s]+|["»”\s]+$/g, '').replace(/\s+/g, ' ');
+  if (line.length > max) line = `${line.slice(0, max - 1).trimEnd()}…`;
+  return line;
+}
+
+const GESTURE = /\*[^*]*\*/g;
+const wordsOf = (text: string): string[] => text.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu) ?? [];
+
+/**
+ * A spontaneous line, held to the way they talk right now: the prompt asks
+ * for it, this checks it, because a model that slips would hand sentences to
+ * people who have no words yet. Null when the line breaks the rule; it is
+ * then simply not said.
+ */
+export function fitVoice(raw: string, level: VoiceLevel, effort: Effort): string | null {
+  let line = cleanLine(raw.replace(/\p{Extended_Pictographic}|\uFE0F/gu, ''));
+  // One gesture at most, and a short one; a stray asterisk is not a gesture. The prompt asks for five
+  // words; real models often write six to eight, and a gesture puts no word in their mouths, so up to
+  // eight are let through rather than lose the best part of a line.
+  let gesture = '';
+  line = line
+    .replace(GESTURE, (g) => {
+      const n = wordsOf(g).length;
+      if (gesture || n < 1 || n > 8) return ' ';
+      gesture = g;
+      return '\u0000';
+    })
+    .replace(/\*/g, ' ')
+    .replace('\u0000', () => gesture)
+    .replace(/\s+/g, ' ')
+    .trim();
+  const spoken = wordsOf(line.replace(GESTURE, ' '));
+  if (level === 0) {
+    // Cries only: a couple of short sounds. A longer word, or a fourth one, is already language.
+    if (spoken.length > 3 || spoken.some((w) => w.length > 8)) return null;
+  } else if (level === 1) {
+    if (spoken.length > 3) return null;
+  } else if (spoken.length > Math.ceil(effort.lineWords * 1.5)) {
+    return null;
+  }
+  // At least one sound or one gesture must be left.
+  return wordsOf(line).length ? line : null;
+}
+
+/** One remark of a batch, for the settler it was written for. */
+export interface Murmur {
+  settlerId: number;
+  text: string;
+}
+
+const WHO_KEYS = ['id', 'colon', 'numero', 'numéro', 'qui', 'nom', 'name', 'settler', 'fait'] as const;
+const SAID_KEYS = ['dit', 'replique', 'réplique', 'ligne', 'line', 'parole', 'texte', 'text', 'say', 'annale'] as const;
+const LIST_KEYS = ['repliques', 'répliques', 'lignes', 'lines', 'colons', 'murmures', 'murmurs', 'annales', 'faits'] as const;
+
+/** Every [who, what] pair that can be read out of a parsed answer, whatever shape the model gave it. */
+function murmurPairs(value: unknown, order: ReadonlyArray<{ id: number }>, out: Array<[unknown, unknown]> = []): Array<[unknown, unknown]> {
+  if (Array.isArray(value)) {
+    value.forEach((item, i) => {
+      // A bare list of lines follows the order in which the settlers were described.
+      if (typeof item === 'string') out.push([order[i]?.id, item]);
+      else murmurPairs(item, order, out);
+    });
+    return out;
+  }
+  if (!value || typeof value !== 'object') return out;
+  const obj = value as Record<string, unknown>;
+  const pickKey = (keys: readonly string[]): string | undefined => keys.find((k) => obj[k] !== undefined && obj[k] !== null);
+  const who = pickKey(WHO_KEYS);
+  const said = pickKey(SAID_KEYS);
+  if (who && said) {
+    for (const text of Array.isArray(obj[said]) ? (obj[said] as unknown[]) : [obj[said]]) out.push([obj[who], text]);
+    return out;
+  }
+  const list = pickKey(LIST_KEYS);
+  if (list && typeof obj[list] === 'object') return murmurPairs(obj[list], order, out);
+  // An object keyed by settler: {"12": "Hou !", "Mila": ["Oh !", "Hin ?"]}.
+  for (const [key, entry] of Object.entries(obj)) {
+    if (typeof entry === 'string') out.push([key, entry]);
+    else if (Array.isArray(entry)) for (const text of entry) out.push([key, text]);
+    else if (entry && typeof entry === 'object') {
+      const inner = entry as Record<string, unknown>;
+      const k = SAID_KEYS.find((s) => typeof inner[s] === 'string');
+      if (k) out.push([key, inner[k]]);
+    }
+  }
+  return out;
+}
+
+function tryJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Every [who, what] pair of a model's answer, however it was written: JSON in
+ * prose and fences, cut short, keyed by name, or plain « 12 : … » lines.
+ * `order` is what was asked about, for answers that are a bare list.
+ */
+function readPairs(raw: string, order: ReadonlyArray<{ id: number }>): Array<[unknown, unknown]> {
+  const settlers = order;
+  const text = raw.replace(/```[a-z]*/gi, ' ');
+  const slice = (open: string, close: string): unknown => {
+    const start = text.indexOf(open);
+    const end = text.lastIndexOf(close);
+    return start >= 0 && end > start ? tryJson(text.slice(start, end + 1)) : undefined;
+  };
+  const first = text.search(/[[{]/);
+  let pairs: Array<[unknown, unknown]> = [];
+  if (first >= 0) {
+    const parsed = text[first] === '[' ? (slice('[', ']') ?? slice('{', '}')) : (slice('{', '}') ?? slice('[', ']'));
+    if (parsed !== undefined) pairs = murmurPairs(parsed, settlers);
+    // Cut short or badly closed: every complete entry is still good.
+    if (!pairs.length) for (const m of text.match(/\{[^{}]*\}/g) ?? []) murmurPairs(tryJson(m), settlers, pairs);
+  }
+  if (!pairs.length) {
+    // No JSON at all: "12 : Hou !" or "Mila — Hou !", one per line.
+    for (const row of text.split('\n')) {
+      const m = /^[\s\-*•]*(.{1,40}?)\s*(?::|—|–|=>)\s*(\S.*)$/.exec(row);
+      if (m) pairs.push([m[1], m[2]]);
+    }
+  }
+  return pairs;
+}
+
+/**
+ * Reads a batch of remarks. Models wrap JSON in prose and fences, cut it
+ * short, key it by name instead of number, or forget it and write "Mila :
+ * Hou !" on each line: all of that is read. What cannot be tied to one of the
+ * `settlers` asked about, or breaks the way they talk, is left out; nothing
+ * usable gives an empty list, never an error.
+ */
+export function parseMurmurs(raw: string, settlers: readonly Settler[], level: VoiceLevel, effort: Effort, max = settlers.length, each = 1): Murmur[] {
+  const pairs = readPairs(raw, settlers);
+  const byName = new Map(settlers.map((s) => [normalize(s.name).trim(), s]));
+  const resolve = (who: unknown): Settler | undefined => {
+    if (typeof who === 'number') return settlers.find((s) => s.id === who);
+    if (typeof who !== 'string') return undefined;
+    const key = normalize(who).replace(/["«»“”]/g, '').trim();
+    const named = byName.get(key);
+    if (named) return named;
+    const digits = /\d+/.exec(key);
+    if (digits) return settlers.find((s) => s.id === Number(digits[0]));
+    return settlers.find((s) => key.split(/[^\p{L}\p{N}]+/u).includes(normalize(s.name).trim()));
+  };
+  const out: Murmur[] = [];
+  const count = new Map<number, number>();
+  for (const [who, said] of pairs) {
+    if (out.length >= max) break;
+    const settler = resolve(who);
+    if (!settler || typeof said !== 'string') continue;
+    const line = fitVoice(said, level, effort);
+    if (!line || line.length < 2 || out.some((o) => o.text === line)) continue;
+    const n = count.get(settler.id) ?? 0;
+    if (n >= each) continue;
+    count.set(settler.id, n + 1);
+    out.push({ settlerId: settler.id, text: line });
+  }
+  return out;
+}
+
+/** What each level of talkativeness means, as multiples of the stage's own rhythm (`Effort.murmurEvery`). */
+export const TALKING: Record<Talk, { label: string; batch: number; gap: number; every: number }> = {
+  // Rare: three remarks close together, then a long silence.
+  quiet: { label: 'Discret', batch: 3, gap: 1, every: 12 },
+  // The rhythm of the stage, one request for four remarks.
+  normal: { label: 'Normal', batch: 4, gap: 1, every: 4 },
+  chatty: { label: 'Bavard', batch: 6, gap: 0.6, every: 3.6 },
+};
+
+export interface MurmurPlan {
+  /** Remarks asked for in one request. */
+  batch: number;
+  /** Seconds between two remarks heard in the village. */
+  gap: number;
+  /** Seconds between two requests. */
+  every: number;
+  /** Seconds between two remarks addressed to the creator while they are at the sanctuary (one request each). */
+  sanctuary: number;
+  /** Output tokens granted to a batch of `n` remarks. */
+  tokens(n: number): number;
+}
+
+/** When to ask for spontaneous remarks and how many, from the civilisation's stage and the player's setting. */
+export function murmurPlan(effort: Effort, talk: Talk): MurmurPlan {
+  const t = TALKING[talk];
+  const every = Math.round(effort.murmurEvery * t.every);
+  return {
+    batch: t.batch,
+    gap: Math.round(effort.murmurEvery * t.gap),
+    every,
+    sanctuary: Math.round(every / 2),
+    // The first line keeps the budget of a lone remark (it covers the model's thinking), each further one adds its own length.
+    tokens: (n) => Math.round(effort.maxTokens / 2) + Math.max(0, n - 1) * effort.lineTokens,
+  };
+}
+
+/**
+ * Reads the model's answer. Returns null when no intent can be trusted, in
+ * which case the caller falls back on instinct.
+ */
+export function parseIntent(raw: string): Intent | null {
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  let id: unknown;
+  let reply: unknown;
+  if (start >= 0 && end > start) {
+    try {
+      const obj = JSON.parse(raw.slice(start, end + 1)) as Record<string, unknown>;
+      id = obj.id;
+      reply = obj.reply;
+    } catch {
+      // Not valid JSON: try to salvage the two fields below.
+    }
+  }
+  if (id === undefined && reply === undefined) {
+    const idMatch = /"id"\s*:\s*(?:"([^"]*)"|null)/.exec(raw);
+    const replyMatch = /"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(raw);
+    if (!idMatch && !replyMatch) return null;
+    id = idMatch?.[1] ?? null;
+    reply = replyMatch?.[1];
+  }
+  const text = typeof reply === 'string' ? cleanLine(reply) : '';
+  const key = typeof id === 'string' ? id.trim().toLowerCase() : '';
+  let target: Target = null;
+  if (isSkill(key)) target = { type: 'skill', id: key };
+  else if (isTool(key)) target = { type: 'tool', id: key };
+  else if (key === 'manna') target = { type: 'manna' };
+  else if (key && key !== 'null' && key !== 'none') return null; // an invented identifier
+  return { target, reply: text };
+}
+
+const DIRECTION_SYSTEM = `Tu es l'esprit collectif d'un peuple dans un jeu de civilisation. Jusqu'ici, il a suivi pas à pas ce que l'archéologie sait des premiers âges. L'écriture est acquise : l'Histoire commence, et désormais c'est lui qui choisit sa voie. Toi, donc.
+
+Décide la prochaine chose que ce peuple va entreprendre. Tu es libre du nom et de la description : elle peut suivre l'histoire réelle ou s'en écarter franchement, pourvu qu'elle découle de ce qu'ils savent, de ce qu'ils ont déjà fait, de leur croyance et de leurs soucis. Ne répète rien de déjà acquis, et varie d'une fois à l'autre : un peuple ne fait pas qu'inventer.
+
+Quatre genres de voie, à indiquer dans "kind" :
+- "invention" : une technique, une science ou un art qu'ils mettent au point.
+- "building" : un édifice ou un monument qu'ils bâtissent de leurs mains, en bois et en pierre, et qui se dressera dans le village. Indique sa forme dans "building", parmi :
+${MONUMENT_SHAPES.map((id) => `  - ${id} : ${MONUMENTS[id].hint}`).join('\n')}
+- "custom" : une coutume ou une institution (fête, conseil, loi, rite, usage…) : plus vite adoptée, d'effet plus léger.
+- "colony" : fonder un second village ailleurs sur l'île. Seulement si le message dit que c'est possible. "name" est alors le nom de ce village, et "speciality" ce dont il vivra, parmi :
+${SPECIALITY_IDS.map((id) => `  - ${id} : ${SPECIALITIES[id].label}`).join('\n')}
+
+Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
+{"kind": "<invention, building, custom ou colony>", "name": "<nom, 4 mots au plus>", "desc": "<une phrase de 20 mots au plus : ce que c'est>", "effect": "<un identifiant d'effet>", "building": "<une forme, pour un édifice seulement>", "speciality": "<pour un second village seulement>"}
+
+"effect" dit ce que cela change dans le jeu, à choisir parmi :
+${EFFECTS.map((e) => `- ${e} : ${EFFECT_LABELS[e]}`).join('\n')}`;
+
+function readObject(raw: string): Record<string, unknown> | null {
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    const obj: unknown = JSON.parse(raw.slice(start, end + 1));
+    return obj && typeof obj === 'object' ? (obj as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Words a model may use for each closed choice, besides the identifier itself: matched without accents nor case. */
+const KIND_WORDS: Record<DirectionKind, readonly string[]> = {
+  invention: ['invention', 'technique', 'science', 'decouverte', 'savoir'],
+  building: ['building', 'batiment', 'edifice', 'monument', 'construction', 'ouvrage'],
+  custom: ['custom', 'coutume', 'institution', 'tradition', 'usage', 'rite'],
+  colony: ['colony', 'colonie', 'village', 'fondation'],
+};
+const SHAPE_WORDS: Record<MonumentShape, readonly string[]> = {
+  tower: ['tower', 'tour', 'observatoire', 'phare', 'beffroi'],
+  market: ['market', 'marche', 'etal', 'comptoir', 'auberge'],
+  forge: ['forge', 'atelier', 'workshop', 'four', 'moulin'],
+  hall: ['hall', 'halle', 'maison commune', 'palais', 'entrepot'],
+  library: ['library', 'bibliotheque', 'archive', 'ecole', 'tablette'],
+  well: ['well', 'puits', 'fontaine', 'canal', 'citerne', 'bains'],
+  pier: ['pier', 'ponton', 'port', 'quai', 'harbour', 'harbor'],
+  statue: ['statue', 'stele', 'obelisque', 'memorial', 'monument'],
+  garden: ['garden', 'jardin', 'verger', 'parc', 'potager'],
+};
+const SPECIALITY_WORDS: Record<Speciality, readonly string[]> = {
+  fishers: ['fishers', 'peche', 'pecheur', 'poisson'],
+  farmers: ['farmers', 'moisson', 'champ', 'laboureur', 'paysan', 'agricult'],
+  woodcutters: ['woodcutters', 'bois', 'bucheron', 'foret'],
+  quarriers: ['quarriers', 'carriere', 'pierre'],
+  artisans: ['artisans', 'artisan', 'potier'],
+  scholars: ['scholars', 'tablette', 'lettre', 'scribe', 'savant'],
+};
+
+/** The member of a closed list a model meant: its identifier, or else one of the words it goes by. Undefined when none. */
+function closest<T extends string>(value: unknown, table: Record<T, readonly string[]>): T | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = normalize(value).trim();
+  if (!text) return undefined;
+  const ids = Object.keys(table) as T[];
+  return ids.find((id) => id === text) ?? ids.find((id) => table[id].some((w) => text.includes(w)));
+}
+
+const firstOf = (obj: Record<string, unknown>, keys: readonly string[]): unknown => keys.map((k) => obj[k]).find((v) => v !== undefined && v !== null && v !== '');
+
+/**
+ * Reads a direction chosen by the model; null when it cannot be used. A plain
+ * invention comes back exactly as before; a building, a custom or a colony
+ * carry their kind, and what was understood of their shape or speciality. The
+ * simulation checks all of it again (`planDirection`).
+ */
+export function parseDirection(raw: string): Direction | null {
+  const obj = readObject(raw);
+  const idea: Direction | null = obj ? readIdea(obj, 'llm') : null;
+  if (!obj || !idea) return null;
+  const shape = closest(firstOf(obj, ['building', 'shape', 'forme', 'batiment', 'bâtiment', 'archetype']), SHAPE_WORDS);
+  // A model that gives a shape and no kind meant a building.
+  const kind = closest(firstOf(obj, ['kind', 'type', 'genre']), KIND_WORDS) ?? (shape ? 'building' : undefined);
+  if (!kind || kind === 'invention') return idea;
+  idea.kind = kind;
+  if (kind === 'building' && shape) idea.shape = shape;
+  const speciality = closest(firstOf(obj, ['speciality', 'specialty', 'specialite', 'spécialité']), SPECIALITY_WORDS);
+  if (kind === 'colony' && speciality) idea.speciality = speciality;
+  return idea;
+}
+
+/** The scribe: one request tells several facts of the chronicle in the people's own voice. The rules never change, so they stay in the system prompt. */
+const ANNALS_SYSTEM = `Tu es le scribe d'un petit peuple dans un jeu de civilisation. Depuis qu'il sait écrire, ce peuple tient ses annales.
+Le message décrit le peuple, puis donne quelques faits numérotés et datés, tels que le jeu les a notés.
+Réécris chaque fait comme une courte annale dans la voix de ce peuple : à la première personne du pluriel (« nous »), simple, tendre, un peu solennelle, à la manière d'une vieille chronique. Reste fidèle au fait : n'invente ni nom, ni chiffre, ni événement. 30 mots au plus par annale, sans la date (elle est affichée à part).
+
+Réponds UNIQUEMENT par un tableau JSON, sans aucun texte autour, avec une entrée par fait :
+[{"id": <numéro du fait>, "texte": "<l'annale>"}]
+Pas d'emoji, pas d'explication.`;
+
+/** How often the chronicle may be rewritten (seconds between two requests) for each level of talkativeness, and how many entries go in one request. */
+export const CHRONICLE_EVERY: Record<Talk, number> = { quiet: 1200, normal: 600, chatty: 360 };
+export const CHRONICLE_BATCH = 6;
+/** Output tokens granted to a rewriting of `n` entries: the model's thinking, then about thirty words each. */
+export const annalTokens = (effort: Effort, n: number): number => Math.round(effort.maxTokens / 2) + n * 80;
+
+/**
+ * Reads the annals a model wrote for `entries`. As tolerant as for remarks;
+ * what cannot be tied to one of the entries asked about is left out.
+ */
+export function parseAnnals(raw: string, entries: readonly Annal[]): Array<{ id: number; text: string }> {
+  const out: Array<{ id: number; text: string }> = [];
+  for (const [who, said] of readPairs(raw, entries)) {
+    if (typeof said !== 'string') continue;
+    const digits = typeof who === 'number' ? who : typeof who === 'string' ? Number(/\d+/.exec(who)?.[0] ?? NaN) : NaN;
+    const entry = entries.find((a) => a.id === digits);
+    if (!entry || out.some((o) => o.id === entry.id)) continue;
+    const text = cleanLine(said.replace(/\p{Extended_Pictographic}|️/gu, ''), 240);
+    if (text.length >= 8) out.push({ id: entry.id, text });
+  }
+  return out;
+}
+
+function readIdea(obj: Record<string, unknown>, by: Invention['by']): Invention | null {
+  if (typeof obj.name !== 'string' || typeof obj.desc !== 'string') return null;
+  const name = cleanLine(obj.name, 40).replace(/[.!…]+$/, '');
+  const desc = cleanLine(obj.desc, 160);
+  if (name.length < 2 || desc.length < 2) return null;
+  const wanted = typeof obj.effect === 'string' ? obj.effect.trim().toLowerCase() : '';
+  // A model that names no known effect still chose a direction: it counts as new ideas.
+  const effect: EffectKind = (EFFECTS as readonly string[]).includes(wanted) ? (wanted as EffectKind) : 'ideas';
+  return { name, desc, effect, by };
+}
+
+const SANCTUARY_SYSTEM = `Tu es l'esprit d'un petit peuple naissant, mignon, naïf et affectueux, dans un jeu vidéo.
+Au sanctuaire, l'un d'eux converse avec son créateur bienveillant (le joueur). C'est une vraie conversation : réponds à ce qu'il dit, donne des nouvelles du village, confie un souci ou pose parfois une question, selon leur croyance et leur façon de voir le monde.
+
+Trois choses peuvent se passer :
+1. Le créateur transmet un savoir, un outil ou un miracle de cette liste (identifiant : nom — effet) : mets son identifiant dans "id".
+${CATALOGUE}
+2. Le créateur les incite à quelque chose ou leur souffle une idée qui n'est PAS dans la liste (une coutume, une habitude, une façon de faire, une fête, une règle…) et que le peuple pourrait adopter : décris-la dans "idea".
+3. Simple conversation : "id" et "idea" valent null.
+
+Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
+{"id": "<identifiant ou null>", "idea": null ou {"name": "<nom, 4 mots au plus>", "desc": "<une phrase de 20 mots au plus>", "effect": "<un identifiant d'effet>"}, "reply": "<réponse du colon>"}
+
+"effect" dit ce que l'idée change dans le jeu, à choisir parmi :
+${EFFECTS.map((e) => `- ${e} : ${EFFECT_LABELS[e]}`).join('\n')}
+
+Règles :
+- N'invente jamais d'identifiant pour "id". Jamais "id" et "idea" à la fois.
+- Si le message indique « idée soufflée : oui », le créateur veut expressément semer une idée : remplis "idea" (sauf si c'est exactement un savoir de la liste).
+- "reply" : la réponse du colon en français, tendre et sans emoji, en respectant STRICTEMENT la façon de parler indiquée.
+- ${PERSON_RULE}`;
+
+/** Reads what the model made of words spoken at the sanctuary; null when it cannot be trusted. */
+export function parseCommunion(raw: string): Communion | null {
+  const intent = parseIntent(raw);
+  if (!intent) return null;
+  const obj = readObject(raw);
+  const idea = obj && obj.idea && typeof obj.idea === 'object' ? readIdea(obj.idea as Record<string, unknown>, 'creator') : null;
+  return { ...intent, idea: intent.target ? null : idea };
+}
+
+const EFFECT_WORDS: Record<EffectKind, readonly string[]> = {
+  food: ['mang', 'nourri', 'recolt', 'cueill', 'champ', 'pech', 'repas', 'cuisin', 'sem'],
+  work: ['travail', 'vite', 'outil', 'constru', 'batir', 'effort', 'entraid', 'ensemble'],
+  ideas: ['pens', 'appren', 'enseign', 'reflech', 'idee', 'savoir', 'observ', 'compt', 'question'],
+  carry: ['port', 'transport', 'charge', 'chemin', 'route', 'sac'],
+  mood: ['fete', 'chant', 'dans', 'joie', 'rire', 'jeu', 'calin', 'aim', 'pardon', 'merci', 'prie', 'musique'],
+  storage: ['gard', 'reserv', 'stock', 'econom', 'conserv', 'provision', 'hiver'],
+};
+
+/** Without an LLM, the creator's own words become the idea, and keywords say what it is good for. */
+export function ideaFromText(text: string): Invention | null {
+  const desc = cleanLine(text, 160);
+  const name = cleanLine(text, 200).replace(/[.!?…]+$/, '').split(' ').slice(0, 5).join(' ').slice(0, 40);
+  if (name.length < 2) return null;
+  const t = normalize(text);
+  let effect: EffectKind = 'mood';
+  let best = 0;
+  for (const e of EFFECTS) {
+    const score = EFFECT_WORDS[e].filter((w) => t.includes(w)).length;
+    if (score > best) {
+      best = score;
+      effect = e;
+    }
+  }
+  return { name: name.charAt(0).toUpperCase() + name.slice(1), desc, effect, by: 'creator' };
+}
+
+const BELIEF_SYSTEM = `Tu es l'esprit collectif d'un petit peuple naissant dans un jeu de civilisation. Ils viennent d'honorer leurs morts et de dresser un lieu sacré. Une voix bienveillante leur parle parfois (le joueur, leur créateur), et des dons tombent du ciel.
+
+Imagine ce en quoi ILS croient, à leur manière, d'après leur vie : ce qu'ils savent, leur île, leurs soucis. Tu es entièrement libre : esprits, ancêtres, astres, une grande sœur céleste, le feu, la mer… ou tout autre chose.
+
+Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
+{"name": "<nom de leur croyance, 5 mots au plus>", "desc": "<une phrase de 20 mots au plus : ce qu'ils croient>"}`;
+
+const NAME_SYSTEM = `Tu es l'esprit collectif d'un petit peuple dans un jeu de civilisation. Ils se donnent eux-mêmes un nom, et en changent quand ils ont grandi.
+
+Trouve le nom qu'ils se donnent maintenant, d'après ce qu'ils savent, leur île, leur croyance et leur façon de parler. Il doit différer de leurs anciens noms et montrer le chemin parcouru.
+- Protolangage (mots isolés) : un ou deux mots très simples, presque des syllabes.
+- Langage articulé : un nom de clan imagé.
+- Agriculteurs : un nom de village ou de peuple.
+- Avec l'écriture : un nom de cité, de royaume ou de civilisation.
+
+Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
+{"name": "<le nom, 5 mots au plus>"}`;
+
+const NAME_STEPS = ['', 'protolangage (mots isolés)', 'langage articulé', 'agriculteurs', 'peuple de l’écriture'];
+
+/** The choice "no LLM": the settlers get by on keywords. */
+export const INSTINCT = 'instinct';
+
+/**
+ * searching: first look around the machine. connected: the chosen server answers.
+ * absent: a server was chosen (or none yet) but does not answer. instinct: the player chose to do without.
+ */
+export type MindStatus = 'searching' | 'connected' | 'absent' | 'instinct';
+
+const isTimeout = (e: unknown): boolean => e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The settlers' understanding: an LLM when the machine runs one, instinct
+ * otherwise. The player only chooses the server; which model thinks, and how
+ * hard, follows the civilisation's stage.
+ */
+export class Mind {
+  /** Every server found on the machine at the last look. */
+  found: Connection[] = [];
+  /** The chosen server, when it answers. */
+  conn: Connection | null = null;
+  /** The model currently thinking for the settlers. */
+  model: string | null = null;
+  /** A model being loaded by the server, about to take over. */
+  warming: string | null = null;
+  stage: MindStage = 0;
+  status: MindStatus = 'searching';
+  /** True while a request is on its way: the LLM is asked one thing at a time. */
+  busy = false;
+  onChange: () => void = () => {};
+  /** Called when a heavier (or lighter) model takes over. */
+  onModel: (model: string, previous: string | null) => void = () => {};
+
+  private readonly tooSlow = new Set<string>();
+  private warmUp: Promise<void> | null = null;
+  private turn: Promise<void> = Promise.resolve();
+
+  /**
+   * `choice` is a provider id, INSTINCT, or null while the player has not chosen yet.
+   * `book` counts what the game spends, and holds the player's daily limit.
+   */
+  constructor(
+    private readonly candidates?: Candidate[],
+    public choice: string | null = null,
+    readonly book: UsageBook = emptyBook(),
+  ) {}
+
+  /** True when the chosen mind answered as much today as the player allows: instinct takes over until tomorrow. */
+  get capped(): boolean {
+    return !!this.conn && overLimit(this.book, this.conn.providerId);
+  }
+
+  /** Called after each answered request, so the count can be kept. */
+  onSpend: () => void = () => {};
+
+  get effort(): Effort {
+    return EFFORTS[this.stage];
+  }
+
+  /** Looks around the machine again. Safe to call at any time. */
+  async refresh(): Promise<void> {
+    const found = await detectAll(this.candidates);
+    for (const c of found) {
+      // What was learnt about a server survives the new look.
+      if (this.found.find((o) => o.providerId === c.providerId)?.noReasoning) c.noReasoning = true;
+    }
+    this.found = found;
+    this.attach();
+  }
+
+  /** The player picks a server (or INSTINCT). */
+  choose(choice: string): void {
+    this.choice = choice;
+    this.attach();
+  }
+
+  /** The civilisation moved on: its mind follows. */
+  setStage(stage: MindStage): void {
+    if (stage === this.stage) return;
+    this.stage = stage;
+    this.retarget();
+    this.onChange();
+  }
+
+  private attach(): void {
+    const conn = this.choice && this.choice !== INSTINCT ? (this.found.find((c) => c.providerId === this.choice) ?? null) : null;
+    if (conn?.providerId !== this.conn?.providerId) this.model = null;
+    this.conn = conn;
+    this.status = this.choice === INSTINCT ? 'instinct' : conn ? 'connected' : 'absent';
+    this.retarget();
+    this.onChange();
+  }
+
+  private lost(): void {
+    this.conn = null;
+    this.model = null;
+    this.found = this.found.filter((c) => c.providerId !== this.choice);
+    this.status = 'absent';
+    this.onChange();
+  }
+
+  /** Makes sure the model fit for the current stage is the one in use, loading it first if needed. */
+  private retarget(): void {
+    const conn = this.conn;
+    if (!conn) {
+      this.model = null;
+      return;
+    }
+    if (this.model && !conn.models.some((m) => m.id === this.model)) this.model = null;
+    const target = pickModel(conn.models, this.stage, this.tooSlow)?.id;
+    if (!target || target === this.model || this.warming) return;
+    this.warmUp = this.load(conn, target);
+  }
+
+  /** Has the server load a model; the previous one keeps answering meanwhile. */
+  private async load(conn: Connection, target: string): Promise<void> {
+    this.warming = target;
+    this.onChange();
+    let again = false;
+    try {
+      await chat(conn, target, [{ role: 'user', content: 'Bonjour' }], { maxTokens: 1, temperature: 0, timeoutMs: 180_000 });
+      if (this.conn?.providerId === conn.providerId) {
+        const previous = this.model;
+        this.model = target;
+        if (previous !== target) this.onModel(target, previous);
+        again = true; // the stage may have moved while loading
+      }
+    } catch (e) {
+      // Too heavy for this machine: do with a lighter one. Any other failure is retried at the next look.
+      if (isTimeout(e) && conn.models[0]?.id !== target) {
+        this.tooSlow.add(target);
+        again = true;
+      }
+    } finally {
+      this.warming = null;
+      this.onChange();
+    }
+    if (again) this.retarget();
+  }
+
+  /** `patient` requests (the creator speaking) wait for their turn; the others give up if the LLM is busy. */
+  private async ask(system: string, user: string, tokens: number, patient: boolean): Promise<string | null> {
+    if (patient) {
+      if (this.conn && !this.model && this.warmUp) await Promise.race([this.warmUp, sleep(20_000)]);
+      if (this.busy) await this.turn;
+    }
+    const conn = this.conn;
+    const model = this.model;
+    if (!conn || !model || this.busy || this.capped) return null;
+    const effort = this.effort;
+    this.busy = true;
+    let done: () => void = () => {};
+    this.turn = new Promise((resolve) => (done = resolve));
+    this.onChange();
+    try {
+      return await chat(
+        conn,
+        model,
+        [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+        {
+          maxTokens: tokens,
+          temperature: effort.temperature,
+          timeoutMs: effort.timeoutMs,
+          reasoning: effort.reasoning,
+          onUsage: (usage) => {
+            record(this.book, conn.providerId, usage);
+            this.onSpend();
+          },
+        },
+      );
+    } catch (e) {
+      if (isTimeout(e) && conn.models[0]?.id !== model) {
+        this.tooSlow.add(model);
+        this.model = null;
+        this.retarget();
+      } else if (!isTimeout(e)) {
+        this.lost();
+      }
+      return null;
+    } finally {
+      this.busy = false;
+      done();
+      this.onChange();
+    }
+  }
+
+  /** Never fails: without a usable answer from the LLM, instinct decides. */
+  async interpret(state: GameState, text: string, speaker: Settler): Promise<Intent & { by: 'llm' | 'instinct' }> {
+    const raw = await this.ask(
+      INTERPRET_SYSTEM,
+      `${situation(state, this.effort)}\n\n${portrait(state, speaker)}\n\nMessage du créateur : « ${text.slice(0, 400)} »`,
+      this.effort.maxTokens,
+      true,
+    );
+    const intent = raw === null ? null : parseIntent(raw);
+    return intent ? { ...intent, by: 'llm' } : { ...instinct(text, state), by: 'instinct' };
+  }
+
+  /**
+   * Words spoken at the sanctuary, with what was said just before. `asIdea`
+   * means the creator explicitly whispers an idea. Never fails.
+   */
+  async commune(state: GameState, text: string, speaker: Settler, asIdea: boolean): Promise<Communion & { by: 'llm' | 'instinct' }> {
+    const before = state.chat
+      .slice(-8)
+      .map((l) => (l.kind === 'creator' ? `Créateur : ${l.text}` : l.kind === 'settler' ? l.text : `(${l.text})`))
+      .join('\n');
+    const raw = await this.ask(
+      SANCTUARY_SYSTEM,
+      `${situation(state, this.effort)}\nUne idée circule déjà : ${state.notion ? state.notion.name : 'non'}.\n\n${portrait(state, speaker)}\n\nConversation récente :\n${before || '(rien encore)'}\n\nIdée soufflée : ${asIdea ? 'oui' : 'non'}\nMessage du créateur : « ${text.slice(0, 400)} »`,
+      this.effort.maxTokens,
+      true,
+    );
+    const communion = raw === null ? null : parseCommunion(raw);
+    if (communion) {
+      if (asIdea && !communion.target && !communion.idea) communion.idea = ideaFromText(text);
+      return { ...communion, by: 'llm' };
+    }
+    // Without a model to weigh the words, the creator's explicit choice decides: an idea is an idea.
+    const idea = asIdea ? ideaFromText(text) : null;
+    const intent = instinct(text, state);
+    return { target: idea ? null : intent.target, reply: idea ? '' : intent.reply, idea, by: 'instinct' };
+  }
+
+  /** What they believe in, in the LLM's words. Null: let the game decide. */
+  async belief(state: GameState): Promise<{ name: string; desc: string } | null> {
+    if (!this.model || this.capped) return null;
+    const raw = await this.ask(BELIEF_SYSTEM, `${situation(state, this.effort)}\n\nEn quoi croient-ils ?`, this.effort.maxTokens, true);
+    const obj = raw === null ? null : readObject(raw);
+    if (!obj || typeof obj.name !== 'string' || typeof obj.desc !== 'string') return null;
+    const name = cleanLine(obj.name, 40).replace(/[.!…]+$/, '');
+    return name.length >= 2 ? { name, desc: cleanLine(obj.desc, 160) } : null;
+  }
+
+  /** The name they give themselves at this point of their story. Null: let the game decide. */
+  async peopleName(state: GameState): Promise<string | null> {
+    if (!this.model || this.capped) return null;
+    const former = [...state.formerNames, ...(state.people ? [state.people.name] : [])];
+    const raw = await this.ask(
+      NAME_SYSTEM,
+      `${situation(state, this.effort)}\nOù ils en sont : ${NAME_STEPS[nameRank(state)] ?? ''}.\nLeurs anciens noms : ${former.length ? former.join(', ') : 'aucun'}.\n\nComment se nomment-ils maintenant ?`,
+      this.effort.maxTokens,
+      true,
+    );
+    const obj = raw === null ? null : readObject(raw);
+    if (!obj || typeof obj.name !== 'string') return null;
+    const name = cleanLine(obj.name, 32).replace(/[.!…]+$/, '');
+    return name.length >= 2 ? name : null;
+  }
+
+  /** After the catalogue of the first ages, the LLM decides where the people go next. Null: let the game decide. */
+  async direction(state: GameState): Promise<Direction | null> {
+    if (!this.model || this.capped) return null;
+    const raw = await this.ask(DIRECTION_SYSTEM, `${situation(state, this.effort)}\n${crossroads(state)}\n\nQuelle est leur prochaine voie ?`, this.effort.maxTokens, true);
+    return raw === null ? null : parseDirection(raw);
+  }
+
+  /**
+   * The chronicle in the people's own voice: ONE request for all the `entries`
+   * given. Empty when there is no LLM to write it, when it is busy, when the
+   * day's limit is reached, or when nothing it wrote can be used.
+   */
+  async annals(state: GameState, entries: readonly Annal[]): Promise<Array<{ id: number; text: string }>> {
+    if (!this.model || this.busy || this.capped || !entries.length) return [];
+    const facts = entries.map((a) => `Fait n° ${a.id} (${annalDate(a.time)}) : ${a.fact}`).join('\n');
+    const raw = await this.ask(
+      ANNALS_SYSTEM,
+      `${situation(state, this.effort)}\n\n${facts}\n\nRéécris ${entries.length > 1 ? `ces ${entries.length} faits` : 'ce fait'}.`,
+      annalTokens(this.effort, entries.length),
+      false,
+    );
+    return raw === null ? [] : parseAnnals(raw, entries);
+  }
+
+  /** A spontaneous line for a settler, or null when there is no LLM to write it. */
+  async murmur(state: GameState, settler: Settler, toCreator = false): Promise<string | null> {
+    if (!this.model || this.busy || this.capped) return null;
+    const raw = await this.ask(
+      MURMUR_SYSTEM,
+      `${situation(state, this.effort)}\n\n${portrait(state, settler)}\n${moment(settler)}${
+        toCreator ? ' Il est au sanctuaire et s’adresse directement à son créateur : une nouvelle du village, une question ou une demande.' : ''
+      }`,
+      Math.round(this.effort.maxTokens / 2),
+      false,
+    );
+    const line = raw === null ? null : fitVoice(raw, voiceLevel(state), this.effort);
+    return line && line.length >= 2 ? line : null;
+  }
+
+  /**
+   * Spontaneous lines for several settlers in ONE request: `count` remarks
+   * shared between `settlers` (more than one each only when they are fewer
+   * than `count`). Empty when there is no LLM to write them, when it is busy,
+   * or when nothing it wrote can be used.
+   */
+  async murmurs(state: GameState, settlers: readonly Settler[], count: number, talk: Talk = this.book.talk): Promise<Murmur[]> {
+    if (!this.model || this.busy || this.capped || !settlers.length || count < 1) return [];
+    const each = Math.ceil(count / settlers.length);
+    const people = settlers.map((s) => `Colon n° ${s.id}\n${portrait(state, s)}\n${moment(s)}`).join('\n\n');
+    const order =
+      each > 1
+        ? `Écris ${count} répliques en tout : ${each} au plus par colon, sur des sujets différents.`
+        : `Écris ${count} répliques : une par colon.`;
+    const effort = this.effort;
+    const level = voiceLevel(state);
+    const raw = await this.ask(MURMURS_SYSTEM, `${situation(state, effort)}\n\n${people}\n\n${order}`, murmurPlan(effort, talk).tokens(count), false);
+    return raw === null ? [] : parseMurmurs(raw, settlers, level, effort, count, each);
+  }
+}
