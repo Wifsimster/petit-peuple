@@ -297,6 +297,13 @@ async function load(id: string): Promise<void> {
   location.reload();
 }
 
+/** Puts everything on disk now, before the game closes for another reason than the player leaving. False when the game could not be written. */
+export async function flushSaves(): Promise<boolean> {
+  const ok = !hooks?.started() || !disk || (await saveCurrent(true));
+  mirrorSettings();
+  return ok;
+}
+
 async function quitGame(): Promise<void> {
   const ok = !hooks?.started() || (await saveCurrent(true));
   mirrorSettings();

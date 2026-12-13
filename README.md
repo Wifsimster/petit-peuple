@@ -12,7 +12,7 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 
 ### [⬇️ Télécharger Petit Peuple pour Windows](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64-setup.exe)
 
-<sub>Windows, PC Intel ou AMD · sa propre fenêtre, sans navigateur · se met à jour tout seul</sub>
+<sub>Windows, PC Intel ou AMD · sa propre fenêtre, sans navigateur · se met à jour depuis le jeu</sub>
 
 ![Une ville de Petit Peuple](docs/ville.png)
 
@@ -66,7 +66,7 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 | **Sans rien installer** | [`PetitPeuple-x64.exe`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.exe) : un seul fichier, le jeu s'ouvre dans ton navigateur. |
 | **PC Snapdragon (ARM64)** | Les fichiers `arm64` de la [page des versions](https://github.com/Wifsimster/petit-peuple/releases/latest). Sur un autre PC, Windows les refuse. |
 
-Petit Peuple s'ouvre dans sa propre fenêtre, sans onglet ni navigateur. Il se met à jour tout seul : une nouvelle version se télécharge pendant que tu joues et s'installe quand tu fermes le jeu. Rien n'est signé : au premier lancement, Windows peut afficher un avertissement (« Informations complémentaires », puis « Exécuter quand même »).
+Petit Peuple s'ouvre dans sa propre fenêtre, sans onglet ni navigateur. Il se met à jour depuis le jeu : une nouvelle version se télécharge pendant que tu joues, le menu l'annonce avec ce qui change, et un clic sur **Installer et relancer** suffit. Rien n'est signé : au premier lancement, Windows peut afficher un avertissement (« Informations complémentaires », puis « Exécuter quand même »).
 
 ## Pour aller plus loin
 

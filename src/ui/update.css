@@ -1,0 +1,74 @@
+#update {
+  max-width: min(560px, 94vw);
+}
+#update .dialog-actions button {
+  white-space: nowrap;
+}
+#update .bar {
+  height: 10px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 10%);
+  overflow: hidden;
+}
+#update .bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--gold, #e0a51f);
+  transition: width 0.4s;
+}
+.update-notes {
+  margin-top: 0.9rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 14px;
+  background: rgb(0 0 0 / 5%);
+  max-height: 38vh;
+  overflow: auto;
+}
+.update-notes h3 {
+  margin: 0 0 0.3rem;
+  font-size: 0.95rem;
+}
+.update-notes h4 {
+  margin: 0.6rem 0 0.2rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+.update-notes ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.update-notes li {
+  margin: 0.2rem 0;
+  line-height: 1.35;
+}
+#menu-version {
+  cursor: pointer;
+}
+#menu-version:hover,
+#menu-version:focus-visible {
+  text-decoration: underline;
+}
+#menu-version.update-news,
+#to-update.update-news {
+  color: #8a5a00;
+  font-weight: 700;
+}
+#to-update.update-news {
+  background: #ffe9a8;
+}
+.update-leaving {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: rgb(255 248 232 / 96%);
+  text-align: center;
+  padding: 2rem;
+}
+.update-leaving p {
+  max-width: 34rem;
+}

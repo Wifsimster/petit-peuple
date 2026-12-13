@@ -14,7 +14,8 @@ import { loadBook, saveBook } from './llm/usage';
 import { Renderer } from './render/renderer';
 import { applyCommunion, applyIntent, awake, sanctuaryListener } from './sim/creator';
 import { absorb, addReflection, emptyLore, legendOf, lessonsFor, loadLore, saveLore, type Lore } from './save/lore';
-import { bootSaves, newWorld, startSaves } from './save/saves';
+import { bootSaves, flushSaves, newWorld, startSaves } from './save/saves';
+import { initUpdate } from './ui/update';
 import { showFallen, showLore } from './ui/fallen';
 import { catchUp, clearStorage, fastForward, loadFromStorage, saveToStorage } from './sim/save';
 import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, atCrossroads, researchable, chooseResearch, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
@@ -354,6 +355,12 @@ setInterval(() => started && saveToStorage(state), 10_000);
 addEventListener('pagehide', () => saveToStorage(state));
 startSaves({ state: () => state, started: () => started });
 initMenu();
+initUpdate({
+  save: () => {
+    saveToStorage(state);
+    return flushSaves();
+  },
+});
 document.getElementById('home-lore')?.addEventListener('click', () =>
   showLore(memory(), () => {
     lore = emptyLore();

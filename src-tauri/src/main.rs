@@ -10,9 +10,6 @@ use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
 /// The Node process serving the game, its saves and its LLM relay to the window.
 struct ServerProcess(Mutex<Option<Child>>);
 
-/// A newer installer, downloaded and checked while the player plays; it is run when the game closes.
-struct PendingUpdate(Mutex<Option<PathBuf>>);
-
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -43,8 +40,11 @@ fn start_server(app: &tauri::AppHandle) -> Result<u16, String> {
         .current_dir(&root)
         .env("PORT", port.to_string())
         .env("NO_OPEN", "1")
-        // The window updates the whole application itself (see `update` below).
-        .env("NO_UPDATE", "1")
+        // Updates are handled inside the game by its own server (server/update.ts), which downloads this
+        // application's setup program and runs it when the player asks: it only needs to know what it runs in.
+        .env("PETIT_PEUPLE_SHELL", "tauri")
+        .env("PETIT_PEUPLE_VERSION", env!("CARGO_PKG_VERSION"))
+        .env("PETIT_PEUPLE_ARCH", if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" })
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -100,118 +100,6 @@ fn close_with_server(app: tauri::AppHandle) {
     });
 }
 
-/// Runs the installer fetched by `update::fetch`, silently, once the game has let go of its files.
-fn install_pending_update(app: &tauri::AppHandle) {
-    let Some(installer) = app.state::<PendingUpdate>().0.lock().unwrap().take() else {
-        return;
-    };
-    let mut command = Command::new(installer);
-    command
-        .arg("/S")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    let _ = command.spawn();
-}
-
-/// Self-update: asks GitHub for the latest release, downloads its installer and checks it
-/// against the SHA-256 GitHub publishes. Any failure leaves the game exactly as it is.
-#[cfg(windows)]
-mod update {
-    use serde::Deserialize;
-    use sha2::{Digest, Sha256};
-    use std::path::PathBuf;
-    use std::time::Duration;
-    use tauri::Manager;
-
-    const LATEST: &str = "https://api.github.com/repos/Wifsimster/petit-peuple/releases/latest";
-
-    #[derive(Deserialize)]
-    struct Asset {
-        name: String,
-        browser_download_url: String,
-        digest: Option<String>,
-    }
-
-    #[derive(Deserialize)]
-    struct Release {
-        tag_name: String,
-        assets: Vec<Asset>,
-    }
-
-    fn version(value: &str) -> Option<(u64, u64, u64)> {
-        let mut parts = value.trim().trim_start_matches('v').split('.');
-        Some((
-            parts.next()?.parse().ok()?,
-            parts.next()?.parse().ok()?,
-            parts.next()?.parse().ok()?,
-        ))
-    }
-
-    async fn download() -> Option<PathBuf> {
-        let client = reqwest::Client::builder()
-            .user_agent("petit-peuple")
-            .connect_timeout(Duration::from_secs(15))
-            .build()
-            .ok()?;
-        let release: Release = client
-            .get(LATEST)
-            .timeout(Duration::from_secs(20))
-            .send()
-            .await
-            .ok()?
-            .error_for_status()
-            .ok()?
-            .json()
-            .await
-            .ok()?;
-        if version(&release.tag_name)? <= version(env!("CARGO_PKG_VERSION"))? {
-            return None;
-        }
-
-        let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
-        let name = format!("PetitPeuple-{arch}-setup.exe");
-        let asset = release.assets.iter().find(|asset| asset.name == name)?;
-        // No published fingerprint, no install: nothing unverified is ever run.
-        let expected = asset.digest.as_deref()?.strip_prefix("sha256:")?.to_lowercase();
-
-        let bytes = client
-            .get(&asset.browser_download_url)
-            .timeout(Duration::from_secs(900))
-            .send()
-            .await
-            .ok()?
-            .error_for_status()
-            .ok()?
-            .bytes()
-            .await
-            .ok()?;
-        if format!("{:x}", Sha256::digest(&bytes)) != expected {
-            return None;
-        }
-
-        let folder = std::env::temp_dir().join("petit-peuple-update");
-        std::fs::create_dir_all(&folder).ok()?;
-        let installer = folder.join(format!("PetitPeuple-{}-setup.exe", release.tag_name));
-        std::fs::write(&installer, &bytes).ok()?;
-        Some(installer)
-    }
-
-    pub async fn fetch(app: tauri::AppHandle) {
-        if std::env::var_os("NO_UPDATE").is_some() {
-            return;
-        }
-        if let Some(installer) = download().await {
-            app.state::<super::PendingUpdate>().0.lock().unwrap().replace(installer);
-        }
-    }
-}
-
 fn open_window(app: &tauri::AppHandle, url: &str) -> tauri::Result<()> {
     WebviewWindowBuilder::new(app, "main", WebviewUrl::External(Url::parse(url).unwrap()))
         .title("Petit Peuple")
@@ -224,7 +112,6 @@ fn open_window(app: &tauri::AppHandle, url: &str) -> tauri::Result<()> {
 fn main() {
     let app = tauri::Builder::default()
         .manage(ServerProcess(Mutex::new(None)))
-        .manage(PendingUpdate(Mutex::new(None)))
         .setup(|app| {
             let handle = app.handle();
             if cfg!(debug_assertions) {
@@ -234,8 +121,6 @@ fn main() {
                 let port = start_server(handle)?;
                 open_window(handle, &format!("http://127.0.0.1:{port}/"))?;
                 close_with_server(handle.clone());
-                #[cfg(windows)]
-                tauri::async_runtime::spawn(update::fetch(handle.clone()));
             }
             Ok(())
         })
@@ -245,7 +130,6 @@ fn main() {
     app.run(|app, event| {
         if matches!(event, tauri::RunEvent::Exit) {
             stop_server(app);
-            install_pending_update(app);
         }
     });
 }

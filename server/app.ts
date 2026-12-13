@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, relative, resolve, sep } from 'node:path';
 import { isLocalRequest, relay } from './relay.ts';
 import { onQuit, saves } from './saves.ts';
-import { autoUpdate, type UpdateSource } from './update.ts';
+import { createUpdater, type Updater, type UpdateSource } from './update.ts';
 
 /**
  * Plays the built game without Vite: serves the built page and mounts the LLM
@@ -26,6 +26,9 @@ export interface Host {
 }
 
 let ROOT = '';
+let updater: Updater = createUpdater(undefined);
+/** How often a game left open asks whether something newer came out. */
+const UPDATE_EVERY = 4 * 60 * 60_000;
 let embedded: Host['embedded'];
 // The relay spends the player's subscription: it must never be reachable from the network.
 const HOST = '127.0.0.1';
@@ -115,7 +118,24 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     req.url = url.slice('/save'.length) || '/';
     return saves(req, res, () => plain(res, 404, 'Introuvable'));
   }
+  if (pathname === '/update' || pathname.startsWith('/update/')) return update(req, res, pathname.slice('/update'.length));
   return serveFile(req, res, pathname);
+}
+
+/** Where the update stands (GET /update), asking GitHub now (POST /update/check), installing what is ready (POST /update/install). */
+async function update(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+  const send = (status: number, body: unknown): void => {
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(JSON.stringify(body));
+  };
+  if (path === '' || path === '/') return req.method === 'GET' ? send(200, updater.status()) : send(405, { error: 'method' });
+  if (req.method !== 'POST') return send(405, { error: 'method' });
+  if (path === '/check') return send(200, await updater.check());
+  if (path === '/install') {
+    const ok = updater.install();
+    return send(ok ? 200 : 409, { ok, ...updater.status() });
+  }
+  return send(404, { error: 'not found' });
 }
 
 function openBrowser(url: string): void {
@@ -146,8 +166,8 @@ export async function run(host: Host): Promise<void> {
     process.exit(1);
   }
 
-  // An installed package first brings itself up to date; the updater starts the game again.
-  if (host.update && (await autoUpdate(host.update))) process.exit(0);
+  // An installed package keeps itself up to date from inside the game: the page shows it and the player decides when.
+  updater = createUpdater(host.update);
 
   const server = createServer((req, res) => {
     handle(req, res).catch(() => {
@@ -175,6 +195,10 @@ export async function run(host: Host): Promise<void> {
     console.log(`Petit Peuple vous attend sur ${url}`);
     console.log('Ctrl+C pour arrêter.');
     if (process.env.NO_OPEN !== '1') openBrowser(url);
+    if (updater.status().state !== 'off') {
+      void updater.check();
+      setInterval(() => void updater.check(), UPDATE_EVERY).unref();
+    }
   });
   server.listen(port, HOST);
 }

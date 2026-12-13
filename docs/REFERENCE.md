@@ -13,15 +13,30 @@ depuis le Bureau ou le menu Démarrer. Rien d'autre à installer ; il se désins
 paramètres de Windows. Une version portable sans installation existe aussi
 (`PetitPeuple-win-x64.zip`). Rien n'est signé : Windows peut afficher un avertissement.
 
-**Mise à jour automatique.** À chaque lancement, le jeu demande à GitHub quelle est la dernière
-version. S'il en existe une plus récente, il la télécharge et vérifie son empreinte SHA-256 publiée
-par GitHub. L'application à fenêtre fait cela pendant que tu joues, puis lance son installeur en
-silence à la fermeture, sans droits administrateur : la nouvelle version est là au lancement
-suivant. Les paquets qui s'ouvrent dans le navigateur (fichier unique, MSI, zip) s'installent et se
-relancent avant de démarrer ; le MSI demande alors les droits administrateur. Sans réseau, ou si
-l'installation est refusée, le jeu démarre tel qu'il est. Pour s'en passer : variable
-d'environnement `NO_UPDATE=1`. Le village enregistré n'est
-jamais touché.
+**Mise à jour dans le jeu.** Au lancement, puis toutes les quatre heures, le jeu demande à GitHub
+quelle est la dernière version. S'il en existe une plus récente, il la télécharge pendant que tu
+joues et vérifie son empreinte SHA-256 publiée par GitHub. Rien ne s'installe sans toi : la ligne
+de version sous le menu et une pastille en haut de l'écran annoncent « v1.x prête à installer » ;
+un clic ouvre la fenêtre des mises à jour, avec ce qui change (les notes de la version) et le
+bouton **Installer et relancer**. Le jeu enregistre alors la partie, se ferme, s'installe et
+revient tout seul, la page se recharge d'elle-même. « Vérifier maintenant » redemande à GitHub
+sans attendre.
+
+![La fenêtre des mises à jour](mise-a-jour.png)
+
+Les quatre paquets suivent le même chemin (`server/update.ts`, puis `server/update.ps1` une fois le
+jeu fermé) : le fichier unique se remplace lui-même, le zip remplace son dossier, le MSI relance
+son installeur (Windows demande alors les droits administrateur), l'application à fenêtre lance
+son propre installeur, sans droits administrateur. Une copie qui ne peut pas se remplacer (dossier
+protégé, paquet absent de la version) annonce seulement la version et donne le lien. Sans réseau,
+ou si l'installation est refusée, le jeu continue tel qu'il est. Pour s'en passer : variable
+d'environnement `NO_UPDATE=1`. Le village enregistré n'est jamais touché.
+
+| Route | Rôle |
+| --- | --- |
+| `GET /update` | où en est la mise à jour (état, versions, avancement, notes) |
+| `POST /update/check` | redemande à GitHub maintenant |
+| `POST /update/install` | installe la version prête et relance le jeu |
 
 Chaque push sur `main` passe les tests, construit les paquets et l'installeur MSI, les essaie sur une vraie
 machine Windows (installation, lancement, désinstallation), puis publie une version avec semantic-release si les commits le demandent

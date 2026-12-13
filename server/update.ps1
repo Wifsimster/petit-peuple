@@ -3,11 +3,13 @@
 # starts it again. Written for Windows PowerShell 5.1, the one every Windows has.
 param(
   [int] $Wait = 0,
-  [Parameter(Mandatory = $true)] [ValidateSet('msi', 'zip', 'exe')] [string] $Kind,
+  [Parameter(Mandatory = $true)] [ValidateSet('msi', 'zip', 'exe', 'setup')] [string] $Kind,
   [Parameter(Mandatory = $true)] [string] $Package,
   [Parameter(Mandatory = $true)] [string] $Target,
   [string] $Arch = 'x64',
-  [switch] $NoStart
+  [switch] $NoStart,
+  # Asked for from inside the game: its page is still open and reloads itself, no second one is opened.
+  [switch] $Quiet
 )
 $ErrorActionPreference = 'Stop'
 $code = 0
@@ -20,6 +22,10 @@ try {
   if ($Kind -eq 'msi') {
     # /passive shows a progress bar and lets Windows ask for administrator rights.
     $setup = Start-Process msiexec -ArgumentList '/i', "`"$Package`"", '/passive', '/norestart' -Wait -PassThru
+    $code = $setup.ExitCode
+  } elseif ($Kind -eq 'setup') {
+    # The native application's own installer: /P shows its progress without asking anything, /R starts the game again.
+    $setup = Start-Process -FilePath $Package -ArgumentList '/P', '/R' -Wait -PassThru
     $code = $setup.ExitCode
   } elseif ($Kind -eq 'exe') {
     # A running program cannot be overwritten, but it is gone by now: keep it aside until the new one is in place.
@@ -47,9 +53,9 @@ try {
 } catch {
   $code = 1
 }
-if (-not $NoStart) {
-  # Whatever happened, the player asked to play: start what is installed, without checking again.
-  $env:NO_UPDATE = '1'
+if (-not $NoStart -and $Kind -ne 'setup') {
+  # Whatever happened, the player asked to play: start what is installed.
+  if ($Quiet) { $env:NO_OPEN = '1' }
   if ($Kind -eq 'exe') {
     if (Test-Path $Target) { Start-Process -FilePath $Target -WorkingDirectory (Split-Path -Parent $Target) -WindowStyle Minimized }
   } else {
