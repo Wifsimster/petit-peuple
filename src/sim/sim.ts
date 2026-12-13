@@ -31,8 +31,12 @@ import {
   remember,
   traitFactor,
   workFactor,
+  DREAMS,
+  dreamCameTrue,
+  dreamOf,
+  fulfil,
 } from './people';
-import { MONUMENT_WEIGHT, achieve, announce, chronicle, fallbackIdeas, historyWeight, inaugurate, monumentCost, monumentSite, nameTaken, planDirection, provision, tickHistory } from './history';
+import { MONUMENT_WEIGHT, achieve, announce, chronicle, fallbackIdeas, historyWeight, inaugurate, sinceDawn, monumentCost, monumentSite, nameTaken, planDirection, provision, tickHistory } from './history';
 import { RANK_PEOPLE_NAMES, VILLAGE, extraBeds, popCap, population, rankPrayer, tickRanks } from './ranks';
 import { localDaughter, makeRealm, pioneerPrayers } from './realm';
 import { CUDDLE_CURE, ELDER_EARSHOT, ELDER_TEACHING, ELDER_WISDOM, MANNA_CURE, eldersHelp, firstHappening, happeningPrayer, tickLife } from './life';
@@ -314,9 +318,26 @@ function spreadNotion(state: GameState, events: GameEvent[]): void {
   for (const s of state.settlers) s.mood = Math.min(100, s.mood + 5);
 }
 
-/** True once nothing is left for them in the catalogue of the first ages: they choose their own way. */
+/** True when nothing is being pursued: with a mind of their own, they may undertake anything at all, from the first day. */
+export function atCrossroads(state: GameState): boolean {
+  return !state.quest && !state.research.id;
+}
+
+/** True once nothing is left for them in the catalogue of the first ages: even a game without an LLM then finds them something. */
 export function needsDirection(state: GameState): boolean {
   return !state.quest && !state.research.id && knows(state, 'writing') && researchable(state).length === 0;
+}
+
+/**
+ * What an invention of their own costs in ideas. Once they write, each one is
+ * dearer than the last. Before, it costs about what the knowledge within
+ * their reach costs: a thing of their own is neither a shortcut nor a luxury.
+ */
+export function undertakingPrice(state: GameState): number {
+  if (knows(state, 'writing')) return 350 * 1.2 ** sinceDawn(state);
+  const near = SKILL_IDS.filter((id) => skillStatus(state, id) === 'available').map((id) => SKILLS[id].ideaCost);
+  const last = state.known.length ? SKILLS[state.known[state.known.length - 1] as SkillId].ideaCost : 10;
+  return Math.min(350, Math.max(15, (near.length ? Math.min(...near) : last) * 1.2) * 1.1 ** historyWeight(state));
 }
 
 /**
@@ -327,14 +348,14 @@ export function needsDirection(state: GameState): boolean {
 export function proposeQuest(state: GameState, idea: Direction): boolean {
   const name = idea.name.trim().replace(/\s+/g, ' ').slice(0, 40);
   const desc = idea.desc.trim().replace(/\s+/g, ' ').slice(0, 160);
-  if (state.quest || name.length < 2) return false;
+  if (state.quest || state.research.id || name.length < 2) return false;
   const lower = name.toLowerCase();
   if (nameTaken(state, lower)) return false;
   if (SKILL_IDS.some((id) => SKILLS[id].name.toLowerCase() === lower)) return false;
   // What kind of thing it is (an invention, a building, a custom, a second village) is checked like its effect: from closed lists.
   const plan = planDirection(state, idea);
   if (!plan) return false;
-  const cost = Math.round(350 * 1.2 ** historyWeight(state) * plan.share);
+  const cost = Math.round(undertakingPrice(state) * plan.share);
   state.quest = { name, desc, effect: plan.effect, by: idea.by, progress: Math.min(state.ideas, cost * 0.5), cost };
   if (plan.kind !== 'invention') state.quest.kind = plan.kind;
   if (plan.shape) state.quest.shape = plan.shape;
@@ -358,7 +379,7 @@ export const RESEARCH_PATIENCE = 60;
 
 /** True when they have nothing to think about although something could be found. */
 export function needsResearch(state: GameState): boolean {
-  return !state.research.id && researchable(state).length > 0;
+  return !state.research.id && !state.quest && researchable(state).length > 0;
 }
 
 /**
@@ -486,6 +507,7 @@ function spawnSettler(state: GameState, x: number, y: number, age: number, paren
     facing: 1,
     cold: false,
     trait: drawTrait(state, parents ?? []),
+    dream: dreamOf(state.seed, id),
     craft: null,
     work: emptyWork(),
     parents: parents ? [parents[0].id, parents[1].id] : null,
@@ -714,8 +736,8 @@ function slowTick(state: GameState, events: GameEvent[]): void {
   });
   if (needsResearch(state)) {
     const options = researchable(state);
-    // With a mind of their own and a real choice to make, they are given a moment to make it; ideas pile up meanwhile, nothing is lost.
-    const theirs = state.led && !state.away && options.length > 1;
+    // With a mind of their own they are given a moment to choose, between these subjects and something nobody listed; ideas pile up meanwhile.
+    const theirs = state.led && !state.away;
     state.researchWait = (state.researchWait ?? 0) + 1;
     if (!theirs || state.researchWait > RESEARCH_PATIENCE) chooseResearch(state, options[0] as SkillId, 'game');
   }
@@ -731,10 +753,20 @@ function slowTick(state: GameState, events: GameEvent[]): void {
   provision(state);
   growPopulation(state, events);
   tickRanks(state, events);
+  tickDreams(state, events);
   tickLife(state, events);
   tickHistory(state, events);
   tickCiv(state);
   state.prayers = computePrayers(state);
+}
+
+/** Once a second: whoever life has just given what they longed for knows it, and so does the village. */
+function tickDreams(state: GameState, events: GameEvent[]): void {
+  for (const s of state.settlers) {
+    if (s.fulfilled || !dreamCameTrue(state, s) || !fulfil(s)) continue;
+    pushLog(state, 'settler', `✨ ${s.name} voit son rêve se réaliser (${DREAMS[s.dream].label.toLowerCase()}) : ${DREAMS[s.dream].goal.toLowerCase()}`);
+    events.push({ type: 'sparkle', x: s.x, y: s.y });
+  }
 }
 
 export function addIdeas(state: GameState, amount: number, events: GameEvent[]): void {

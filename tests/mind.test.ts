@@ -505,7 +505,7 @@ describe('the portrait of the settler who speaks', () => {
     expect(full).toContain(`en couple avec ${b.name}`);
     expect(full).toContain('ses enfants : Petit Un, Petit Deux');
     expect(full).toContain('Ses souvenirs : Un câlin du créateur.');
-    expect(full.split('\n').length).toBeLessThanOrEqual(5);
+    expect(full.split('\n').length).toBeLessThanOrEqual(6);
     const child = portrait(state, state.settlers[2]!);
     expect(child).toContain('Petit Un, encore enfant');
     expect(child).toContain(`ses parents : ${a.name} et ${b.name}`);
@@ -672,7 +672,13 @@ describe('a local server', () => {
     answer = '{"name":"Jardins suspendus","desc":"Des terrasses irriguées au-dessus du village.","effect":"food"}';
     const idea = await mind.direction(state);
     expect(idea).toEqual({ name: 'Jardins suspendus', desc: 'Des terrasses irriguées au-dessus du village.', effect: 'food', by: 'llm' });
-    expect(lastBody().messages?.[0]?.content).toContain('c\'est lui qui choisit sa voie');
+    expect(lastBody().messages?.[0]?.content).toContain('Personne ne lui trace de route');
+    // The same mind chooses at every crossroads, from the first day: a subject within reach, or something of its own.
+    answer = '{"kind":"learn","id":"fire","why":"Ils ont froid."}';
+    expect(await mind.path(state, ['fire', 'shelter'])).toEqual({ learn: { id: 'fire', why: 'Ils ont froid.' } });
+    expect(lastBody().messages?.[1]?.content).toContain('Ce dont rêvent ses membres');
+    answer = '{"kind":"custom","name":"Danse du feu","desc":"Ils dansent.","effect":"mood","axis":"culture"}';
+    expect(await mind.path(state, [])).toMatchObject({ idea: { name: 'Danse du feu', kind: 'custom', axis: 'culture' } });
     answer = 'aucune idée';
     expect(await mind.direction(state)).toBeNull();
   });

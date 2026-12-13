@@ -1,14 +1,15 @@
-import { AXES, AXIS_DEFS, AXIS_STAGES, type AxisId, type AxisStage } from '../sim/axes';
-import { SKILLS } from '../sim/catalog';
-import { ENCOURAGE_COST, stepAt, tension, WORRIES } from '../sim/civ';
-import { knows } from '../sim/sim';
+import { AXES, AXIS_DEFS, type AxisId } from '../sim/axes';
+import { ERAS, SKILLS } from '../sim/catalog';
+import { ENCOURAGE_COST, leadingLevel, leanings, type CivStep } from '../sim/civ';
+import { SOURCES } from '../sim/sources';
 import type { GameState } from '../sim/types';
 import './civ.css';
 
 /**
- * The « Civilisation » panel: where the people stand on each of the eight
- * axes, the road behind them with the evidence for each stage, and, once
- * history has begun, a way for the creator to lean on an axis.
+ * The « Civilisation » panel: the face of the people, axis by axis. Every
+ * skill learnt and every work of their own is a step on one of them. It is a
+ * portrait, not a list of things to do: the bars compare the axes with each
+ * other, and the creator can only draw their eye to one.
  */
 
 export interface CivHooks {
@@ -24,28 +25,20 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
   return node;
 }
 
-function source(stage: AxisStage): HTMLElement {
-  return el('small', {}, 'Source : ', el('a', { href: stage.source.url, target: '_blank', rel: 'noopener noreferrer', textContent: stage.source.label }));
-}
-
-/** One stage of the road already travelled. */
-function reached(state: GameState, axis: AxisId, index: number): HTMLElement {
-  const stage = AXIS_STAGES[axis][index];
-  const own = stepAt(state, axis, index);
-  if (own) {
-    const item = el('li', { className: 'own' }, el('strong', {}, own.name), el('em', {}, ` · ${BY[own.by] ?? ''}`), el('p', {}, own.desc));
-    if (stage) {
-      const same = stage.name.toLowerCase() === own.name.toLowerCase();
-      item.append(el('p', { className: 'echo' }, same ? `${stage.date}. ${stage.fact} ` : `Dans notre histoire, à ce point : ${stage.name} (${stage.date}). ${stage.fact} `, source(stage)));
-    }
-    return item;
+/** One step of the road already travelled. */
+function reached(step: CivStep): HTMLElement {
+  if (step.skill) {
+    const skill = SKILLS[step.skill];
+    const src = SOURCES[step.skill];
+    const fact = el('p', { className: 'echo' }, `${ERAS[skill.era]} · ${skill.date}. ${skill.fact} `);
+    if (src && /^https?:/i.test(src.url)) fact.append(el('small', {}, 'Source : ', el('a', { href: src.url, target: '_blank', rel: 'noopener noreferrer', textContent: src.label })));
+    return el('li', {}, el('strong', {}, `${skill.emoji} ${skill.name}`), el('em', {}, ' · savoir'), el('p', {}, skill.desc), fact);
   }
-  if (!stage) return el('li', {}, 'Un pas de plus.');
-  return el('li', {}, el('strong', {}, stage.name), el('em', {}, ` · ${stage.date}`), el('p', {}, `${stage.fact} `, source(stage)));
+  return el('li', { className: 'own' }, el('strong', {}, step.name), el('em', {}, ` · ${BY[step.by] ?? ''}`), el('p', {}, step.desc));
 }
 
 function signature(state: GameState): string {
-  return `${AXES.map((a) => state.civ.levels[a]).join('.')}|${state.civ.wish}|${state.civ.steps.length}|${knows(state, 'writing')}|${Math.floor(state.inspiration) >= ENCOURAGE_COST}`;
+  return `${AXES.map((a) => state.civ.levels[a]).join('.')}|${state.civ.wish}|${state.civ.steps.length}|${Math.floor(state.inspiration) >= ENCOURAGE_COST}`;
 }
 
 export function initCivPanel(hooks: CivHooks): void {
@@ -69,54 +62,46 @@ export function initCivPanel(hooks: CivHooks): void {
     const sig = signature(state);
     if (sig === shown) return;
     shown = sig;
-    const history = knows(state, 'writing');
-    const worry = tension(state);
-    intro.textContent = history
-      ? 'Depuis l’écriture, ton peuple choisit seul sa route : chacune de ses œuvres fait avancer l’un de ces axes. Tu peux attirer son regard vers l’un d’eux.'
-      : 'Jusqu’à l’écriture, chaque axe suit ce que l’archéologie sait des premiers âges : il avance avec les savoirs que ton peuple acquiert.';
+    const lean = leanings(state).map((a) => AXIS_DEFS[a].name.toLowerCase());
+    intro.textContent = `Voici le visage de ton peuple. Chaque savoir appris et chaque œuvre de son cru compte pour un pas dans son domaine. Rien ne l’oblige à avancer partout : c’est lui qui choisit ce qu’il devient.${
+      lean.length ? ` Pour l’instant, il penche vers ${lean.join(' et ')}.` : ''
+    }`;
     list.replaceChildren();
+    const top = Math.max(1, leadingLevel(state));
     for (const axis of AXES) {
       const def = AXIS_DEFS[axis];
-      const stages = AXIS_STAGES[axis];
+      const steps = state.civ.steps.filter((s) => s.axis === axis);
       const level = state.civ.levels[axis];
-      const last = level > 0 ? (stepAt(state, axis, level - 1)?.name ?? stages[level - 1]?.name ?? '…') : 'rien encore';
       const bar = el('span', { className: 'civ-bar' }, el('span', {}));
-      (bar.firstElementChild as HTMLElement).style.width = `${Math.min(100, (level / stages.length) * 100)}%`;
+      (bar.firstElementChild as HTMLElement).style.width = `${Math.min(100, (level / top) * 100)}%`;
       const summary = el(
         'summary',
         {},
         el('span', { className: 'civ-emoji' }, def.emoji),
-        el('span', { className: 'civ-name' }, def.name, el('small', {}, last)),
+        el('span', { className: 'civ-name' }, def.name, el('small', {}, steps.length ? (steps[steps.length - 1] as CivStep).name : 'rien encore')),
         bar,
-        el('span', { className: 'civ-level' }, `${level}${level > stages.length ? '' : ` / ${stages.length}`}`),
+        el('span', { className: 'civ-level' }, `${level} pas`),
       );
       const details = el('details', { open: open.has(axis) }, summary, el('p', { className: 'note' }, def.desc));
       details.ontoggle = () => (details.open ? open.add(axis) : open.delete(axis));
-      if (worry === axis) details.append(el('p', { className: 'civ-worry' }, `« ${WORRIES[axis]} »`));
-      const road = el('ol', { className: 'civ-road' });
-      for (let i = level - 1; i >= 0; i--) road.append(reached(state, axis, i));
-      const next = stages[level];
-      if (next?.marks.length) {
-        const missing = next.marks.filter((id) => !knows(state, id)).map((id) => SKILLS[id].name);
-        details.append(el('p', { className: 'civ-next' }, `Prochaine étape : ${next.name}. Il leur manque : ${missing.join(', ')}.`));
-      } else if (history) {
-        const wished = state.civ.wish === axis;
-        const button = el('button', {
-          type: 'button',
-          className: wished ? 'primary' : '',
-          textContent: wished ? 'Encouragé ✓ (annuler)' : `Encourager · ${ENCOURAGE_COST} ✨`,
-          title: 'Leur prochaine entreprise ira vers cet axe',
-          onclick: () => {
-            hooks.encourage(axis);
-            render();
-          },
-        });
-        button.disabled = !wished && state.inspiration < ENCOURAGE_COST;
-        details.append(el('p', { className: 'civ-next' }, level >= stages.length ? 'Ils sont allés plus loin que notre propre histoire. ' : 'La suite, c’est eux qui l’inventent. ', button));
-      } else {
-        details.append(el('p', { className: 'civ-next' }, 'La suite viendra avec l’écriture : c’est eux qui l’inventeront.'));
+      const wished = state.civ.wish === axis;
+      const button = el('button', {
+        type: 'button',
+        className: wished ? 'primary' : '',
+        textContent: wished ? 'Regard attiré ✓ (annuler)' : `Attirer leur regard · ${ENCOURAGE_COST} ✨`,
+        title: 'Ils sauront que ce domaine te tient à cœur. Ils restent libres.',
+        onclick: () => {
+          hooks.encourage(axis);
+          render();
+        },
+      });
+      button.disabled = !wished && state.inspiration < ENCOURAGE_COST;
+      details.append(el('p', { className: 'civ-next' }, 'La suite, c’est eux qui l’inventent. ', button));
+      if (steps.length) {
+        const road = el('ol', { className: 'civ-road' });
+        for (const step of [...steps].reverse()) road.append(reached(step));
+        details.append(road);
       }
-      if (level > 0) details.append(road);
       list.append(details);
     }
   };

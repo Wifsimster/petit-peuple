@@ -2,12 +2,12 @@ import { AXES, AXIS_DEFS, type AxisId } from '../sim/axes';
 import { civLines } from '../sim/civ';
 import { EFFECTS, EFFECT_LABELS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type EffectKind, type SkillId, type ToolId } from '../sim/catalog';
 import type { Communion, Intent, Target } from '../sim/creator';
-import { CRAFTS, TRAITS, childrenOf, parentsOf, partnerOf, siblingsOf } from '../sim/people';
+import { CRAFTS, DREAMS, TRAITS, childrenOf, parentsOf, partnerOf, siblingsOf } from '../sim/people';
 import { HISTORY_AGES, MONUMENTS, MONUMENT_SHAPES, SPECIALITIES, SPECIALITY_IDS, annalDate, colonyReady, harbour, monuments } from '../sim/history';
 import { DAY_LENGTH, HAPPENINGS, SEASONS, seasonOf, yearNumber } from '../sim/seasons';
 import { RANKS, formatPop, missingNeeds, needLabel, population, rankDef, LAST_RANK } from '../sim/ranks';
 import { SITES, SITE_KINDS, homeParty, localDaughter, realmLines, steerInstinct, steerable, type PendingPlace } from '../sim/realm';
-import { ADULT_AGE, dayNumber, isNight, nameRank, voiceLevel, type MindStage, type VoiceLevel } from '../sim/sim';
+import { ADULT_AGE, dayNumber, isNight, knows, nameRank, voiceLevel, type MindStage, type VoiceLevel } from '../sim/sim';
 import type { Annal, Direction, DirectionKind, GameState, Invention, MonumentShape, Settler, SiteKind, Speciality } from '../sim/types';
 import { emptyBook, overLimit, record, type Talk, type UsageBook } from './usage';
 import { chat, detectAll, type Candidate, type Connection, type ModelInfo, type Reasoning } from './client';
@@ -301,10 +301,13 @@ export function portrait(state: GameState, s: Settler): string {
   return [
     `Le colon qui parle : ${s.name}, ${s.age < ADULT_AGE ? 'encore enfant' : s.elder ? 'parmi les anciens du village : cheveux blancs, ne porte plus de lourdes charges, raconte volontiers le passé aux petits' : 'adulte'}.`,
     `Son caractère : ${trait.label.toLowerCase()}. ${trait.desc}`,
+    DREAMS[s.dream] ? `Son aspiration : ${DREAMS[s.dream].label.toLowerCase()}. ${DREAMS[s.dream].desc}${s.fulfilled ? ' Ce rêve s’est réalisé.' : ' Ce rêve n’est pas encore réalisé.'}` : '',
     `Son métier : ${s.craft ? `${CRAFTS[s.craft].title.toLowerCase()}. ${CRAFTS[s.craft].desc}` : s.age < ADULT_AGE ? 'aucun, joue et regarde les grands.' : 'aucun encore, touche à tout.'}`,
     `Sa famille : ${family.length ? family.join(' ; ') : 'pas d’autre famille que le village'}.`,
     `Ses souvenirs : ${s.memory.length ? s.memory.join(' ; ') : 'rien de marquant encore'}.`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /**
@@ -317,7 +320,8 @@ export function crossroads(state: GameState): string {
   const shapes = new Set([...monuments(state).map((b) => b.monument?.shape), ...state.works.map((w) => w.shape)]);
   const never = MONUMENT_SHAPES.filter((id) => !shapes.has(id) && id !== 'pier');
   const lines = [
-    `Leur âge : ${(HISTORY_AGES[Math.max(0, state.era)] as { name: string }).name}.`,
+    state.era < 0 ? 'Leur âge : les tout premiers temps, avant l’écriture.' : `Leur âge : ${(HISTORY_AGES[state.era] as { name: string }).name}.`,
+    knows(state, 'shelter') ? '' : 'Bâtir un édifice : pas encore possible (ils ne savent pas s’abriter), pas de "building".',
     `Ce qu'ils ont déjà inventé seuls : ${list(state.inventions.slice(-12).map((i) => `${i.name} (${EFFECT_LABELS[i.effect]})`))}.`,
     `Leurs coutumes : ${list(own.slice(-8))}.`,
     `Formes d'édifice qu'ils n'ont encore jamais bâties : ${list(never)}.${harbour(state) ? '' : ' Un ponton (pier) leur ouvrirait la mer.'}`,
@@ -329,7 +333,7 @@ export function crossroads(state: GameState): string {
     rankLine(state),
     civLines(state),
   ];
-  return lines.join('\n');
+  return lines.filter(Boolean).join('\n');
 }
 
 /** What a settler is up to and how they feel, for a remark that fits the moment. */
@@ -599,26 +603,54 @@ export function parseResearch(raw: string, options: readonly SkillId[]): { id: S
   return { id, why: typeof obj.why === 'string' ? cleanLine(obj.why, 140) : '' };
 }
 
-const DIRECTION_SYSTEM = `Tu es l'esprit collectif d'un peuple dans un jeu de civilisation. Jusqu'ici, il a suivi pas à pas ce que l'archéologie sait des premiers âges. L'écriture est acquise : l'Histoire commence, et désormais c'est lui qui choisit sa voie. Toi, donc.
+const DIRECTION_SYSTEM = `Tu es l'esprit collectif d'un petit peuple dans un jeu de civilisation. Personne ne lui trace de route : ni le jeu, ni l'histoire réelle. Dès son premier jour, c'est lui qui choisit ce qu'il devient. Toi, donc.
 
-Décide la prochaine chose que ce peuple va entreprendre. Tu es libre du nom et de la description : elle peut suivre l'histoire réelle ou s'en écarter franchement, pourvu qu'elle découle de ce qu'ils savent, de ce qu'ils ont déjà fait, de leur croyance et de leurs soucis. Ne répète rien de déjà acquis, et varie d'une fois à l'autre : un peuple ne fait pas qu'inventer.
+Décide la prochaine chose que ce peuple va entreprendre. Tu es entièrement libre : il peut devenir un peuple de chanteurs, de bâtisseurs, de mystiques, de marchands ou de navigateurs, suivre notre histoire ou s'en écarter franchement, se passionner pour un seul domaine. Sers-toi de ce qu'il est : sa situation, ses soucis, sa croyance, ce dont rêvent ses membres, ce qu'il a déjà fait. Ne répète rien de déjà acquis. Une seule limite : il doit survivre. La faim, le froid et les malheurs peuvent le faire disparaître, et les leçons des peuples disparus avant lui, quand le message en donne, valent d'être écoutées.
 
-Quatre genres de voie, à indiquer dans "kind" :
-- "invention" : une technique, une science ou un art qu'ils mettent au point.
-- "building" : un édifice ou un monument qu'ils bâtissent de leurs mains, en bois et en pierre, et qui se dressera dans le village. Indique sa forme dans "building", parmi :
-${MONUMENT_SHAPES.map((id) => `  - ${id} : ${MONUMENTS[id].hint}`).join('\n')}
+Cinq genres de voie, à indiquer dans "kind" :
+- "learn" : apprendre l'un des savoirs à sa portée, quand le message en liste. Ces savoirs changent concrètement sa vie (manger, se chauffer, s'abriter, parler). Indique son identifiant dans "id" et, dans "why", pourquoi en une phrase de 15 mots au plus à la troisième personne (« Ils… »). Les autres champs sont alors inutiles.
+- "invention" : une technique, une science, un art ou une idée bien à lui, qui n'est sur aucune liste.
 - "custom" : une coutume ou une institution (fête, conseil, loi, rite, usage…) : plus vite adoptée, d'effet plus léger.
-- "colony" : fonder un second village ailleurs sur l'île. Seulement si le message dit que c'est possible. "name" est alors le nom de ce village, et "speciality" ce dont il vivra, parmi :
+- "building" : un édifice ou un monument qu'il bâtit de ses mains, en bois et en pierre. Seulement s'il sait déjà s'abriter. Indique sa forme dans "building", parmi :
+${MONUMENT_SHAPES.map((id) => `  - ${id} : ${MONUMENTS[id].hint}`).join('\n')}
+- "colony" : fonder un autre village ailleurs. Seulement si le message dit que c'est possible. "name" est alors le nom de ce village, et "speciality" ce dont il vivra, parmi :
 ${SPECIALITY_IDS.map((id) => `  - ${id} : ${SPECIALITIES[id].label}`).join('\n')}
 
-Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
-{"kind": "<invention, building, custom ou colony>", "name": "<nom, 4 mots au plus>", "desc": "<une phrase de 20 mots au plus : ce que c'est>", "effect": "<un identifiant d'effet>", "building": "<une forme, pour un édifice seulement>", "speciality": "<pour un second village seulement>", "axis": "<un axe>"}
+Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour. Pour apprendre :
+{"kind": "learn", "id": "<un identifiant de la liste>", "why": "<pourquoi>"}
+Pour tout le reste :
+{"kind": "<invention, custom, building ou colony>", "name": "<nom, 4 mots au plus>", "desc": "<une phrase de 20 mots au plus : ce que c'est>", "effect": "<un identifiant d'effet>", "building": "<une forme, pour un édifice seulement>", "speciality": "<pour un village seulement>", "axis": "<un axe>"}
 
 "effect" dit ce que cela change dans le jeu, à choisir parmi :
 ${EFFECTS.map((e) => `- ${e} : ${EFFECT_LABELS[e]}`).join('\n')}
 
-"axis" dit à quel axe de leur civilisation cette voie appartient (sauf pour "colony"). Une civilisation complète avance sur tous, à sa manière : ne laisse aucun axe loin derrière les autres. À choisir parmi :
+"axis" dit de quel domaine de sa civilisation cela relève (sauf pour "colony"). Aucun équilibre n'est demandé entre eux. À choisir parmi :
 ${AXES.map((a) => `- ${a} : ${AXIS_DEFS[a].name}. ${AXIS_DEFS[a].desc}`).join('\n')}`;
+
+/** What the people decided at a crossroads: a subject of the catalogue, or something of their own. */
+export type PathChoice = { learn: { id: SkillId; why: string } } | { idea: Direction };
+
+/** Reads a model's choice of path. Null when it names neither a subject on offer nor anything that can be undertaken. */
+export function parsePath(raw: string, options: readonly SkillId[]): PathChoice | null {
+  const obj = readObject(raw);
+  if (!obj) return null;
+  const kind = typeof obj.kind === 'string' ? normalize(obj.kind) : '';
+  const learning = /learn|apprendre|savoir|cherch/.test(kind) || (typeof obj.id === 'string' && typeof obj.name !== 'string');
+  if (learning) {
+    const learn = parseResearch(raw, options);
+    return learn ? { learn } : null;
+  }
+  const idea = parseDirection(raw);
+  return idea ? { idea } : null;
+}
+
+/** What the settlers long for, counted: the mind that leads them should know who they are. */
+export function dreamsLine(state: GameState): string {
+  const count = new Map<string, number>();
+  for (const s of state.settlers) count.set(DREAMS[s.dream].label.toLowerCase(), (count.get(DREAMS[s.dream].label.toLowerCase()) ?? 0) + 1);
+  const parts = [...count].sort((a, b) => b[1] - a[1]).map(([label, n]) => `${n} ${label.replace('rêve', n > 1 ? 'rêvent' : 'rêve')}`);
+  return `Ce dont rêvent ses membres : ${parts.join(', ')}.`;
+}
 
 function readObject(raw: string): Record<string, unknown> | null {
   const start = raw.indexOf('{');
@@ -1168,6 +1200,21 @@ export class Mind {
     const list = options.map((id) => `- ${id} : ${SKILLS[id].name}. ${SKILLS[id].desc}`).join('\n');
     const raw = await this.ask(RESEARCH_SYSTEM, `${situation(state, this.effort)}\n\nCe qu'ils pourraient chercher maintenant :\n${list}\n\nQue cherchent-ils ?`, Math.round(this.effort.maxTokens / 2), true);
     return raw === null ? null : parseResearch(raw, options);
+  }
+
+  /**
+   * What they do next, chosen by themselves from the first day: one of the
+   * subjects within their reach, or something of their own that no list
+   * holds. Null without an LLM, when it is busy or capped, or when its answer
+   * cannot be used: the game then decides.
+   */
+  async path(state: GameState, options: readonly SkillId[], lessons = ''): Promise<PathChoice | null> {
+    if (!this.model || this.busy || this.capped) return null;
+    const list = options.length
+      ? `Savoirs à leur portée ("learn") :\n${options.map((id) => `- ${id} : ${SKILLS[id].name}. ${SKILLS[id].desc}`).join('\n')}`
+      : 'Aucun savoir à leur portée pour le moment : pas de "learn".';
+    const raw = await this.ask(DIRECTION_SYSTEM, `${situation(state, this.effort)}\n${dreamsLine(state)}\n${crossroads(state)}${lessons ? `\n\n${lessons}` : ''}\n\n${list}\n\nQue font-ils maintenant ?`, this.effort.maxTokens, true);
+    return raw === null ? null : parsePath(raw, options);
   }
 
   async direction(state: GameState): Promise<Direction | null> {

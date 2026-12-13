@@ -157,6 +157,11 @@ export function historyWeight(state: GameState): number {
   return n;
 }
 
+/** The same, counted from the day they learnt to write: what they undertook before belongs to their prehistory. */
+export function sinceDawn(state: GameState): number {
+  return Math.max(0, historyWeight(state) - (state.civ.dawn ?? 0));
+}
+
 /** True when something of theirs already bears this name (lower case). */
 export function nameTaken(state: GameState, lower: string): boolean {
   const same = (name: string): boolean => name.toLowerCase() === lower;
@@ -189,7 +194,9 @@ export interface DirectionPlan {
  */
 export function planDirection(state: GameState, idea: Direction): DirectionPlan | null {
   const effect: EffectKind = (EFFECTS as readonly unknown[]).includes(idea.effect) ? idea.effect : 'ideas';
-  const kind: DirectionKind = DIRECTION_KINDS.includes(idea.kind as DirectionKind) ? (idea.kind as DirectionKind) : 'invention';
+  let kind: DirectionKind = DIRECTION_KINDS.includes(idea.kind as DirectionKind) ? (idea.kind as DirectionKind) : 'invention';
+  // Whoever cannot raise a hut yet does not raise a tower: the idea is kept, as something they work out.
+  if (kind === 'building' && !knows(state, 'shelter') && !knows(state, 'writing')) kind = 'invention';
   const share = IDEA_SHARE[kind];
   if (kind === 'building') {
     let shape = isShape(idea.shape) ? idea.shape : DEFAULT_SHAPE[effect];
@@ -320,7 +327,7 @@ export function fallbackIdeas(state: GameState): Direction[] {
   const add = (idea: Proposal | null, kind: DirectionKind): void => {
     if (idea) out.push({ ...idea, kind, by: 'game' });
   };
-  const done = Math.floor(historyWeight(state));
+  const done = Math.floor(sinceDawn(state));
   // The game's own list only dreams up the first daughter village: afterwards pioneers leave by themselves when the place is cramped.
   if (done >= COLONY_AFTER && !state.realm.settlements.length && colonyReady(state)) {
     const pool = FALLBACK_COLONIES.filter((c) => !taken(c.name));
@@ -914,11 +921,12 @@ export function tickHistory(state: GameState, events: GameEvent[]): void {
   if (state.era < 0) {
     // The first line of their annals; an older save that already writes starts keeping them here.
     state.era = 0;
+    if (state.civ.dawn === undefined) state.civ.dawn = historyWeight(state);
     state.seasonMark = seasonIndex(state);
     state.passingMark = state.lastPassing;
     chronicle(state, 'age', `${state.people?.name ?? 'Le peuple'} sait écrire. Ce jour-là commencent ses annales, pour que rien ne se perde plus.`);
   }
-  const era = eraOf(historyWeight(state));
+  const era = eraOf(sinceDawn(state));
   if (era > state.era) {
     state.era = era;
     const name = (HISTORY_AGES[era] as { name: string }).name;

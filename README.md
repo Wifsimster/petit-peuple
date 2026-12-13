@@ -25,7 +25,7 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 | 🌱 | **Tu es leur créatrice, ou leur créateur.** Deux petits êtres naissent sans rien savoir : tu leur transmets leurs premiers savoirs. |
 | ✨ | **Ta seule monnaie est l'inspiration.** Elle monte seule ; tu la dépenses pour enseigner, offrir un outil ou faire un petit miracle. |
 | 🏡 | **Ils vivent leur vie sans toi.** Ils cueillent, bâtissent, ont des enfants, cherchent par eux-mêmes. Plus ils en savent, moins tu as à faire. |
-| 📜 | **Leur histoire suit la nôtre, puis devient la leur.** De la pierre taillée à l'écriture, chaque étape vient de l'archéologie. Ensuite, ils choisissent seuls. |
+| 📜 | **Leur histoire est la leur.** Dès le premier jour, ils choisissent quoi apprendre et quoi inventer. Aucun peuple ne ressemble au précédent. |
 
 ## En images
 
@@ -34,15 +34,16 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 | ![Le menu](docs/menu.png) | ![L'introduction](docs/introduction.png) |
 | **Un vrai menu** (touche Échap) : continuer, nouvelle partie, sauvegarder, paramètres | **Une introduction** courte, puis une visite guidée facultative |
 | ![L'hiver](docs/hiver.png) | ![La fiche d'un colon](docs/colon.png) |
-| **Un monde qui résiste, doucement** : saisons, aléas, anciens | **Des colons qui sont quelqu'un** : caractère, métier, famille, mémoire |
+| **Un monde qui résiste, doucement** : saisons, aléas, anciens | **Des colons qui sont quelqu'un** : caractère, rêve, métier, famille, mémoire |
 | ![Le sanctuaire](docs/sanctuaire.png) | ![La civilisation](docs/civilisation.png) |
-| **Le sanctuaire** : leur parler, à l'écrit ou à la voix, leur souffler des idées | **Huit axes de civilisation**, chacun avec son histoire et ses sources |
+| **Le sanctuaire** : leur parler, à l'écrit ou à la voix, leur souffler des idées | **Le visage de leur civilisation** : huit axes, aucun chemin imposé |
 | ![La carte du monde](docs/carte.png) | ![Les parties](docs/parties.png) |
 | **Des pionniers** fondent des villages, jusqu'à la mégalopole | **Des sauvegardes sur ton disque**, automatiques et manuelles |
 
 ## Ce que tu y trouves
 
-- 🗿 **32 savoirs dans l'ordre de l'archéologie**, du Paléolithique à l'âge du bronze. Chaque carte donne sa date, le fait qui la fonde et sa source.
+- 🗿 **32 savoirs tirés de l'archéologie**, du Paléolithique à l'âge du bronze, que le peuple apprend dans l'ordre qu'il veut. Chaque carte donne sa date, le fait qui la fonde et sa source.
+- 💭 **Des colons qui ont chacun leur caractère et leur rêve** : voir l'horizon, bâtir, comprendre, fonder une famille…
 - 🧠 **Un peuple qui te répond.** Le jeu détecte tout seul un assistant déjà connecté sur ta machine (Claude, Codex, GitHub Copilot, Ollama, LM Studio…), sans clé d'API. Sans assistant, il joue « à l'instinct ».
 - 🙏 **Une croyance et un nom qu'ils se donnent**, et qu'ils changent à chaque grande étape.
 - 🌍 **Une civilisation complète** : religion, politique, démographie, techniques, sciences, économie, arts, société. Après l'écriture, c'est eux qui inventent la suite.

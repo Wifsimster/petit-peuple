@@ -6,7 +6,7 @@ import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally }
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type SkillId, type ToolId } from '../sim/catalog';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, harbour, monumentCost, monuments } from '../sim/history';
 import { ELDER_WISDOM } from '../sim/life';
-import { CRAFTS, TRAITS, childrenOf, of, parentsOf, partnerOf, siblingsOf } from '../sim/people';
+import { CRAFTS, DREAMS, TRAITS, childrenOf, of, parentsOf, partnerOf, siblingsOf } from '../sim/people';
 import { LAST_RANK, PIONEER_FACT, RANKS, formatPop, missingNeeds, needLabel, population, rankDef } from '../sim/ranks';
 import { DAY_LENGTH, SEASONS, seasonOf } from '../sim/seasons';
 import {
@@ -720,14 +720,16 @@ export class Hud {
             state.research.why ? `<br><small>${escapeHtml(state.research.why)}</small>` : ''
           }${bar(state.research.progress, SKILLS[current].ideaCost)}`
         : needsResearch(state)
-          ? '💭 Ils se demandent quoi chercher maintenant…'
+          ? '💭 Ils se demandent quoi faire maintenant…'
         : quest
           ? `${QUEST_LEADS[quest.kind ?? 'invention']} <strong>${escapeHtml(quest.name)}</strong><br><small>${escapeHtml(quest.desc)}${
               quest.kind === 'colony' ? '' : ` · ${EFFECT_LABELS[quest.effect]}`
             }</small>${bar(quest.progress, quest.cost)}`
           : knows(state, 'writing')
             ? '🧭 L’Histoire a commencé : ils choisissent leur prochaine voie…'
-            : '💡 Ils n’ont plus d’idées à creuser seuls. À toi de les guider !') + historyHtml(state),
+            : state.led
+              ? '💭 Ils cherchent leur propre voie…'
+              : '💡 Ils n’ont plus d’idées à creuser seuls. À toi de les guider !') + historyHtml(state),
     );
 
     this.set(this.teachable, this.teachableHtml(state));
@@ -1225,6 +1227,7 @@ function personHtml(state: GameState, s: Settler): string {
       ? `<div class="row"><span class="glyph">🧓</span><div><strong>Parmi les anciens du village</strong><p>Cheveux blancs et longue mémoire : laisse les lourdes charges aux plus jeunes, et raconte le passé aux petits.</p><p class="bonus">Ses idées comptent pour ${ELDER_WISDOM}, et les enfants grandissent plus vite à ses côtés.</p></div></div>`
       : '',
     `<div class="row" title="${escapeHtml(trait.bonus)}"><span class="glyph">${trait.emoji}</span><div><strong>${escapeHtml(trait.label)}</strong><p>${escapeHtml(trait.desc)}</p><p class="bonus">${escapeHtml(trait.bonus)}</p></div></div>`,
+    `<div class="row"><span class="glyph">${DREAMS[s.dream].emoji}</span><div><strong>${escapeHtml(DREAMS[s.dream].label)}</strong><p>${escapeHtml(DREAMS[s.dream].desc)}</p><p class="bonus">${s.fulfilled ? '✨ Ce rêve s’est réalisé.' : `Son rêve : ${escapeHtml(DREAMS[s.dream].goal)}`}</p></div></div>`,
     craft
       ? `<div class="row"><span class="glyph">${craft.emoji}</span><div><strong>${escapeHtml(craft.title)}</strong><p>${escapeHtml(craft.desc)}</p><p class="bonus">Un peu plus d’aisance dans cet ouvrage, qui l’attire avant les autres.</p></div></div>`
       : `<div class="row"><span class="glyph">${child ? '🧸' : '🌱'}</span><div><strong>${child ? 'Pas encore de métier' : 'Touche-à-tout'}</strong><p>${child ? 'Joue, et regarde faire les grands.' : 'Son métier viendra de ce que ses mains feront le plus.'}</p></div></div>`,

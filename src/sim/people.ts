@@ -1,4 +1,4 @@
-import type { GameState, GatherSource, ResourceKind, Settler, TraitId, WorkKind } from './types';
+import type { DreamId, GameState, GatherSource, ResourceKind, Settler, TraitId, WorkKind } from './types';
 
 /**
  * What makes a settler someone: a character, a craft that grows out of what
@@ -115,6 +115,78 @@ type Scalar = Exclude<keyof TraitEffect, 'work'>;
 /** A settler's multiplier for one aspect of the game; 1 when their character has no say in it. */
 export function traitFactor(s: Settler, key: Scalar): number {
   return TRAITS[s.trait].effect[key] ?? 1;
+}
+
+// ------------------------------------------------------------- aspirations
+
+export interface DreamDef {
+  /** Invariable in gender, like the trait labels. */
+  label: string;
+  emoji: string;
+  /** What they long for, in their own terms. */
+  desc: string;
+  /** What will have made it come true, told to the player. */
+  goal: string;
+  /** The memory they keep of the day it came true. */
+  memory: string;
+}
+
+/**
+ * What each settler longs for. A dream changes no number of the village: it
+ * says who they are (to the player and to the LLM that speaks for them),
+ * draws them to what they love, and makes them happy the day it comes true.
+ */
+export const DREAMS: Record<DreamId, DreamDef> = {
+  explorer: { label: 'Rêve d’horizons', emoji: '🧭', desc: 'Veut voir ce qu’il y a derrière la colline, puis derrière la suivante.', goal: 'Partir en exploration et en revenir.', memory: 'A vu de ses yeux des terres que nul ne connaissait' },
+  builder: { label: 'Rêve de bâtir', emoji: '🏗️', desc: 'Voudrait laisser derrière soi quelque chose qui tienne debout.', goal: 'Devenir bâtisseur du village.', memory: 'Ses mains ont bâti ce que le village habite' },
+  sage: { label: 'Rêve de comprendre', emoji: '📚', desc: 'Se demande pourquoi, pour tout, tout le temps.', goal: 'Voir son peuple apprendre à écrire.', memory: 'A vu ses pensées tenir dans des signes' },
+  parent: { label: 'Rêve d’une grande famille', emoji: '👶', desc: 'S’imagine déjà entouré de petits qui courent partout.', goal: 'Avoir un enfant.', memory: 'Sa maison est pleine de rires d’enfant' },
+  keeper: { label: 'Rêve de sacré', emoji: '🕯️', desc: 'Sent que le monde est plus grand que ce qu’on en voit.', goal: 'Voir son peuple se donner une croyance.', memory: 'A trouvé les mots pour ce qui le dépasse' },
+  gardener: { label: 'Rêve de terre', emoji: '🌾', desc: 'Aime voir pousser ce qu’on a semé.', goal: 'Vivre des champs ou des buissons.', memory: 'La terre lui a rendu ce qu’on lui a confié' },
+  singer: { label: 'Rêve de chansons', emoji: '🎶', desc: 'Fredonne en travaillant, et voudrait que tout le monde reprenne en chœur.', goal: 'Voir le village se raconter des histoires le soir.', memory: 'A chanté devant tout le village réuni' },
+  friend: { label: 'Rêve d’être deux', emoji: '🤝', desc: 'Ne veut laisser personne seul, à commencer par soi.', goal: 'Trouver quelqu’un avec qui partager sa vie.', memory: 'N’est plus jamais seul le soir' },
+};
+
+export const DREAM_IDS = Object.keys(DREAMS) as DreamId[];
+
+/** The dream a settler is born with: drawn from who they are, without touching the village's dice. */
+export function dreamOf(seed: number, id: number): DreamId {
+  let h = (Math.imul(seed | 0, 0x9e3779b1) ^ Math.imul(id | 0, 0x85ebca6b)) >>> 0;
+  h ^= h >>> 15;
+  h = Math.imul(h, 0xc2b2ae35) >>> 0;
+  h ^= h >>> 13;
+  return DREAM_IDS[(h >>> 0) % DREAM_IDS.length] as DreamId;
+}
+
+/** Whether life has given a settler what they longed for. Exploring is granted by whoever sends them out. */
+export function dreamCameTrue(state: GameState, s: Settler): boolean {
+  switch (s.dream) {
+    case 'builder':
+      return s.craft === 'build';
+    case 'gardener':
+      return s.craft === 'farm' || s.craft === 'forage';
+    case 'parent':
+      return childrenOf(state, s).length > 0;
+    case 'friend':
+      return s.partner !== null;
+    case 'keeper':
+      return state.belief !== null;
+    case 'sage':
+      return state.known.includes('writing');
+    case 'singer':
+      return state.known.includes('storytelling');
+    default:
+      return false;
+  }
+}
+
+/** The day a dream comes true: a memory for life and a lighter heart. Returns false when it already had. */
+export function fulfil(s: Settler): boolean {
+  if (s.fulfilled) return false;
+  s.fulfilled = true;
+  remember(s, DREAMS[s.dream].memory);
+  s.mood = Math.min(100, s.mood + 8);
+  return true;
 }
 
 // ------------------------------------------------------------------ crafts
@@ -270,8 +342,10 @@ export function quote(text: string, max = 60): string {
  * character comes from their id, not from the random generator: loading a save
  * must not change the course of the world.
  */
-export function backfillSettler(s: Settler): void {
+export function backfillSettler(s: Settler, seed = 0): void {
   if (!(s.trait in TRAITS)) s.trait = TRAIT_IDS[Math.abs(s.id | 0) % TRAIT_IDS.length] as TraitId;
+  if (!(s.dream in DREAMS)) s.dream = dreamOf(seed, s.id);
+  if (s.fulfilled !== true) delete s.fulfilled;
   const work = emptyWork();
   if (s.work && typeof s.work === 'object') {
     for (const kind of WORK_KINDS) if (Number.isFinite(s.work[kind])) work[kind] = s.work[kind];

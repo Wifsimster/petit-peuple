@@ -106,12 +106,13 @@ Tout le paramétrage se fait depuis le menu (« Paramètres »), jamais pendant 
 Le LLM ne décide jamais des règles : il comprend ta phrase, parle pour les colons, nomme et
 imagine ; le jeu vérifie prérequis, coûts et effets, toujours pris dans des listes fermées.
 
-## Une progression calée sur l'archéologie
+## Des savoirs datés, un chemin libre
 
-Jusqu'à l'écriture, l'ordre des savoirs suit ce que l'on sait des premiers âges. Chaque carte
-porte sa période, sa date, le fait qui la fonde et un lien vers sa source
-(`src/sim/catalog.ts`, `src/sim/sources.ts`). Les 32 fiches ont été recoupées en ligne ; ce qui
-reste débattu est dit comme tel.
+Les 32 savoirs du catalogue viennent de l'archéologie : chaque carte porte sa période, sa date, le
+fait qui la fonde et un lien vers sa source (`src/sim/catalog.ts`, `src/sim/sources.ts`). Les fiches
+ont été recoupées en ligne ; ce qui reste débattu est dit comme tel. Leurs prérequis restent la
+règle (pas de cuisson sans feu), mais **l'ordre et le choix appartiennent au peuple** : voir
+« Le peuple choisit sa voie dès le premier jour ».
 
 | Période | Savoirs |
 | --- | --- |
@@ -195,34 +196,43 @@ ouvre une interface dédiée, par le bouton en haut à droite ou en cliquant sur
 **Le peuple se nomme lui-même**, puis se renomme à chaque grande étape : premiers mots, langage
 articulé, agriculture, écriture.
 
-## Après l'écriture, le LLM prend la main
+## Le peuple choisit sa voie dès le premier jour
 
-Le catalogue historique épuisé, le peuple choisit lui-même sa voie. Une direction peut être une
-invention, une coutume, un **bâtiment** qu'ils construisent vraiment (neuf formes dessinées :
-tour, marché, forge, grande salle, bibliothèque, puits, ponton, statue, jardin), ou la fondation
-d'un **village-fille** : le départ de quelques **pionniers**. Noms et descriptions sont libres ;
-forme, spécialité et effet viennent de listes fermées. Sans LLM, le jeu suit ses propres listes.
+À chaque carrefour (rien en cours), le LLM décide seul, en une requête, sans bloquer le jeu :
+**apprendre** l'un des savoirs à sa portée, ou **entreprendre quelque chose de son cru** qui n'est
+sur aucune liste : une invention, une coutume, un **bâtiment** qu'ils construisent vraiment (neuf
+formes dessinées : tour, marché, forge, grande salle, bibliothèque, puits, ponton, statue, jardin ;
+il faut savoir s'abriter), ou la fondation d'un **village-fille** par quelques **pionniers**. Il
+reçoit leur situation, leurs soucis, leur croyance, le visage de leur civilisation et **ce dont
+rêvent ses membres**. Noms et descriptions sont libres ; forme, spécialité, effet et axe viennent
+de listes fermées.
+
+- Avant l'écriture, une entreprise de leur cru coûte à peu près ce que coûte le savoir le plus
+  proche ; après, chaque nouvelle coûte 20 % de plus que la précédente (à partir de 350 idées).
+- Si le LLM se tait une minute de jeu, ou sans LLM, le jeu choisit : le premier savoir à portée,
+  puis, une fois l'écriture acquise, ses propres listes.
 
 ![Le village-fille et sa caravane](village-fille.png)
 
-## Une civilisation complète, sur huit axes
+## Le visage d'une civilisation, sur huit axes
 
-Religion, politique, démographie, techniques, sciences, économie, arts et lettres, société et droit :
-chaque axe a sa colonne vertébrale historique de douze étapes, de la préhistoire à aujourd'hui
-(`src/sim/axes.ts`, 96 étapes datées et sourcées, où les désaccords entre spécialistes sont dits).
+Religion, politique, démographie, techniques, sciences, économie, arts et lettres, société et droit.
+Les axes sont un **portrait**, pas une route à suivre : il n'y a ni étape imposée, ni total à atteindre.
 
-- **Jusqu'à l'écriture**, un axe avance avec les savoirs acquis : rites → sanctuaires de pierre → temples
-  pour la religion, bandes → villages → chefferies → cités-États → royaumes pour la politique…
-- **Après l'écriture**, le peuple mène : chaque invention, coutume ou édifice qu'il entreprend appartient
-  à un axe (choisi par le LLM dans une liste fermée) et le fait avancer d'un pas, sous le nom qu'il lui a
-  donné. L'étape historique du même rang reste affichée en écho : « dans notre histoire, à ce point :
-  Monnaie frappée (VIIe s. av. J.-C.) ».
-- **Sans LLM**, le peuple suit la colonne historique, en commençant par l'axe le plus en retard.
-- **Le créateur** peut encourager un axe (20 ✨) : la prochaine entreprise ira de ce côté.
-- **Un axe négligé** (quatre pas de retard) inquiète le peuple, qui le dit au journal et au sanctuaire.
+- Chaque savoir appris et chaque invention, coutume ou édifice de leur cru compte pour **un pas**
+  sur son axe, sous son propre nom (`SKILL_AXIS` pour les savoirs, l'axe choisi par le LLM pour le reste).
+- Les barres comparent les axes entre eux : le panneau dit vers quoi le peuple penche. Un peuple
+  de chanteurs et un peuple de maçons sont deux civilisations entières.
+- **Le créateur** peut attirer leur regard vers un axe (20 ✨), dès le premier jour. Ils restent libres.
+- **Sans LLM**, le jeu puise dans 96 étapes datées et sourcées de notre histoire (`src/sim/axes.ts`).
 
-Le panneau 🌍 « Civilisation » montre les huit axes, la route parcourue et la preuve de chaque étape.
-Religions et régimes y sont décrits comme des institutions et des pratiques, sans classement.
+## Des colons qui ont chacun leur rêve
+
+En plus de son caractère (huit tempéraments, hérités des parents sept fois sur dix), chaque colon
+naît avec une **aspiration** tirée au hasard : horizons, bâtir, comprendre, grande famille, sacré,
+terre, chansons, être deux. Elle figure sur sa fiche, dans ce que le LLM sait de lui quand il parle,
+et dans ce que l'esprit du peuple sait de ses membres quand il choisit sa voie. Le jour où la vie la
+lui donne, il en garde un souvenir, le journal le dit et son humeur monte (`src/sim/people.ts`).
 
 ## Du campement à la mégalopole
 

@@ -55,7 +55,7 @@ export function deserialize(json: string): GameState | null {
   state.away = false;
   // Whether a mind leads is for the running game to say, never for a file.
   delete state.led;
-  for (const settler of state.settlers) backfillSettler(settler);
+  for (const settler of state.settlers) backfillSettler(settler, state.seed);
   // History: their own buildings, their annals, the daughter village.
   backfillHistory(state);
   backfillCiv(state);

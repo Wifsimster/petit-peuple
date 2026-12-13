@@ -14,7 +14,7 @@ import { Renderer } from './render/renderer';
 import { applyCommunion, applyIntent, awake, sanctuaryListener } from './sim/creator';
 import { bootSaves, newWorld, startSaves } from './save/saves';
 import { catchUp, clearStorage, fastForward, loadFromStorage, saveToStorage } from './sim/save';
-import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, needsResearch, researchable, chooseResearch, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
+import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, atCrossroads, researchable, chooseResearch, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
 import { SKILLS, TOOLS, MANNA } from './sim/catalog';
 import { bless, steer } from './sim/realm';
 import type { GameEvent, GameState, Settler } from './sim/types';
@@ -191,21 +191,22 @@ async function findIdentity(): Promise<void> {
   }
 }
 
-/** Before history, what they look for next is theirs to decide too: the LLM picks among what they could find, the game only when it stays silent. */
+/** From the first day, what they do next is theirs to decide: the LLM picks a subject within their reach or undertakes something of its own; the game only when it stays silent. */
 let pondering = false;
 let ponderedAt = 0;
 async function chooseSubject(): Promise<void> {
   state.led = started && !!mind.model && !mind.capped && !document.hidden;
   // One question per need, and never two in a row: a mind that gave no usable answer is not asked again at once.
-  if (pondering || !state.led || mind.busy || !needsResearch(state) || performance.now() - ponderedAt < 20_000) return;
+  if (pondering || !state.led || mind.busy || !atCrossroads(state) || performance.now() - ponderedAt < 20_000) return;
   const options = researchable(state);
-  if (options.length < 2) return;
   pondering = true;
   ponderedAt = performance.now();
   const world = state;
   try {
-    const pick = await mind.research(world, options);
-    if (pick && world === state && needsResearch(world)) chooseResearch(world, pick.id, 'llm', pick.why);
+    const pick = await mind.path(world, options);
+    if (!pick || world !== state || !atCrossroads(world)) return;
+    if ('learn' in pick) chooseResearch(world, pick.learn.id, 'llm', pick.learn.why);
+    else if (!proposeQuest(world, pick.idea) && needsDirection(world)) proposeFallback(world);
   } finally {
     pondering = false;
   }
@@ -214,7 +215,8 @@ async function chooseSubject(): Promise<void> {
 /** History has begun and nothing is being pursued: the LLM leads, the game's own list stands in without one. */
 let choosing = false;
 async function chooseDirection(): Promise<void> {
-  if (choosing || !needsDirection(state)) return;
+  // With a mind of their own, `chooseSubject` settles every crossroads; this is the game standing in.
+  if (choosing || pondering || state.led || !needsDirection(state)) return;
   choosing = true;
   const world = state;
   try {

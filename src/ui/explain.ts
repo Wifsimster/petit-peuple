@@ -1,4 +1,4 @@
-import { AXES, AXIS_DEFS, AXIS_STAGES, type AxisId, type AxisStage } from '../sim/axes';
+import { AXES, AXIS_DEFS, AXIS_STAGES, type AxisStage } from '../sim/axes';
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS } from '../sim/catalog';
 import { MONUMENTS } from '../sim/history';
 import { knows } from '../sim/sim';
@@ -25,18 +25,16 @@ export interface Topic {
 
 const BY: Record<Invention['by'], string> = { llm: 'Imaginé par ton peuple.', game: 'Trouvé par ton peuple.', creator: 'Né d’une idée que tu leur as soufflée.' };
 
-function echo(axis: AxisId | undefined, state: GameState, name: string): { stage: AxisStage; own: boolean } | null {
-  if (!axis) return null;
-  const step = state.civ.steps.find((s) => s.axis === axis && s.name === name);
-  const stage = step ? AXIS_STAGES[axis][step.index] : undefined;
-  return stage ? { stage, own: stage.name.toLowerCase() !== name.toLowerCase() } : null;
+/** What our own history did under the same name, when it did: a game without an LLM borrows from it. */
+function record(name: string): AxisStage | undefined {
+  return AXES.flatMap((a) => AXIS_STAGES[a]).find((s) => s.name.toLowerCase() === name.toLowerCase());
 }
 
-function own(state: GameState, item: Invention, emoji: string, kind: string, extra: string[] = []): Topic {
+function own(item: Invention, emoji: string, kind: string, extra: string[] = []): Topic {
   const topic: Topic = { emoji, title: item.name, kind, lines: [item.desc, `Ce que cela change : ${EFFECT_LABELS[item.effect]}.`, ...extra, BY[item.by]] };
-  const e = echo(item.axis, state, item.name);
+  const e = record(item.name);
   if (item.axis) topic.lines.push(`Axe de leur civilisation : ${AXIS_DEFS[item.axis].emoji} ${AXIS_DEFS[item.axis].name}.`);
-  if (e) topic.fact = { when: e.own ? `Dans notre histoire, à ce point : ${e.stage.name} (${e.stage.date})` : e.stage.date, text: e.stage.fact, source: e.stage.source };
+  if (e) topic.fact = { when: `Dans notre histoire : ${e.date}`, text: e.fact, source: e.source };
   return topic;
 }
 
@@ -65,10 +63,10 @@ function candidates(state: GameState): Array<[string, () => Topic]> {
     out.push([t.name, () => ({ emoji: t.emoji, title: t.name, kind: 'Outil offert', lines: [t.desc, 'Un cadeau du créateur : ils ne le fabriquent pas eux-mêmes, tu le leur donnes contre de l’inspiration.'] })]);
   }
   out.push(['manne', () => ({ emoji: '🍞', title: 'Manne', kind: 'Miracle', lines: [`${MANNA.food} rations tombent du ciel, pour les jours où les paniers sont vides.`, `Elle te coûte ${MANNA.inspirationCost} ✨ d’inspiration.`] })]);
-  for (const i of state.inventions) out.push([i.name, () => own(state, i, '💡', 'Invention de ton peuple')]);
-  for (const c of state.customs) out.push([c.name, () => own(state, c, '🌿', 'Coutume', ['Une coutume agit à demi-force, mais elle s’adopte vite et tout le monde la suit.'])]);
+  for (const i of state.inventions) out.push([i.name, () => own(i, '💡', 'Invention de ton peuple')]);
+  for (const c of state.customs) out.push([c.name, () => own(c, '🌿', 'Coutume', ['Une coutume agit à demi-force, mais elle s’adopte vite et tout le monde la suit.'])]);
   for (const w of [...state.works, ...state.buildings.flatMap((b) => (b.monument ? [b.monument] : []))]) {
-    out.push([w.name, () => own(state, w, MONUMENTS[w.shape].emoji, `Édifice (${MONUMENTS[w.shape].label.toLowerCase()})`)]);
+    out.push([w.name, () => own(w, MONUMENTS[w.shape].emoji, `Édifice (${MONUMENTS[w.shape].label.toLowerCase()})`)]);
   }
   for (const axis of AXES) {
     for (const stage of AXIS_STAGES[axis]) {

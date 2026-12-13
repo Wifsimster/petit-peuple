@@ -93,6 +93,7 @@ describe('buildings of their own', () => {
 
   it('turns a building direction into plans, then into a building that serves', () => {
     const state = createGame(5);
+    state.known.push('writing');
     expect(proposeQuest(state, TOWER)).toBe(true);
     // A building asks for fewer ideas than an invention: the rest is paid in wood, stone and work.
     expect(state.quest).toMatchObject({ kind: 'building', shape: 'tower', effect: 'ideas', cost: 210 });
@@ -132,6 +133,7 @@ describe('buildings of their own', () => {
 
   it('keeps the name and picks from its own lists whatever else is asked', () => {
     const state = createGame(5);
+    state.known.push('writing');
     const odd = { kind: 'building', name: 'Pyramide', desc: 'Très haute.', effect: 'gold', shape: 'pyramid', by: 'llm' } as unknown as Direction;
     expect(planDirection(state, odd)).toMatchObject({ kind: 'building', effect: 'ideas', shape: DEFAULT_SHAPE.ideas });
     // A known effect with no drawing gets the drawing that fits it.
@@ -147,6 +149,7 @@ describe('buildings of their own', () => {
 
   it('never gives two things the same name, and asks more each time', () => {
     const state = createGame(5);
+    state.known.push('writing');
     conclude(state, TOWER);
     expect(proposeQuest(state, { ...TOWER, name: 'tour du guet', kind: 'custom' })).toBe(false);
     expect(proposeQuest(state, { name: 'Cerf-volant', desc: 'Il porte les messages.', effect: 'carry', by: 'llm' })).toBe(true);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseDirection } from '../src/llm/mind';
 import { AXES, AXIS_STAGES } from '../src/sim/axes';
 import { SKILL_IDS } from '../src/sim/catalog';
-import { ENCOURAGE_COST, TENSION_GAP, advanceAxis, backboneIdea, civLines, echoOf, encourage, laggingAxis, markedLevel, resolveAxis, stepAt, syncAxes, tension, tickCiv } from '../src/sim/civ';
+import { ENCOURAGE_COST, SKILL_AXIS, advanceAxis, backboneIdea, civLines, encourage, laggingAxis, leanings, resolveAxis, syncAxes } from '../src/sim/civ';
 import { deserialize, serialize } from '../src/sim/save';
 import { addIdeas, createGame, proposeFallback, proposeQuest } from '../src/sim/sim';
 import type { GameEvent, GameState } from '../src/sim/types';
@@ -10,29 +10,29 @@ import type { GameEvent, GameState } from '../src/sim/types';
 function literate(seed = 3): GameState {
   const state = createGame(seed);
   state.known = [...SKILL_IDS];
-  syncAxes(state, true);
+  syncAxes(state);
   return state;
 }
 
 describe('the axes of a civilisation', () => {
-  it('start at nothing, and follow what is known', () => {
+  it('start at nothing, and count what the people come to know', () => {
     const state = createGame(1);
     expect(AXES.every((a) => state.civ.levels[a] === 0)).toBe(true);
-    state.known.push(...AXIS_STAGES.technology[0]!.marks);
+    state.known.push('stone_tools', 'ritual');
     syncAxes(state);
-    expect(state.civ.levels.technology).toBe(markedLevel('technology', (id) => state.known.includes(id)));
-    expect(state.civ.levels.technology).toBeGreaterThan(0);
-    expect(state.log.some((l) => l.text.includes(AXIS_STAGES.technology[0]!.name))).toBe(true);
+    expect(state.civ.levels[SKILL_AXIS.stone_tools]).toBe(1);
+    expect(state.civ.levels.religion).toBe(1);
+    expect(state.civ.steps.map((s) => s.skill)).toEqual(['stone_tools', 'ritual']);
+    syncAxes(state);
+    expect(state.civ.steps).toHaveLength(2);
   });
 
-  it('have reached every stage tied to a skill once everything is known', () => {
+  it('are a portrait with no end: every skill is a step, and nothing caps an axis', () => {
     const state = literate();
-    for (const axis of AXES) {
-      const marked = AXIS_STAGES[axis].filter((s) => s.marks.length).length;
-      expect(state.civ.levels[axis], axis).toBe(marked);
-      // The stages tied to skills come first on every axis: nothing is skipped.
-      expect(AXIS_STAGES[axis].slice(0, marked).every((s) => s.marks.length > 0), axis).toBe(true);
-    }
+    expect(AXES.reduce((n, a) => n + state.civ.levels[a], 0)).toBe(SKILL_IDS.length);
+    for (let i = 0; i < 30; i++) advanceAxis(state, { name: `Chant ${i}`, desc: 'x', by: 'llm', axis: 'culture' });
+    expect(state.civ.levels.culture).toBeGreaterThan(30);
+    expect(leanings(state)).toEqual(['culture']);
   });
 
   it('take a step when the people achieve something of their own', () => {
@@ -42,12 +42,13 @@ describe('the axes of a civilisation', () => {
     expect(state.quest?.axis).toBe('economy');
     addIdeas(state, 1e7, [] as GameEvent[]);
     expect(state.civ.levels.economy).toBe(before + 1);
-    const step = stepAt(state, 'economy', before)!;
+    const step = state.civ.steps[state.civ.steps.length - 1]!;
     expect(step.name).toBe('Jetons de cuivre');
-    expect(echoOf(step)?.name).toBe(AXIS_STAGES.economy[before]!.name);
+    expect(step.index).toBe(before);
+    expect(step.skill).toBeUndefined();
   });
 
-  it('send an undertaking without an axis to the one left behind', () => {
+  it('send an undertaking without an axis to the least trodden one', () => {
     const state = literate();
     const behind = laggingAxis(state);
     expect(resolveAxis(state, 'nonsense')).toBe(behind);
@@ -56,21 +57,17 @@ describe('the axes of a civilisation', () => {
     expect(state.quest?.axis).toBe(behind);
   });
 
-  it('follow the record when nobody leads, one axis after the other', () => {
+  it('borrow from the record when nobody leads, never twice the same thing', () => {
     const state = literate();
-    const idea = backboneIdea(state)!;
-    expect(idea.name).toBe(AXIS_STAGES[idea.axis!][state.civ.levels[idea.axis!]]!.name);
     const names: string[] = [];
     for (let i = 0; i < 16; i++) {
-      state.quest = null;
       const stage = backboneIdea(state)!;
+      expect(AXIS_STAGES[stage.axis!].some((s) => s.name === stage.name && !s.marks.length)).toBe(true);
       names.push(stage.name);
       advanceAxis(state, stage);
     }
     expect(new Set(names).size).toBe(16);
-    const levels = AXES.map((a) => state.civ.levels[a]);
-    expect(Math.max(...levels) - Math.min(...levels)).toBeLessThanOrEqual(2);
-    // The game's own choice of direction is that same stage.
+    // The game's own choice of direction is one of those.
     const fresh = literate();
     fresh.works = [{ name: 'a', desc: 'b', effect: 'ideas', by: 'game', shape: 'tower' }, { name: 'c', desc: 'd', effect: 'ideas', by: 'game', shape: 'tower' }];
     proposeFallback(fresh);
@@ -88,22 +85,10 @@ describe('the axes of a civilisation', () => {
     expect(civLines(state)).toContain('"culture"');
     advanceAxis(state, { name: 'Chants gravés', desc: 'x', by: 'llm', axis: 'culture' });
     expect(state.civ.wish).toBeNull();
-    // Before writing the people follow the record: there is nothing to steer yet.
-    expect(encourage(createGame(2), 'culture').ok).toBe(false);
-  });
-
-  it('worry aloud about an axis left far behind', () => {
-    const state = literate();
-    expect(tension(state)).toBeNull();
-    const behind = laggingAxis(state);
-    for (const axis of AXES) if (axis !== behind) state.civ.levels[axis] = state.civ.levels[behind] + TENSION_GAP;
-    expect(tension(state)).toBe(behind);
-    state.time = 30 * 240;
-    const chat = state.chat.length;
-    tickCiv(state);
-    expect(state.chat.length).toBe(chat + 1);
-    tickCiv(state);
-    expect(state.chat.length).toBe(chat + 1);
+    // From the first day: the creator may draw their eye before they know anything.
+    const young = createGame(2);
+    young.inspiration = ENCOURAGE_COST;
+    expect(encourage(young, 'culture').ok).toBe(true);
   });
 
   it('survive a save, and mend an old one', () => {
@@ -115,7 +100,8 @@ describe('the axes of a civilisation', () => {
     delete old.civ;
     const mended = deserialize(JSON.stringify(old))!;
     expect(mended.civ.levels.politics).toBe(state.civ.levels.politics - 1);
-    expect(mended.civ.steps).toEqual([]);
+    expect(mended.civ.steps.every((s) => s.skill)).toBe(true);
+    expect(mended.civ.steps).toHaveLength(SKILL_IDS.length);
   });
 
   it('are read from what the model answers', () => {
@@ -138,7 +124,6 @@ describe('explaining a line of the journal', () => {
     addIdeas(state, 1e7, [] as GameEvent[]);
     const topic = topicOf(state, 'Ils ont inventé : Jetons de cuivre !')!;
     expect(topic.kind).toContain('Invention');
-    expect(topic.fact?.when).toContain('Dans notre histoire');
     const skill = topicOf(state, 'Ils ont découvert seuls : Protolangage !')!;
     expect(skill.fact?.source?.url).toMatch(/^https?:/);
   });
@@ -191,9 +176,85 @@ describe('choosing what to look for', () => {
     expect(parseResearch('rien', options)).toBeNull();
   });
 
+  it('lets them undertake something of their own from the first day', async () => {
+    const { step, undertakingPrice, atCrossroads, needsResearch } = await import('../src/sim/sim');
+    const { parsePath, dreamsLine } = await import('../src/llm/mind');
+    const state = ready();
+    expect(atCrossroads(state)).toBe(true);
+    // Before writing, a thing of their own costs about what the knowledge within reach costs.
+    expect(undertakingPrice(state)).toBeLessThan(60);
+    const choice = parsePath('{"kind":"custom","name":"Chant du matin","desc":"Ils saluent le soleil en chantant.","effect":"mood","axis":"culture"}', ['gather_wood']);
+    expect(choice && 'idea' in choice && proposeQuest(state, { ...choice.idea, by: 'llm' })).toBe(true);
+    // The game does not push a subject of its own on top of theirs.
+    expect(needsResearch(state)).toBe(false);
+    for (let i = 0; i < 50; i++) step(state, 0.1, []);
+    expect(state.research.id).toBeNull();
+    addIdeas(state, 1e6, [] as GameEvent[]);
+    expect(state.customs.some((c) => c.name === 'Chant du matin')).toBe(true);
+    expect(state.civ.levels.culture).toBe(1);
+    // A tower asked for by people who cannot raise a hut becomes something they work out.
+    expect(proposeQuest(state, { kind: 'building', shape: 'tower', name: 'Tour du ciel', desc: 'Très haute.', effect: 'ideas', by: 'llm' })).toBe(true);
+    expect(state.quest?.kind).toBeUndefined();
+    expect(dreamsLine(state)).toContain('Ce dont rêvent ses membres');
+  });
+
+  it('reads a path of either kind from what the model answers', async () => {
+    const { parsePath } = await import('../src/llm/mind');
+    const options = ['gather_wood', 'fire'] as const;
+    expect(parsePath('{"kind":"learn","id":"fire","why":"Ils ont froid."}', options)).toEqual({ learn: { id: 'fire', why: 'Ils ont froid.' } });
+    expect(parsePath('{"id":"gather_wood","why":"x"}', options)).toMatchObject({ learn: { id: 'gather_wood' } });
+    expect(parsePath('{"kind":"learn","id":"writing"}', options)).toBeNull();
+    expect(parsePath('{"kind":"invention","name":"Danse de la pluie","desc":"Ils dansent.","effect":"food"}', [])).toMatchObject({ idea: { name: 'Danse de la pluie' } });
+    expect(parsePath('rien du tout', options)).toBeNull();
+  });
+
+  it('keeps the price of history where it was, whatever they did before writing', async () => {
+    const { undertakingPrice, step } = await import('../src/sim/sim');
+    const state = createGame(9);
+    state.known = SKILL_IDS.filter((id) => id !== 'writing');
+    for (let i = 0; i < 5; i++) state.inventions.push({ name: `Avant ${i}`, desc: 'x', effect: 'mood', by: 'llm' });
+    state.known.push('writing');
+    for (let i = 0; i < 20; i++) step(state, 0.1, []);
+    expect(state.civ.dawn).toBe(5);
+    expect(Math.round(undertakingPrice(state))).toBe(350);
+  });
+
   it('never loads a save as led by a mind', () => {
     const state = ready();
     state.led = true;
     expect(deserialize(serialize(state))!.led).toBeUndefined();
+  });
+});
+
+describe('what each settler longs for', () => {
+  it('is theirs from birth, varied, and costs the village no dice', async () => {
+    const { dreamOf, DREAM_IDS } = await import('../src/sim/people');
+    const state = createGame(11);
+    expect(state.settlers.every((s) => DREAM_IDS.includes(s.dream))).toBe(true);
+    expect(createGame(11).settlers.map((s) => s.dream)).toEqual(state.settlers.map((s) => s.dream));
+    const drawn = new Set(Array.from({ length: 200 }, (_, id) => dreamOf(11, id)));
+    expect(drawn.size).toBe(DREAM_IDS.length);
+  });
+
+  it('comes true once, with a memory and a line in the journal', async () => {
+    const { step } = await import('../src/sim/sim');
+    const state = createGame(11);
+    const s = state.settlers[0]!;
+    s.dream = 'keeper';
+    for (let i = 0; i < 20; i++) step(state, 0.1, []);
+    expect(s.fulfilled).toBeUndefined();
+    state.belief = { name: 'Le Grand Feu', desc: 'x' } as GameState['belief'];
+    for (let i = 0; i < 20; i++) step(state, 0.1, []);
+    expect(s.fulfilled).toBe(true);
+    expect(s.memory.some((m) => m.includes('ce qui le dépasse'))).toBe(true);
+    expect(state.log.filter((l) => l.text.includes('voit son rêve se réaliser') && l.text.includes(s.name))).toHaveLength(1);
+  });
+
+  it('is given to the settlers of an older save', () => {
+    const state = createGame(11);
+    const raw = JSON.parse(serialize(state)) as { settlers: Array<Record<string, unknown>> };
+    for (const s of raw.settlers) delete s.dream;
+    const back = deserialize(JSON.stringify(raw))!;
+    expect(back.settlers.map((s) => s.dream)).toEqual(state.settlers.map((s) => s.dream));
   });
 });

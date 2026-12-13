@@ -68,6 +68,9 @@ export type TraitId = 'curious' | 'greedy' | 'dreamer' | 'brave' | 'chatty' | 'c
  * The kinds of work a settler can be known for. Their craft is simply the one
  * they did most: nobody is assigned a job.
  */
+/** What a settler dreams of: their own aspiration, besides their character. */
+export type DreamId = 'explorer' | 'builder' | 'sage' | 'parent' | 'keeper' | 'gardener' | 'singer' | 'friend';
+
 export type WorkKind = 'forage' | 'wood' | 'stone' | 'farm' | 'fish' | 'build' | 'shrine';
 
 export interface Settler {
@@ -94,6 +97,10 @@ export interface Settler {
   facing: 1 | -1;
   cold: boolean;
   trait: TraitId;
+  /** What they long for. */
+  dream: DreamId;
+  /** True once life gave it to them. */
+  fulfilled?: boolean;
   /** What they have become known for, once they did enough of it; null for children and jacks of all trades. */
   craft: WorkKind | null;
   /** Work completed, by kind: the craft emerges from these counts. */

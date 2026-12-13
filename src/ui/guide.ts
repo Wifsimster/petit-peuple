@@ -16,7 +16,7 @@ const POINTS: ReadonlyArray<[string, string, string]> = [
   ['🌱', 'Tu es leur créatrice, ou leur créateur.', 'Deux petits êtres viennent de naître. Ils ne savent rien : c’est toi qui leur transmets leurs premiers savoirs.'],
   ['✨', 'Ta seule monnaie est l’inspiration.', 'Elle monte toute seule. Tu la dépenses pour enseigner un savoir, offrir un outil ou faire un petit miracle quand ils sont bloqués.'],
   ['🏡', 'Ils vivent leur vie sans toi.', 'Ils cueillent, bâtissent, ont des enfants, cherchent par eux-mêmes. Plus ils en savent, moins tu as à faire : tu peux les laisser et revenir.'],
-  ['📜', 'Leur histoire suit la nôtre, puis devient la leur.', 'De la pierre taillée à l’écriture, chaque étape vient de l’archéologie. Ensuite, ils choisissent seuls leur route, fondent des villes, se donnent un nom et une croyance.'],
+  ['📜', 'Leur histoire est la leur.', 'Dès le premier jour, ils choisissent quoi apprendre et quoi inventer : aucun peuple ne ressemble au précédent. Chacun a son caractère et ses rêves ; ils fondent des villes, se donnent un nom et une croyance.'],
 ];
 
 let wished = false;
