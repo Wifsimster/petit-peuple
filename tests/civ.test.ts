@@ -143,3 +143,57 @@ describe('explaining a line of the journal', () => {
     expect(skill.fact?.source?.url).toMatch(/^https?:/);
   });
 });
+
+describe('choosing what to look for', () => {
+  const ready = (): GameState => {
+    const state = createGame(5);
+    state.known.push('forage');
+    return state;
+  };
+
+  it('is the game\'s business when nobody thinks for them', async () => {
+    const { step, researchable } = await import('../src/sim/sim');
+    const state = ready();
+    const first = researchable(state)[0];
+    for (let i = 0; i < 20; i++) step(state, 0.1, []);
+    expect(state.research.id).toBe(first);
+    expect(state.research.by).toBeUndefined();
+  });
+
+  it('waits for their own mind, then goes on without it', async () => {
+    const { step, researchable, needsResearch, chooseResearch, RESEARCH_PATIENCE } = await import('../src/sim/sim');
+    const state = ready();
+    state.led = true;
+    const options = researchable(state);
+    expect(options.length).toBeGreaterThan(1);
+    for (let i = 0; i < 100; i++) step(state, 0.1, []);
+    expect(needsResearch(state)).toBe(true);
+    // Their mind answers: the subject is theirs, with their reason, and what they had thought meanwhile counts.
+    const ideas = state.ideas;
+    const pick = options[options.length - 1]!;
+    expect(chooseResearch(state, 'writing', 'llm', 'x')).toBe(false);
+    expect(chooseResearch(state, pick, 'llm', 'Ils veulent se parler.')).toBe(true);
+    expect(state.research).toMatchObject({ id: pick, by: 'llm', why: 'Ils veulent se parler.', progress: ideas });
+    expect(state.log.some((l) => l.text.includes('Ils décident seuls de chercher'))).toBe(true);
+    // A mind that never answers does not stop them.
+    const silent = ready();
+    silent.led = true;
+    for (let i = 0; i < (RESEARCH_PATIENCE + 5) * 10; i++) step(silent, 0.1, []);
+    expect(silent.research.id ?? silent.known.length > 1).toBeTruthy();
+  });
+
+  it('reads the subject a model chose, only from the list', async () => {
+    const { parseResearch } = await import('../src/llm/mind');
+    const options = ['gather_wood', 'gather_stone', 'protolanguage'] as const;
+    expect(parseResearch('{"id":"gather_stone","why":"Ils veulent des outils."}', options)).toEqual({ id: 'gather_stone', why: 'Ils veulent des outils.' });
+    expect(parseResearch('voici : {"id":"Protolangage","why":"Ils veulent se comprendre."}', options)?.id).toBe('protolanguage');
+    expect(parseResearch('{"id":"writing","why":"x"}', options)).toBeNull();
+    expect(parseResearch('rien', options)).toBeNull();
+  });
+
+  it('never loads a save as led by a mind', () => {
+    const state = ready();
+    state.led = true;
+    expect(deserialize(serialize(state))!.led).toBeUndefined();
+  });
+});

@@ -53,6 +53,8 @@ export function deserialize(json: string): GameState | null {
   if (typeof state.lastPassing !== 'number') state.lastPassing = 0;
   // A save written in the middle of a catch-up is read by a creator who is back.
   state.away = false;
+  // Whether a mind leads is for the running game to say, never for a file.
+  delete state.led;
   for (const settler of state.settlers) backfillSettler(settler);
   // History: their own buildings, their annals, the daughter village.
   backfillHistory(state);

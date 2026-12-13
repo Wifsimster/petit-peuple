@@ -25,6 +25,7 @@ import {
   missingFor,
   skillStatus,
   stockCap,
+  needsResearch,
 } from '../sim/sim';
 import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, localDaughter, realmPopulation, settlementById, siteOf } from '../sim/realm';
 import { SOURCES } from '../sim/sources';
@@ -715,7 +716,11 @@ export class Hud {
     this.set(
       this.research,
       (current
-        ? `💡 Ils réfléchissent à : <strong>${SKILLS[current].emoji} ${SKILLS[current].name}</strong>${bar(state.research.progress, SKILLS[current].ideaCost)}`
+        ? `💡 ${state.research.by === 'llm' ? 'Ils ont choisi de chercher' : 'Ils réfléchissent à'} : <strong>${SKILLS[current].emoji} ${SKILLS[current].name}</strong>${
+            state.research.why ? `<br><small>${escapeHtml(state.research.why)}</small>` : ''
+          }${bar(state.research.progress, SKILLS[current].ideaCost)}`
+        : needsResearch(state)
+          ? '💭 Ils se demandent quoi chercher maintenant…'
         : quest
           ? `${QUEST_LEADS[quest.kind ?? 'invention']} <strong>${escapeHtml(quest.name)}</strong><br><small>${escapeHtml(quest.desc)}${
               quest.kind === 'colony' ? '' : ` · ${EFFECT_LABELS[quest.effect]}`

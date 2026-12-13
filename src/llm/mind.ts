@@ -583,6 +583,22 @@ export function parseIntent(raw: string): Intent | null {
   return { target, reply: text };
 }
 
+const RESEARCH_SYSTEM = `Tu es l'esprit collectif d'un petit peuple des premiers âges, dans un jeu de civilisation. Personne ne lui dicte ce qu'il doit chercher : c'est lui qui décide. Toi, donc.
+
+Le message décrit leur situation (faim, froid, réserves, humeur, saison, ce qu'ils savent), puis donne la liste de ce qu'ils sont en mesure de trouver maintenant. Choisis dans cette liste ce qui leur est le plus utile tout de suite : ce qui répond à leur souci du moment, ou ce qui ouvre le plus de portes pour la suite. Ne choisis rien hors de la liste.
+
+Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
+{"id": "<un identifiant de la liste>", "why": "<une phrase de 15 mots au plus, à la troisième personne (« Ils… »), qui dit pourquoi>"}`;
+
+/** Reads the subject a model chose; null unless it is one of the options offered. */
+export function parseResearch(raw: string, options: readonly SkillId[]): { id: SkillId; why: string } | null {
+  const obj = readObject(raw);
+  const wanted = typeof obj?.id === 'string' ? normalize(obj.id).trim().replace(/[\s-]+/g, '_') : '';
+  const id = options.find((o) => o === wanted) ?? options.find((o) => normalize(SKILLS[o].name) === normalize(String(obj?.id ?? '')).trim());
+  if (!obj || !id) return null;
+  return { id, why: typeof obj.why === 'string' ? cleanLine(obj.why, 140) : '' };
+}
+
 const DIRECTION_SYSTEM = `Tu es l'esprit collectif d'un peuple dans un jeu de civilisation. Jusqu'ici, il a suivi pas à pas ce que l'archéologie sait des premiers âges. L'écriture est acquise : l'Histoire commence, et désormais c'est lui qui choisit sa voie. Toi, donc.
 
 Décide la prochaine chose que ce peuple va entreprendre. Tu es libre du nom et de la description : elle peut suivre l'histoire réelle ou s'en écarter franchement, pourvu qu'elle découle de ce qu'ils savent, de ce qu'ils ont déjà fait, de leur croyance et de leurs soucis. Ne répète rien de déjà acquis, et varie d'une fois à l'autre : un peuple ne fait pas qu'inventer.
@@ -1142,6 +1158,18 @@ export class Mind {
   }
 
   /** After the catalogue of the first ages, the LLM decides where the people go next. Null: let the game decide. */
+  /**
+   * What they set out to find next, chosen by themselves among what they could
+   * find now. Null without an LLM, when it is busy or capped, or when its answer
+   * names nothing on the list: the game then decides.
+   */
+  async research(state: GameState, options: readonly SkillId[]): Promise<{ id: SkillId; why: string } | null> {
+    if (!this.model || this.busy || this.capped || options.length < 2) return null;
+    const list = options.map((id) => `- ${id} : ${SKILLS[id].name}. ${SKILLS[id].desc}`).join('\n');
+    const raw = await this.ask(RESEARCH_SYSTEM, `${situation(state, this.effort)}\n\nCe qu'ils pourraient chercher maintenant :\n${list}\n\nQue cherchent-ils ?`, Math.round(this.effort.maxTokens / 2), true);
+    return raw === null ? null : parseResearch(raw, options);
+  }
+
   async direction(state: GameState): Promise<Direction | null> {
     if (!this.model || this.capped) return null;
     const raw = await this.ask(DIRECTION_SYSTEM, `${situation(state, this.effort)}\n${crossroads(state)}\n\nQuelle est leur prochaine voie ?`, this.effort.maxTokens, true);

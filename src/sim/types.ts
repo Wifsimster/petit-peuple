@@ -364,7 +364,12 @@ export interface GameState {
   stock: Record<ResourceKind, number>;
   known: SkillId[];
   tools: ToolId[];
-  research: { id: SkillId | null; progress: number };
+  /** What they are working out by themselves. `why` is the reason they gave when they chose it themselves (their LLM). */
+  research: { id: SkillId | null; progress: number; by?: 'llm' | 'game'; why?: string };
+  /** Seconds spent with ideas and no subject yet, waiting for their own mind to choose one. */
+  researchWait?: number;
+  /** True while an LLM thinks for them: choices are then left to it for a moment before the game decides. Never saved as true. */
+  led?: boolean;
   /** Ideas waiting for a subject of research. */
   ideas: number;
   /** The creator's currency, spent to teach and to give. */

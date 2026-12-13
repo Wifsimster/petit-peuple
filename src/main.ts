@@ -14,7 +14,7 @@ import { Renderer } from './render/renderer';
 import { applyCommunion, applyIntent, awake, sanctuaryListener } from './sim/creator';
 import { bootSaves, newWorld, startSaves } from './save/saves';
 import { catchUp, clearStorage, fastForward, loadFromStorage, saveToStorage } from './sim/save';
-import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
+import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, needsResearch, researchable, chooseResearch, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
 import { SKILLS, TOOLS, MANNA } from './sim/catalog';
 import { bless, steer } from './sim/realm';
 import type { GameEvent, GameState, Settler } from './sim/types';
@@ -188,6 +188,26 @@ async function findIdentity(): Promise<void> {
     }
   } finally {
     finding = false;
+  }
+}
+
+/** Before history, what they look for next is theirs to decide too: the LLM picks among what they could find, the game only when it stays silent. */
+let pondering = false;
+let ponderedAt = 0;
+async function chooseSubject(): Promise<void> {
+  state.led = started && !!mind.model && !mind.capped && !document.hidden;
+  // One question per need, and never two in a row: a mind that gave no usable answer is not asked again at once.
+  if (pondering || !state.led || mind.busy || !needsResearch(state) || performance.now() - ponderedAt < 20_000) return;
+  const options = researchable(state);
+  if (options.length < 2) return;
+  pondering = true;
+  ponderedAt = performance.now();
+  const world = state;
+  try {
+    const pick = await mind.research(world, options);
+    if (pick && world === state && needsResearch(world)) chooseResearch(world, pick.id, 'llm', pick.why);
+  } finally {
+    pondering = false;
   }
 }
 
@@ -400,6 +420,7 @@ function frame(now: number): void {
     if (now > stage) pushLog(state, 'story', `Ton peuple entre dans un nouvel âge : ${MIND_STAGES[now]}.`);
     stage = now;
     mind.setStage(stage);
+    void chooseSubject();
     if (started) void chooseDirection();
     if (started) void findIdentity();
     if (mind.capped && !wasCapped) pushLog(state, 'system', 'Limite du jour atteinte : ton peuple suit son instinct jusqu’à demain.');

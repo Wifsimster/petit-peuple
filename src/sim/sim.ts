@@ -353,6 +353,28 @@ export function proposeFallback(state: GameState): void {
   for (const idea of fallbackIdeas(state)) if (proposeQuest(state, idea)) return;
 }
 
+/** How long (simulated seconds) the people's own mind is waited for before the game picks a subject itself. */
+export const RESEARCH_PATIENCE = 60;
+
+/** True when they have nothing to think about although something could be found. */
+export function needsResearch(state: GameState): boolean {
+  return !state.research.id && researchable(state).length > 0;
+}
+
+/**
+ * Sets what they work out next. The subject must be one they could find now:
+ * whoever chooses (their LLM or the game), prerequisites stay the rule.
+ */
+export function chooseResearch(state: GameState, id: SkillId, by: 'llm' | 'game', why?: string): boolean {
+  if (state.research.id || !researchable(state).includes(id)) return false;
+  const reason = why?.trim().replace(/\s+/g, ' ').slice(0, 140);
+  state.research = { id, progress: state.ideas, ...(by === 'llm' ? { by, ...(reason ? { why: reason } : {}) } : {}) };
+  state.ideas = 0;
+  state.researchWait = 0;
+  if (by === 'llm') pushLog(state, 'story', `Ils décident seuls de chercher : ${SKILLS[id].emoji} ${SKILLS[id].name}.${reason ? ` ${reason}` : ''}`);
+  return true;
+}
+
 /** Skills the settlers could work out without help, in the order history found them. */
 export function researchable(state: GameState): SkillId[] {
   const alone = knows(state, 'writing');
@@ -690,12 +712,12 @@ function slowTick(state: GameState, events: GameEvent[]): void {
     if (s.cold && !s.say && rand(state) < 0.04) say(s, voiced(state, [['Brrr…', 'Hou…'], ['Brrr… froid !', 'Noir…'], ['Brrr…', 'J’ai froid…', 'Il fait tout noir…']]), 3);
     if (s.hunger < 12 && !s.say && rand(state) < 0.05) say(s, voiced(state, [['Mmmh…', 'Gnnn…'], ['Faim…', 'Manger ?'], ['J’ai faim…', 'Mon ventre gargouille…']]), 3);
   });
-  if (!state.research.id) {
-    const next = researchable(state)[0];
-    if (next) {
-      state.research = { id: next, progress: state.ideas };
-      state.ideas = 0;
-    }
+  if (needsResearch(state)) {
+    const options = researchable(state);
+    // With a mind of their own and a real choice to make, they are given a moment to make it; ideas pile up meanwhile, nothing is lost.
+    const theirs = state.led && !state.away && options.length > 1;
+    state.researchWait = (state.researchWait ?? 0) + 1;
+    if (!theirs || state.researchWait > RESEARCH_PATIENCE) chooseResearch(state, options[0] as SkillId, 'game');
   }
   if (needsDirection(state)) {
     // Whoever drives the game normally answers at once; left alone (offline), they manage.
