@@ -3,7 +3,7 @@ import { of, remember } from './people';
 import { BOROUGH, LAST_RANK, POP_MAX, TOWN, VILLAGE, formatPop, missingNeeds, population, rankDef } from './ranks';
 import { DAY_LENGTH, seasonOf } from './seasons';
 import { ADULT_AGE, dayPhase, pushChat, pushLog, wanderlust } from './sim';
-import type { GameEvent, GameState, IncidentKind, Party, Prayer, Realm, Scout, Settlement, Settler, Site, SiteKind, Speciality } from './types';
+import type { GameEvent, GameState, IncidentKind, Party, Prayer, Quarter, Realm, Scout, Settlement, Settler, Site, SiteKind, Speciality } from './types';
 import { makeNoise, rand } from './world';
 
 /**
@@ -340,6 +340,7 @@ export function makeRealm(seed: number): Realm {
     sites: makeSites(seed),
     home: 0,
     settlements: [],
+    quarters: [],
     parties: [],
     scouts: [],
     charted: new Array<number>(CHART * CHART).fill(0),
@@ -736,6 +737,8 @@ const DAUGHTER_PACE = 0.5;
 const BLESSED_GROWTH = 1.15;
 /** The hamlet of the home island has little room: it grows by one head every two and a half days, up to this. */
 export const LOCAL_MAX_POP = 16;
+/** How far around its hearth the hamlet of the home island builds, in tiles: the village leaves that ground alone. */
+export const HAMLET_RADIUS = 3;
 const LOCAL_GROWTH = 2.5 * DAY_LENGTH;
 /** Share of a daughter that leaves with its pioneers. */
 const PIONEER_SHARE = 0.06;
@@ -1267,9 +1270,15 @@ export function backfillRealm(state: GameState): void {
       lastDeparture: finite(d.lastDeparture) ? d.lastDeparture : d.founded,
     };
     if (local) s.local = local;
+    if (local && finite(d.closeSince)) s.closeSince = d.closeSince;
     if (d.blessed) s.blessed = true;
     realm.settlements.push(s);
     realm.nextId = Math.max(realm.nextId, id + 1);
+  }
+  for (const raw of Array.isArray(r.quarters) ? r.quarters : []) {
+    const q = raw as Partial<Quarter> | null;
+    if (!q || typeof q !== 'object' || typeof q.name !== 'string' || !finite(q.x) || !finite(q.y) || q.x < 0 || q.y < 0 || q.x >= state.w || q.y >= state.h) continue;
+    realm.quarters.push({ name: text(q.name, 40) || 'Quartier sans nom', x: q.x, y: q.y, joined: finite(q.joined) ? q.joined : 0 });
   }
   for (const raw of Array.isArray(r.parties) ? r.parties : []) {
     const p = raw as Partial<Party> | null;

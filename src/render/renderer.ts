@@ -1,5 +1,5 @@
-import { caravanAt } from '../sim/history';
-import { localDaughter } from '../sim/realm';
+import { caravanAt, hamletPlots } from '../sim/history';
+import { HAMLET_RADIUS, localDaughter } from '../sim/realm';
 import { seasonOf } from '../sim/seasons';
 import { ADULT_AGE, BUILDINGS, NIGHT_START, dayPhase } from '../sim/sim';
 import type { Ancestor, Building, Colony, GameEvent, GameState, ResourceNode, SeasonId, Settler, Speciality, Tile } from '../sim/types';
@@ -1245,16 +1245,6 @@ function drawMonument(ctx: Ctx, b: Building, t: number, glow: boolean, snowy: bo
 
 // --------------------------------------------- the daughter village
 
-/** Where the roofs of the daughter village stand around its centre, in pixels, in the order they are built. */
-const HAMLET_SPOTS: ReadonlyArray<readonly [number, number]> = [
-  [-17, -5],
-  [15, -9],
-  [-1, 8],
-  [29, 6],
-  [-33, 8],
-  [0, -20],
-];
-
 /** What each speciality leaves lying around: a boat, sheaves, logs, blocks, pots, a stele. */
 function drawSpecialityProp(ctx: Ctx, speciality: Speciality, snowy: boolean): void {
   switch (speciality) {
@@ -1331,45 +1321,86 @@ function drawSpecialityProp(ctx: Ctx, speciality: Speciality, snowy: boolean): v
   }
 }
 
-/** The daughter village: a few small roofs around a pennant, something of its trade, and its name. */
-function drawHamlet(ctx: Ctx, colony: Colony, t: number, glow: boolean, snowy: boolean): void {
-  const roofs = Math.min(HAMLET_SPOTS.length, 2 + Math.floor(colony.pop / 3.5));
-  // A trodden clearing under the roofs.
+/**
+ * The ground of the daughter village: a trodden square around its hearth and
+ * a path to every door. `doors` are the roofs, in tiles from the hearth.
+ */
+function drawHamletGround(ctx: Ctx, doors: ReadonlyArray<readonly [number, number]>, snowy: boolean): void {
+  ctx.strokeStyle = snowy ? 'rgba(219, 231, 240, 0.75)' : 'rgba(214, 190, 138, 0.6)';
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 9;
   ctx.beginPath();
-  ctx.ellipse(0, 2, 44, 19, 0, 0, Math.PI * 2);
-  ctx.fillStyle = snowy ? 'rgba(219, 231, 240, 0.7)' : 'rgba(214, 190, 138, 0.55)';
-  ctx.fill();
-  const spots = HAMLET_SPOTS.slice(0, roofs).map((p, i) => ({ x: p[0], y: p[1], i }));
-  spots.sort((a, b) => a.y - b.y);
-  for (const spot of spots) {
-    ctx.save();
-    ctx.translate(spot.x, spot.y);
-    ctx.scale(0.56, 0.56);
-    drawHut(ctx, glow, snowy);
-    ctx.restore();
-    // One hearth is always lit.
-    if (spot.i === 0) drawSmoke(ctx, spot.x, spot.y - 19, t, 0.61, 0.7);
+  for (const [dx, dy] of doors) {
+    ctx.moveTo(0, 2);
+    ctx.lineTo(toScreenX(dx, dy) * 0.86, toScreenY(dx, dy) * 0.86 + 2);
   }
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 46, 23, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** The heart of the daughter village: its fire, its pennant in the colour of the mother village, and something of its trade. */
+function drawHamletHeart(ctx: Ctx, colony: Colony, t: number, snowy: boolean): void {
+  drawFlame(ctx, t, true);
+  drawSmoke(ctx, 0, -20, t, 0.61, 1);
   ctx.save();
-  ctx.translate(14, 9);
+  ctx.translate(27, 9);
   drawSpecialityProp(ctx, colony.speciality, snowy);
   ctx.restore();
-  // The pennant: the colour of the mother village.
   ctx.strokeStyle = '#7a5236';
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 2;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(-6, 4);
-  ctx.lineTo(-6, -24);
+  ctx.moveTo(-25, 6);
+  ctx.lineTo(-25, -34);
   ctx.stroke();
-  const wave = Math.sin(t * 3.2) * 1.6;
+  const wave = Math.sin(t * 3.2) * 2;
   ctx.beginPath();
-  ctx.moveTo(-6, -24);
-  ctx.lineTo(4, -21 + wave);
-  ctx.lineTo(-6, -17.5);
+  ctx.moveTo(-25, -34);
+  ctx.lineTo(-10, -29.5 + wave);
+  ctx.lineTo(-25, -24);
   ctx.closePath();
   ctx.fillStyle = '#e4572e';
   ctx.fill();
+  outline(ctx, 0.8);
+}
+
+/** A few of the hamlet's people, coming and going between the hearth and their doors: only a picture, like the rest of the hamlet. */
+function hamletFolk(colony: Colony, doors: ReadonlyArray<{ x: number; y: number }>, at: { x: number; y: number }, t: number): Array<{ x: number; y: number; figure: Figure }> {
+  const out: Array<{ x: number; y: number; figure: Figure }> = [];
+  const n = Math.min(4, doors.length, Math.floor(colony.pop / 4));
+  for (let i = 0; i < n; i++) {
+    const door = doors[(i * 3 + 1) % doors.length] as { x: number; y: number };
+    // A slow there-and-back with a rest at each end.
+    const swing = Math.sin(t * (0.16 + i * 0.023) + i * 1.9);
+    const f = Math.max(0, Math.min(1, swing * 0.9 + 0.5));
+    const walking = f > 0 && f < 1;
+    const side = (i % 2 ? 1 : -1) * 0.45;
+    const x = at.x + side + (door.x - at.x) * 0.72 * f;
+    const y = at.y - side + (door.y - at.y) * 0.72 * f;
+    const going = Math.cos(t * (0.16 + i * 0.023) + i * 1.9) > 0 ? 1 : -1;
+    const heading = toScreenX(door.x - at.x, door.y - at.y) * going;
+    out.push({
+      x,
+      y,
+      figure: {
+        id: 9500 + colony.id * 16 + i,
+        age: ADULT_AGE + 1,
+        path: walking ? WALKING : STANDING,
+        task: { kind: 'wander' },
+        look: { skin: Math.floor(hash(colony.id + i, 5) * 4), hair: Math.floor(hash(colony.id + i, 9) * 6), tunic: Math.floor(hash(colony.id + i, 13) * 8) },
+        cold: false,
+        facing: heading < 0 ? -1 : 1,
+        elder: false,
+        carrying: null,
+        sick: 0,
+        mood: 80,
+      },
+    });
+  }
+  return out;
 }
 
 /** The name of the daughter village, on a small paper label: drawn above the night so it stays readable. */
@@ -2108,7 +2139,8 @@ export class Renderer {
     }
     const c = localDaughter(state);
     const at = c?.local;
-    if (c && at && Math.abs(p.x - toScreenX(at.x, at.y)) < 46 && Math.abs(p.y - (toScreenY(at.x, at.y) - 14)) < 40) return { colony: c };
+    // The whole of it: its roofs stand up to two tiles from its hearth, its fields three.
+    if (c && at && Math.abs(p.x - toScreenX(at.x, at.y)) < 100 && Math.abs(p.y - (toScreenY(at.x, at.y) - 14)) < 64) return { colony: c };
     return null;
   }
 
@@ -2644,7 +2676,31 @@ export class Renderer {
       }
     }
     if (this.farewells.length > 0) this.farewells = this.farewells.filter((f) => f.t < f.end + (f.boat ? SAIL_AWAY : 0));
-    if (colony && hamlet) add(hamlet.x, hamlet.y, 0.4, () => drawHamlet(ctx, colony, t, dark > 0.3, winter));
+    // The daughter village, drawn like the village itself: real roofs around a fire, fields, and a few people about.
+    const plots = colony && hamlet ? hamletPlots(state, colony) : null;
+    if (colony && hamlet && plots) {
+      const stone = state.known.includes('masonry');
+      const doors = plots.homes.map((p) => [p.x - hamlet.x, p.y - hamlet.y] as const);
+      // Under everything that stands there, whatever its row.
+      add(hamlet.x, hamlet.y, -2 * HAMLET_RADIUS - 1, () => drawHamletGround(ctx, doors, winter));
+      add(hamlet.x, hamlet.y, 0, () => drawHamletHeart(ctx, colony, t, winter));
+      plots.homes.forEach((p, i) => {
+        // Like the mother village, they rebuild in brick once it knows how.
+        add(p.x, p.y, 0, () => {
+          if (stone) drawHouse(ctx, night, winter);
+          else drawHut(ctx, night, winter);
+          if (stone && winter) drawSmoke(ctx, 10.5, -42, t, i * 0.37, 0.8);
+        });
+      });
+      plots.fields.forEach((p, i) => {
+        const growth = Math.min(1, ((state.time / 150 + hash(p.x, p.y) * 0.8 + i * 0.13) % 1) * 1.3);
+        add(p.x, p.y, -0.6, () => drawFarm(ctx, growth, true, winter));
+      });
+      // By day they are out and about; at night everyone is home.
+      if (!night) {
+        for (const one of hamletFolk(colony, plots.homes, hamlet, t)) add(one.x, one.y, 0.2, () => drawSettler(ctx, one.figure, t));
+      }
+    }
     const caravan = caravanAt(state);
     if (colony && caravan) {
       const sx = toScreenX(caravan.x, caravan.y);
@@ -2744,6 +2800,19 @@ export class Renderer {
         }
       }
       ctx.globalAlpha = 1;
+      // The daughter village at night: its fire, and a light at every door.
+      if (hamlet && plots) {
+        for (const [p, radius] of [[hamlet, 110 + Math.sin(t * 9) * 5] as const, ...plots.homes.map((h) => [h, 46] as const)]) {
+          const sx = toScreenX(p.x, p.y);
+          const sy = toScreenY(p.x, p.y) - 8;
+          if (!visible(sx, sy)) continue;
+          const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, radius);
+          glow.addColorStop(0, `rgba(255, 170, 70, ${(radius > 46 ? 0.5 : 0.3) * dark})`);
+          glow.addColorStop(1, 'rgba(255, 170, 70, 0)');
+          ctx.fillStyle = glow;
+          ctx.fillRect(sx - radius, sy - radius, radius * 2, radius * 2);
+        }
+      }
       for (const b of state.buildings) {
         if (b.progress < 1) continue;
         const fire = b.kind === 'campfire' && b.fuel > 0;
@@ -2773,15 +2842,18 @@ export class Renderer {
       ctx.fillText(count > 1 ? 'zz' : 'z', toScreenX(b.x, b.y) + 12 + f * 6, toScreenY(b.x, b.y) - 36 - rise - f * 14);
       ctx.globalAlpha = 1;
     }
-    if (colony && hamlet) {
-      const sx = toScreenX(hamlet.x, hamlet.y);
-      const sy = toScreenY(hamlet.x, hamlet.y);
-      if (visible(sx, sy)) {
-        ctx.save();
-        ctx.translate(sx, sy);
-        drawPlaceName(ctx, colony.name);
-        ctx.restore();
-      }
+    // The names of the island: the daughter village, and the quarters that were hamlets once.
+    const places: Array<{ x: number; y: number; name: string }> = [...state.realm.quarters];
+    if (colony && hamlet) places.push({ x: hamlet.x, y: hamlet.y, name: colony.name });
+    for (const place of places) {
+      const sx = toScreenX(place.x, place.y);
+      // Above the roofs that stand behind the hearth.
+      const sy = toScreenY(place.x, place.y) - 46;
+      if (!visible(sx, sy)) continue;
+      ctx.save();
+      ctx.translate(sx, sy);
+      drawPlaceName(ctx, place.name);
+      ctx.restore();
     }
     // The ring of the selected settler must not drown in the night.
     const chosen = dark > 0 ? state.settlers.find((s) => s.id === this.selected) : undefined;

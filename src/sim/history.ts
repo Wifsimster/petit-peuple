@@ -4,6 +4,7 @@ import { troubled } from './life';
 import { childrenOf, keeper, of, parentsOf, partnerOf, remember, siblingsOf } from './people';
 import { TOWN, deservedRank, formatPop, population, wantedShapes } from './ranks';
 import {
+  HAMLET_RADIUS,
   LOCAL_MAX_POP,
   PIONEER_GAP,
   SITES,
@@ -463,6 +464,8 @@ export const COLONY_PROVISIONS = { food: 24, wood: 16, stone: 8 } as const;
 const COLONY_KEEP_FOOD = 4;
 /** The daughter village of the home island is far enough to be another place. */
 const COLONY_DISTANCE = 11;
+/** What an open tile around a site is worth against a tile of distance: a far end with room is preferred to a farther spit of sand. */
+const ROOM_WEIGHT = 0.12;
 export const COLONY_MAX_POP = LOCAL_MAX_POP;
 /** When pioneers leave by themselves (nobody decided it), the faces on screen get time to come back: twice the usual wait, and a fuller village. */
 const URGE_GAP = 2 * PIONEER_GAP;
@@ -548,6 +551,14 @@ export function colonySite(state: GameState): ColonySite | null {
       // Room for a few roofs: mostly land around, and nothing built there yet.
       let land = 0;
       let clear = true;
+      // And, further out, room for the small village it will become.
+      let room = 0;
+      for (let dy = -HAMLET_RADIUS; dy <= HAMLET_RADIUS; dy++) {
+        for (let dx = -HAMLET_RADIUS; dx <= HAMLET_RADIUS; dx++) {
+          const near = tileAt(state, x + dx, y + dy);
+          if (near && walkable(near) && near.building === null) room++;
+        }
+      }
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           const near = state.tiles[idx(state, x + dx, y + dy)] as Tile;
@@ -561,13 +572,13 @@ export function colonySite(state: GameState): ColonySite | null {
       const dock = bySea ? waterAround(state, x, y).find((w) => bySea[w] !== -2) : undefined;
       const grass = tile.terrain === 'grass' ? 2 : 0;
       if (bySea && dock !== undefined && land >= 4) {
-        const score = 1000 + far + grass + (walk ? 0 : 100);
+        const score = 1000 + far + grass + room * ROOM_WEIGHT + (walk ? 0 : 100);
         if (score > bestScore) {
           bestScore = score;
           best = { x, y, overseas: true, route: trail(bySea, dock) };
         }
       } else if (walk && land >= 6) {
-        const score = far + grass;
+        const score = far + grass + room * ROOM_WEIGHT;
         if (score > bestScore) {
           bestScore = score;
           best = { x, y, overseas: false, route: trail(byLand, i) };
@@ -634,7 +645,8 @@ const leavesAsNumbers = (state: GameState): boolean => state.rank >= TOWN;
 /** Where the next pioneers of the home village would go: the far end of their own island first, then the wider world. */
 function destination(state: GameState): { local: ColonySite } | { far: Target } | null {
   // The creator's word about where to go is about the wider world: it skips the island.
-  if (!localDaughter(state) && !state.realm.wish) {
+  // And once a hamlet has become part of the village, the island is one place: the next ones cross the water.
+  if (!localDaughter(state) && !state.realm.quarters.length && !state.realm.wish) {
     const site = colonySite(state);
     if (site) return { local: site };
   }
@@ -816,6 +828,133 @@ export function foundColony(state: GameState, events: GameEvent[]): boolean {
   return true;
 }
 
+// ------------------------------------------- the hamlet of the home island
+
+/** Where the hamlet's roofs stand around its hearth when the ground allows, in the order they are built; and its fields, further out. */
+const HAMLET_HOMES: ReadonlyArray<readonly [number, number]> = [[-2, 0], [0, -2], [2, 0], [0, 2], [-2, -2], [2, 2]];
+const HAMLET_FIELDS: ReadonlyArray<readonly [number, number]> = [[3, -3], [-3, 3], [2, -3], [-3, 2], [3, -2], [-2, 3]];
+const HAMLET_MAX_HOMES = 6;
+const HAMLET_MAX_FIELDS = 5;
+/** Every spot of the hamlet's ground but its square, the planned ones first, then the others from the hearth outward. */
+const hamletSpots = (first: ReadonlyArray<readonly [number, number]>): Array<readonly [number, number]> => {
+  const rest: Array<readonly [number, number]> = [];
+  for (let dy = -HAMLET_RADIUS; dy <= HAMLET_RADIUS; dy++) {
+    for (let dx = -HAMLET_RADIUS; dx <= HAMLET_RADIUS; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) >= 2 && !first.some(([x, y]) => x === dx && y === dy)) rest.push([dx, dy]);
+    }
+  }
+  const far = ([x, y]: readonly [number, number]): number => Math.max(Math.abs(x), Math.abs(y)) * 10 + Math.abs(x) + Math.abs(y);
+  return [...first, ...rest.sort((p, q) => far(p) - far(q))];
+};
+const HOME_SPOTS = hamletSpots(HAMLET_HOMES);
+const FIELD_SPOTS = hamletSpots(HAMLET_FIELDS);
+
+export interface HamletPlots {
+  homes: Array<{ x: number; y: number }>;
+  fields: Array<{ x: number; y: number }>;
+}
+
+/**
+ * What the hamlet of the home island has built so far: a roof for every three
+ * or four heads, a field for every four. Nothing of it is simulated: it
+ * derives from the headcount and from the ground, so the view can draw a real
+ * small village and the merging knows which roofs to hand over.
+ *
+ * The whole plan is laid out first, whatever the headcount, so that a roof
+ * never moves as the hamlet grows: roofs never touch, and no field lies
+ * straight behind or in front of a door. On a narrow shore the plan bends to
+ * the land there is.
+ */
+export function hamletPlots(state: GameState, colony: Colony): HamletPlots {
+  const at = colony.local;
+  if (!at) return { homes: [], fields: [] };
+  const open = (dx: number, dy: number): boolean => {
+    const tile = tileAt(state, at.x + dx, at.y + dy);
+    return !!tile && tile.terrain !== 'water' && tile.building === null;
+  };
+  const homes: Array<readonly [number, number]> = [];
+  for (const [dx, dy] of HOME_SPOTS) {
+    if (homes.length >= HAMLET_MAX_HOMES) break;
+    if (open(dx, dy) && !homes.some(([x, y]) => Math.abs(x - dx) <= 1 && Math.abs(y - dy) <= 1)) homes.push([dx, dy]);
+  }
+  // Fields keep clear of the roofs where they can; where the land is short, they only stay out of the doorways.
+  const fields: Array<readonly [number, number]> = [];
+  for (const apart of [true, false]) {
+    for (const [dx, dy] of FIELD_SPOTS) {
+      if (fields.length >= HAMLET_MAX_FIELDS) break;
+      if (!open(dx, dy) || fields.some(([x, y]) => x === dx && y === dy)) continue;
+      const near = homes.some(([x, y]) => Math.abs(x - dx) <= 1 && Math.abs(y - dy) <= 1 && (apart || x - dx === y - dy));
+      if (!near) fields.push([dx, dy]);
+    }
+  }
+  const pop = Math.floor(colony.pop);
+  const place = ([dx, dy]: readonly [number, number]): { x: number; y: number } => ({ x: at.x + dx, y: at.y + dy });
+  return { homes: homes.slice(0, 2 + Math.floor(pop / 3.5)).map(place), fields: fields.slice(0, 1 + Math.floor(pop / 4)).map(place) };
+}
+
+/** The home village stands at the hamlet's door when one of its buildings is this close to the hamlet's hearth, in tiles. */
+export const MERGE_REACH = HAMLET_RADIUS + 4;
+/** A hamlet is left to itself for a while before anything of the kind is thought of. */
+export const MERGE_MIN_AGE = 8 * DAY_LENGTH;
+/** How long they must have been neighbours before they are one village. */
+export const MERGE_AFTER = 3 * DAY_LENGTH;
+
+/** True when the home village has grown up to the hamlet: a finished building of its own within reach of the hamlet's hearth. */
+export function hamletNeighbours(state: GameState, colony: Colony): boolean {
+  const at = colony.local;
+  if (!at) return false;
+  return state.buildings.some((b) => b.progress >= 1 && b.monument?.shape !== 'pier' && Math.max(Math.abs(b.x - at.x), Math.abs(b.y - at.y)) <= MERGE_REACH);
+}
+
+/** The hamlet and the village become one: its roofs and fields are now buildings of the village, its people are of the village. */
+export function mergeHamlet(state: GameState, colony: Colony, events: GameEvent[]): void {
+  const at = colony.local;
+  if (!at) return;
+  const plots = hamletPlots(state, colony);
+  const dwelling = knows(state, 'masonry') ? 'house' : 'hut';
+  const raise = (spot: { x: number; y: number }, kind: Building['kind']): void => {
+    const tile = tileAt(state, spot.x, spot.y);
+    if (!tile || tile.building !== null) return;
+    const building: Building = { id: state.nextId++, kind, x: spot.x, y: spot.y, progress: 1, fuel: 0, growth: 0 };
+    tile.node = null;
+    tile.building = building.id;
+    state.buildings.push(building);
+  };
+  for (const spot of plots.homes) raise(spot, dwelling);
+  for (const spot of plots.fields) raise(spot, 'farm');
+  const heads = Math.floor(colony.pop);
+  state.crowd += heads;
+  const realm = state.realm;
+  realm.settlements = realm.settlements.filter((d) => d !== colony);
+  realm.quarters.push({ name: colony.name, x: at.x, y: at.y, joined: state.time });
+  const home = state.people?.name ?? 'le village';
+  const text =
+    `À force de grandir, ${home} et ${colony.name} se touchent : on ne sait plus où finit l’un et où commence l’autre. ` +
+    `${colony.name} devient un quartier du village, et ses ${heads} habitants sont désormais des nôtres.`;
+  pushLog(state, 'story', `🏘️ ${text}`);
+  pushChat(state, 'system', text);
+  chronicle(state, 'colony', `${colony.name}, fondé au jour ${Math.floor(colony.founded / DAY_LENGTH) + 1}, et ${home} n’ont plus fait qu’un : le hameau est devenu un quartier du village.`);
+  for (const s of state.settlers) s.mood = Math.min(100, s.mood + 4);
+  events.push({ type: 'merge', name: colony.name });
+  events.push({ type: 'sparkle', x: at.x, y: at.y });
+}
+
+/** Once a simulated second: the hamlet keeps its ground clear, and joins the village once they have been neighbours long enough. */
+function tickHamlet(state: GameState, events: GameEvent[]): void {
+  const colony = localDaughter(state);
+  const at = colony?.local;
+  if (!colony || !at) return;
+  // Nothing grows where they have built, nor on the square around their hearth.
+  const plots = hamletPlots(state, colony);
+  for (const spot of [...plots.homes, ...plots.fields]) (tileAt(state, spot.x, spot.y) as Tile).node = null;
+  if (state.time - colony.founded < MERGE_MIN_AGE || !hamletNeighbours(state, colony)) {
+    delete colony.closeSince;
+    return;
+  }
+  colony.closeSince ??= state.time;
+  if (state.time - colony.closeSince >= MERGE_AFTER) mergeHamlet(state, colony, events);
+}
+
 /** What the caravan brings back today. */
 export function tradeAmount(colony: Colony): number {
   return Math.min(TRADE_MAX, Math.round(TRADE_BASE + TRADE_PER_HEAD * Math.floor(colony.pop)));
@@ -949,6 +1088,7 @@ export function tickHistory(state: GameState, events: GameEvent[]): void {
     if (last) chronicle(state, 'passing', `${last.name} a fermé les yeux paisiblement, après une longue vie, et repose près du sanctuaire parmi les ancêtres.`);
   }
   tickRealm(state, events);
+  tickHamlet(state, events);
   // Nobody has to decide it: a cramped village sends pioneers by itself. Asked every few seconds only, the answer costs a look at the whole island.
   if (!state.expedition && Math.floor(state.time) % 10 === 0 && pioneerUrge(state)) {
     state.expedition = { name: '', desc: '', by: 'game', speciality: null };

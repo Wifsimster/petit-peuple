@@ -236,6 +236,17 @@ export interface Settlement {
   /** Simulated time its own last pioneers left. */
   lastDeparture: number;
   blessed?: boolean;
+  /** For the hamlet of the home island: simulated time since which the home village has stood at its door; absent while they are apart. */
+  closeSince?: number;
+}
+
+/** A hamlet of the home island that the village grew into: its roofs are now the village's own, its name stays on the place. */
+export interface Quarter {
+  name: string;
+  x: number;
+  y: number;
+  /** Simulated time of the merging. */
+  joined: number;
 }
 
 /** The first daughter village was once the only one; the name is kept where the code speaks of it. */
@@ -300,6 +311,8 @@ export interface Realm {
   /** Index of the site of the home island. */
   home: number;
   settlements: Settlement[];
+  /** Hamlets of the home island that have become part of the village. */
+  quarters: Quarter[];
   parties: Party[];
   /** Explorers out at sea. */
   scouts: Scout[];
@@ -520,6 +533,8 @@ export type GameEvent =
   /** Nobody is left: the world has stopped. */
   | { type: 'fallen' }
   | { type: 'colony'; name: string }
+  /** The hamlet of the home island and the village have become one. */
+  | { type: 'merge'; name: string }
   /** The home settlement climbed a rank. */
   | { type: 'rank'; rank: number; name: string }
   /** Pioneers leave the home village: who walks away (for the farewell scene) and along which tiles. */

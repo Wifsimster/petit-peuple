@@ -215,7 +215,8 @@ export function needMet(state: GameState, need: Need): boolean {
   if ('skill' in need) return knows(state, need.skill);
   if ('shape' in need) return built(state, need.shape);
   const all = state.realm.settlements;
-  if (all.length < need.daughters) return false;
+  // A hamlet the village grew into was founded all the same: it still counts among the daughters.
+  if (all.length + state.realm.quarters.length < need.daughters) return false;
   if (!need.ofRank) return true;
   return all.filter((d) => d.rank >= (need.rank ?? 0)).length >= need.ofRank;
 }

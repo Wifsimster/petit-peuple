@@ -12,6 +12,9 @@ import {
   FALLBACK_CUSTOMS,
   FALLBACK_WORKS,
   MONUMENTS,
+  MERGE_AFTER,
+  MERGE_MIN_AGE,
+  MERGE_REACH,
   MONUMENT_SHAPES,
   SPECIALITY_IDS,
   TRADE_MAX,
@@ -24,6 +27,8 @@ import {
   fallbackIdeas,
   foundColony,
   foundingBlock,
+  hamletNeighbours,
+  hamletPlots,
   hardTimes,
   historyWeight,
   inscribe,
@@ -34,7 +39,8 @@ import {
   tickHistory,
   tradeAmount,
 } from '../src/sim/history';
-import { localDaughter } from '../src/sim/realm';
+import { needMet } from '../src/sim/ranks';
+import { HAMLET_RADIUS, localDaughter } from '../src/sim/realm';
 import { deserialize, serialize } from '../src/sim/save';
 import { DAY_LENGTH, SEASON_LENGTH } from '../src/sim/seasons';
 import { ADULT_AGE, KNOWLEDGE_PER_UNDERTAKING, addIdeas, createGame, inventionCount, namePeople, proposeFallback, proposeQuest, step, stockCap, undertakingPrice } from '../src/sim/sim';
@@ -529,6 +535,92 @@ describe('a daughter village', () => {
     for (const i of colony.local!.route) expect(state.tiles[i]!.terrain).toBe('water');
     state.time = DAY_LENGTH * 6.2;
     expect(caravanAt(state)).toMatchObject({ boat: true, back: false });
+  });
+  it('is a small village of its own: roofs and fields that follow its headcount, on ground the mother village leaves alone', () => {
+    const state = town();
+    conclude(state, COLONY);
+    play(state, 2);
+    const colony = localDaughter(state)!;
+    const few = hamletPlots(state, colony);
+    expect(few.homes.length).toBeGreaterThanOrEqual(2);
+    colony.pop = COLONY_MAX_POP;
+    const many = hamletPlots(state, colony);
+    expect(many.homes.length).toBeGreaterThan(few.homes.length);
+    expect(many.fields.length).toBeGreaterThan(few.fields.length);
+    const at = colony.local!;
+    tickHistory(state, []);
+    for (const p of [...many.homes, ...many.fields]) {
+      expect(Math.max(Math.abs(p.x - at.x), Math.abs(p.y - at.y))).toBeLessThanOrEqual(HAMLET_RADIUS);
+      const tile = state.tiles[p.y * state.w + p.x]!;
+      expect(tile.terrain).not.toBe('water');
+      // Their own ground: no tree left where a roof stands, and nothing of the mother village.
+      expect(tile.node).toBeNull();
+      expect(tile.building).toBeNull();
+    }
+    // The mother village keeps building, never there.
+    state.works.push({ ...TOWER, shape: 'tower' });
+    play(state, 3);
+    for (const b of state.buildings) expect(Math.max(Math.abs(b.x - at.x), Math.abs(b.y - at.y))).toBeGreaterThan(HAMLET_RADIUS);
+  });
+
+  it('becomes a quarter of the village once the two have been neighbours long enough', () => {
+    const state = town();
+    conclude(state, COLONY);
+    play(state, 2);
+    const colony = localDaughter(state)!;
+    const at = colony.local!;
+    colony.pop = 12.6;
+    expect(hamletNeighbours(state, colony)).toBe(false);
+    // The village grows up to the hamlet's door.
+    let spot: { x: number; y: number } | null = null;
+    for (let d = HAMLET_RADIUS + 1; d <= MERGE_REACH && !spot; d++) {
+      for (const [dx, dy] of [[d, 0], [-d, 0], [0, d], [0, -d]] as const) {
+        const tile = state.tiles[(at.y + dy) * state.w + at.x + dx];
+        if (tile && tile.terrain !== 'water' && tile.building === null) spot = { x: at.x + dx, y: at.y + dy };
+      }
+    }
+    expect(spot).not.toBeNull();
+    const hut = { id: state.nextId++, kind: 'hut' as const, x: spot!.x, y: spot!.y, progress: 1, fuel: 0, growth: 0 };
+    state.buildings.push(hut);
+    state.tiles[hut.y * state.w + hut.x]!.building = hut.id;
+    expect(hamletNeighbours(state, colony)).toBe(true);
+    // A young hamlet is left to itself.
+    tickHistory(state, []);
+    expect(colony.closeSince).toBeUndefined();
+    colony.founded = state.time - MERGE_MIN_AGE - 1;
+    tickHistory(state, []);
+    expect(colony.closeSince).toBe(state.time);
+    expect(localDaughter(state)).toBe(colony);
+    // Neighbours for days: they are one village now.
+    colony.closeSince = state.time - MERGE_AFTER;
+    const plots = hamletPlots(state, colony);
+    const crowd = state.crowd;
+    const buildings = state.buildings.length;
+    const events: GameEvent[] = [];
+    tickHistory(state, events);
+    expect(localDaughter(state)).toBeNull();
+    expect(state.realm.settlements).toEqual([]);
+    expect(state.realm.quarters).toEqual([{ name: 'Port-Lilas', x: at.x, y: at.y, joined: state.time }]);
+    expect(events).toContainEqual({ type: 'merge', name: 'Port-Lilas' });
+    expect(state.crowd).toBe(crowd + 12);
+    // Its roofs and fields are real buildings of the village from now on.
+    expect(state.buildings.length).toBe(buildings + plots.homes.length + plots.fields.length);
+    for (const p of plots.homes) {
+      const b = state.buildings.find((o) => o.x === p.x && o.y === p.y)!;
+      expect(b).toMatchObject({ kind: 'house', progress: 1 });
+      expect(state.tiles[p.y * state.w + p.x]!.building).toBe(b.id);
+    }
+    for (const p of plots.fields) expect(state.buildings.find((o) => o.x === p.x && o.y === p.y)).toMatchObject({ kind: 'farm', progress: 1 });
+    expect(state.chronicle.at(-1)).toMatchObject({ kind: 'colony' });
+    expect(state.chronicle.at(-1)!.fact).toContain('Port-Lilas');
+    expect(caravanAt(state)).toBeNull();
+    // It was founded all the same: the ranks still count it among the daughters.
+    expect(needMet(state, { daughters: 1 })).toBe(true);
+    expect(needMet(state, { daughters: 2 })).toBe(false);
+    // It travels in a save, and the game goes on.
+    expect(deserialize(serialize(state))!.realm.quarters).toEqual(state.realm.quarters);
+    play(state, 5);
+    expect(localDaughter(state)).toBeNull();
   });
 });
 
