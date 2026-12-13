@@ -7,7 +7,7 @@ import { CRAFTS, DREAMS, TRAITS, childrenOf, parentsOf, partnerOf, siblingsOf } 
 import { HISTORY_AGES, MONUMENTS, MONUMENT_SHAPES, SPECIALITIES, SPECIALITY_IDS, annalDate, colonyReady, harbour, monuments } from '../sim/history';
 import { DAY_LENGTH, HAPPENINGS, SEASONS, seasonOf, yearNumber } from '../sim/seasons';
 import { RANKS, formatPop, missingNeeds, needLabel, population, rankDef, LAST_RANK } from '../sim/ranks';
-import { SITES, SITE_KINDS, homeParty, localDaughter, realmLines, steerInstinct, steerable, type PendingPlace } from '../sim/realm';
+import { SITES, SITE_KINDS, homeParty, localDaughter, realmLines, steerInstinct, steerable, worldLine, type PendingPlace } from '../sim/realm';
 import { ADULT_AGE, dayNumber, isNight, knows, nameRank, voiceLevel, type MindStage, type VoiceLevel } from '../sim/sim';
 import type { Annal, Direction, DirectionKind, GameState, Invention, MonumentShape, Settler, SiteKind, Speciality } from '../sim/types';
 import { emptyBook, overLimit, record, type Talk, type UsageBook } from './usage';
@@ -334,6 +334,7 @@ export function crossroads(state: GameState): string {
     state.mapped
       ? 'Ils connaissent toute leur île.'
       : `Ils n'ont vu qu'une partie de leur île (${Math.round((100 * state.seen.filter(Boolean).length) / Math.max(1, state.seen.length))} %) : le reste est sous les nuages, et ${state.settlers.filter((s) => s.dream === 'explorer').length} d'entre eux rêvent d'aller voir.`,
+    worldLine(state),
     rankLine(state),
     civLines(state),
   ];

@@ -8,7 +8,7 @@
  */
 import { MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type SkillId, type ToolId } from '../src/sim/catalog';
 import { CITY, LAST_RANK, RANKS, TOWN, formatPop, growthQuality, popCap, population } from '../src/sim/ranks';
-import { bless, blessable, realmPopulation } from '../src/sim/realm';
+import { bless, blessable, knownShare, realmPopulation } from '../src/sim/realm';
 import { SEASON_LENGTH, seasonOf } from '../src/sim/seasons';
 import {
   MAX_INSPIRATION,
@@ -590,7 +590,8 @@ export interface LongStats {
   daughterTown: number | null;
   daughterCity: number | null;
   /** State every hour: population of the home settlement, visible settlers, daughters, everyone everywhere. */
-  hourly: Array<{ pop: number; visible: number; settlements: number; realm: number; quality: number }>;
+  /** `known` is the share of the world out of the fog, 0..1. */
+  hourly: Array<{ pop: number; visible: number; settlements: number; realm: number; quality: number; known: number }>;
   /** Visible departures from the home village, and the fewest faces it ever showed after writing. */
   departures: number;
   minVisible: number;
@@ -669,7 +670,7 @@ export function simulateLong(seed: number, hours: number, profile: LongProfile =
       qN++;
     }
     if (second % 3600 === 3599) {
-      stats.hourly.push({ pop: population(state), visible: state.settlers.length, settlements: n, realm: realmPopulation(state), quality: qN ? qSum / qN : 0 });
+      stats.hourly.push({ pop: population(state), visible: state.settlers.length, settlements: n, realm: realmPopulation(state), quality: qN ? qSum / qN : 0, known: knownShare(state) });
       qSum = 0;
       qN = 0;
       onHour?.((second + 1) / 3600, state);
@@ -698,6 +699,6 @@ export function reportLong(runs: readonly LongStats[]): string {
   lines.push(`${pad('médiane', 8)}${h(med((r) => r.writing))}${RANKS.slice(1).map((_, i) => ` ${h(med((r) => r.ranks[i + 1] ?? null))}`).join('')}`);
   const every = Math.max(1, Math.floor(first.hours / 12));
   lines.push(`Population du foyer (et du peuple entier), toutes les ${every} h, graine ${first.seed} :`);
-  lines.push(first.hourly.filter((_, i) => (i + 1) % every === 0).map((x, i) => `${(i + 1) * every} h: ${formatPop(x.pop)} (${formatPop(x.realm)}, ${x.settlements} filles, q=${x.quality.toFixed(2)})`).join(' · '));
+  lines.push(first.hourly.filter((_, i) => (i + 1) % every === 0).map((x, i) => `${(i + 1) * every} h: ${formatPop(x.pop)} (${formatPop(x.realm)}, ${x.settlements} filles, ${Math.round(x.known * 100)} % du monde connu, q=${x.quality.toFixed(2)})`).join(' · '));
   return lines.join('\n');
 }

@@ -1,26 +1,33 @@
 import { chronicle, harbour, nameTaken, SPECIALITIES, TRADE_BACK, TRADE_LEAVES, TRADE_ARRIVES, TRADE_RETURNS } from './history';
-import { of } from './people';
+import { of, remember } from './people';
 import { BOROUGH, LAST_RANK, POP_MAX, TOWN, VILLAGE, formatPop, missingNeeds, population, rankDef } from './ranks';
 import { DAY_LENGTH, seasonOf } from './seasons';
-import { dayPhase, knows, pushChat, pushLog } from './sim';
-import type { GameEvent, GameState, IncidentKind, Party, Prayer, Realm, Settlement, Site, SiteKind, Speciality } from './types';
+import { ADULT_AGE, dayPhase, knows, pushChat, pushLog, wanderlust } from './sim';
+import type { GameEvent, GameState, IncidentKind, Party, Prayer, Realm, Scout, Settlement, Settler, Site, SiteKind, Speciality } from './types';
 import { makeNoise, rand } from './world';
 
 /**
  * The realm: the world beyond the home island, the daughter settlements and
  * the pioneers who found them.
  *
- * None of it is a second simulation. The world is a seeded map of a few dozen
- * sites of closed kinds; a settlement is a handful of numbers that grow and
- * climb the same ranks as the home village; pioneers are a group with a size,
- * a destination and an hour of arrival. Daughters send their own pioneers, so
- * the people spread from site to site over hours of play.
+ * None of it is a second simulation. The world is a seeded map of well over a
+ * hundred sites of closed kinds, on several lands and archipelagos; a
+ * settlement is a handful of numbers that grow and climb the same ranks as the
+ * home village; pioneers are a group with a size, a destination and an hour of
+ * arrival. Daughters send their own pioneers, so the people spread from site
+ * to site over hours of play.
  *
- * It keeps the gentle rules of the rest of the game: nobody is ever lost on
- * the road, incidents only delay or cheer, nobody sets off in winter, and
+ * At first all of it lies under the fog: the people know their island and
+ * nothing else. What they know grows around the home island, around each
+ * settlement, along the roads of the pioneers, and with the explorers who sail
+ * to the edge of the known world and back. Pioneers only go where someone has
+ * looked.
+ *
+ * It keeps the gentle rules of the rest of the game: no pioneer is ever lost
+ * on the road, incidents only delay or cheer, nobody sets off in winter, and
  * everything works without an LLM: names come from the game's lists unless a
  * model found one in time, and the creator's words only ever choose among the
- * closed kinds of site.
+ * closed kinds of site. Only the explorers' sea may, now and then, keep a boat.
  *
  * The realm has its own random generator, so that nothing happening far away
  * ever changes the dice of the village itself.
@@ -56,116 +63,288 @@ export const SITES: Record<SiteKind, SiteDef> = {
 export const SITE_KINDS = Object.keys(SITES) as SiteKind[];
 export const isSiteKind = (v: unknown): v is SiteKind => typeof v === 'string' && v in SITES;
 
-/** Where the home island lies on the map: in the open sea, off the south-west of the mainland. */
-export const HOME_AT = { x: 0.2, y: 0.72 } as const;
+/**
+ * The world is immense: the home island and the mainland facing it (the whole
+ * map of earlier versions) are only one region of it, `REGION.s` of its width,
+ * a little off its centre. Around lie other lands and archipelagos. A game
+ * begun on the old map finds it again exactly where it was, the same sites
+ * under the same numbers, with the rest of the world beyond its edges.
+ */
+const REGION = { x: 0.3, y: 0.3, s: 0.4 } as const;
+/** Where the home island lay on the old map, in that map's own 0..1. */
+const HOME_OLD = { x: 0.2, y: 0.72 } as const;
+/** Where the home island lies in the world: in the open sea, off the south-west of the nearest mainland. */
+export const HOME_AT = { x: 0.38, y: 0.588 } as const;
+/** How much of the world's width the home region takes: distances that were tuned on the old map are divided by it. */
+export const HOME_SCALE = REGION.s;
 /** Height above which the map is land. */
 export const LAND = 0.5;
-const SITE_COUNT = 27;
-const SITE_SPACING = 0.105;
+/** Sites of the home region, as ever; and the most the whole world holds. */
+const HOME_SITES = 27;
+const SITE_COUNT = 150;
+const HOME_SPACING = 0.105;
+const FAR_SPACING = 0.042;
+/** Other lands beyond the home region, and the archipelagos between them. */
+const FAR_LANDS = 7;
+const ARCHIPELAGOS = 5;
 
 let reliefSeed: number | null = null;
 let reliefFn: (x: number, y: number) => number = () => 0;
 let moistFn: (x: number, y: number) => number = () => 0;
+/** The old map's own height and moisture, in its own 0..1: the home region's sites are still chosen from them. */
+let oldRelief: (u: number, v: number) => number = () => 0;
+let oldMoist: (u: number, v: number) => number = () => 0;
 
 /**
- * The height of the world map at (x, y), both in 0..1: a mainland with a
- * ragged coast, open sea around the home island and along the edges. It only
- * depends on the seed, so it is never saved: the map view draws from it too.
+ * The height of the world map at (x, y), both in 0..1: the home region as it
+ * always was (a mainland with a ragged coast, open sea around the home
+ * island), and beyond it other lands in a wide ocean. It only depends on the
+ * seed, so it is never saved: the map view draws from it too.
  */
 export function relief(seed: number): (x: number, y: number) => number {
   if (reliefSeed === seed) return reliefFn;
   const rng = { rng: (seed ^ 0x51ed270b) | 0 };
   const broad = makeNoise(rng, 4);
   const fine = makeNoise(rng, 10);
-  moistFn = makeNoise(rng, 6);
+  oldMoist = makeNoise(rng, 6);
   const cx = 0.6 + (rand(rng) - 0.5) * 0.08;
   const cy = 0.42 + (rand(rng) - 0.5) * 0.08;
-  reliefFn = (x, y) => {
+  // Beyond its edges the old map only sinks deeper: the noise holds its last value there.
+  oldRelief = (x, y) => {
     const d = Math.hypot((x - cx) / 0.56, (y - cy) / 0.5);
     let e = broad(x, y) * 0.5 + fine(x, y) * 0.16 + (1 - d) * 0.62 + 0.12;
-    const h = Math.hypot(x - HOME_AT.x, y - HOME_AT.y);
+    const h = Math.hypot(x - HOME_OLD.x, y - HOME_OLD.y);
     if (h < 0.17) e -= (0.17 - h) * 5;
     const edge = Math.min(x, y, 1 - x, 1 - y);
     if (edge < 0.05) e -= (0.05 - edge) * 10;
     return e;
   };
+  // The far lands have dice of their own, so that the home region stays what it was for this seed.
+  const far = { rng: (seed ^ 0x1b873593) | 0 };
+  const broad2 = makeNoise(far, 10);
+  const fine2 = makeNoise(far, 25);
+  const moist2 = makeNoise(far, 15);
+  // One land at most in each outer cell of a four-by-four grid, the cells drawn at random: lands all around, never twice the same world.
+  const cells: Array<[number, number]> = [];
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) if (i === 0 || j === 0 || i === 3 || j === 3) cells.push([i, j]);
+  const lands: Array<{ x: number; y: number; rx: number; ry: number }> = [];
+  for (let n = 0; n < FAR_LANDS; n++) {
+    const [i, j] = cells.splice(Math.floor(rand(far) * cells.length), 1)[0] as [number, number];
+    lands.push({ x: (i + 0.5) / 4 + (rand(far) - 0.5) * 0.09, y: (j + 0.5) / 4 + (rand(far) - 0.5) * 0.09, rx: 0.1 + rand(far) * 0.07, ry: 0.09 + rand(far) * 0.065 });
+  }
+  const x0 = REGION.x;
+  const y0 = REGION.y;
+  const x1 = REGION.x + REGION.s;
+  const y1 = REGION.y + REGION.s;
+  const ragged = makeNoise(far, 28);
+  reliefFn = (x, y) => {
+    const u = (x - x0) / REGION.s;
+    const v = (y - y0) / REGION.s;
+    const rag = ragged(x, y);
+    let home = oldRelief(u, v);
+    // The old map was cut straight at its edges. Seen from the wider world, its shores are ragged instead:
+    // the sea begins a little further out here and there. Land is only ever added, so no site of the old map drowns.
+    const rim = Math.min(u, v, 1 - u, 1 - v);
+    if (rim < 0.05) home += (Math.min(0.05, rim + rag * 0.07) - rim) * 10;
+    let e = -0.6;
+    for (const l of lands) e = Math.max(e, (1 - Math.hypot((x - l.x) / l.rx, (y - l.y) / l.ry)) * 0.62 + 0.12);
+    e += broad2(x, y) * 0.5 + fine2(x, y) * 0.16;
+    // The world ends in open sea, along a shore that is no straight line either.
+    const edge = Math.min(x, y, 1 - x, 1 - y);
+    const brink = 0.025 + rag * 0.05;
+    if (edge < brink) e -= (1 - edge / brink) * 1.3;
+    // No far land reaches into the home region: a sound lies between them.
+    const out = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+    const sound = 0.05 + (1 - rag) * 0.045;
+    if (out < sound) e -= (1 - out / sound) * 1.5;
+    return Math.max(home, e);
+  };
+  moistFn = (x, y) => (x >= x0 && x <= x1 && y >= y0 && y <= y1 ? oldMoist((x - x0) / REGION.s, (y - y0) / REGION.s) : moist2(x, y));
   reliefSeed = seed;
   return reliefFn;
 }
 
-function makeSites(seed: number): Site[] {
-  const height = relief(seed);
-  const moist = moistFn;
+const round = (v: number, digits: number): number => Math.round(v * 10 ** digits) / 10 ** digits;
+
+/** True when water (or land, with `land`) lies within `reach` of (x, y). */
+function touches(height: (x: number, y: number) => number, x: number, y: number, reach: number, land: boolean): boolean {
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    if (height(x + Math.cos(a) * reach, y + Math.sin(a) * reach) >= LAND === land) return true;
+  }
+  return false;
+}
+
+/** What a piece of land is like, from its height, its shore and its rain. */
+function landKind(height: number, shore: boolean, moist: number): SiteKind {
+  if (shore) return 'coast';
+  if (height > 0.98) return 'hills';
+  if (moist > 0.6) return 'forest';
+  if (moist < 0.42) return 'plain';
+  return 'river';
+}
+
+/**
+ * The sites of the home region, chosen on the old map exactly as they always
+ * were (same dice, same order), then put where that map lies in the world:
+ * the numbers an older save holds still point to the same places.
+ */
+function homeSites(seed: number): Site[] {
+  relief(seed);
+  const height = oldRelief;
+  const moist = oldMoist;
   const rng = { rng: (seed ^ 0x2f6e2b1) | 0 };
-  const sites: Site[] = [{ id: 0, kind: 'island', x: HOME_AT.x, y: HOME_AT.y, capacity: LAST_RANK, fertility: 1 }];
-  const add = (kind: SiteKind, x: number, y: number): void => {
-    const def = SITES[kind];
-    sites.push({ id: sites.length, kind, x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, capacity: def.capacity, fertility: def.fertility });
-  };
+  const sites: Array<{ kind: SiteKind; x: number; y: number }> = [{ kind: 'island', x: HOME_OLD.x, y: HOME_OLD.y }];
+  const add = (kind: SiteKind, x: number, y: number): void => void sites.push({ kind, x: round(x, 3), y: round(y, 3) });
   const clear = (x: number, y: number, gap: number): boolean => sites.every((s) => Math.hypot(s.x - x, s.y - y) >= gap);
-  const nearSea = (x: number, y: number): boolean => {
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      if (height(x + Math.cos(a) * 0.05, y + Math.sin(a) * 0.05) < LAND) return true;
-    }
-    return false;
-  };
   let islands = 0;
-  for (let tries = 0; tries < 4000 && sites.length < SITE_COUNT; tries++) {
+  for (let tries = 0; tries < 4000 && sites.length < HOME_SITES; tries++) {
     const x = 0.07 + rand(rng) * 0.86;
     const y = 0.08 + rand(rng) * 0.84;
-    if (!clear(x, y, SITE_SPACING) || Math.hypot(x - HOME_AT.x, y - HOME_AT.y) < 0.14) continue;
+    if (!clear(x, y, HOME_SPACING) || Math.hypot(x - HOME_OLD.x, y - HOME_OLD.y) < 0.14) continue;
     const e = height(x, y);
     if (e < LAND) {
       // A few islets in the open sea, never right against the mainland.
-      if (islands < 4 && e < LAND - 0.08 && !nearSeaLand(height, x, y)) {
+      if (islands < 4 && e < LAND - 0.08 && !touches(height, x, y, 0.06, true)) {
         add('island', x, y);
         islands++;
       }
       continue;
     }
-    if (nearSea(x, y)) add('coast', x, y);
-    else if (e > 0.98) add('hills', x, y);
-    else if (moist(x, y) > 0.6) add('forest', x, y);
-    else if (moist(x, y) < 0.42) add('plain', x, y);
-    else add('river', x, y);
+    add(landKind(e, touches(height, x, y, 0.05, false), moist(x, y)), x, y);
   }
   // Whatever the seed, the creator can point to any kind of place: each exists at least twice (once for islands).
-  const count = (kind: SiteKind): number => sites.filter((s) => s.id > 0 && s.kind === kind).length;
+  const count = (kind: SiteKind): number => sites.filter((s, i) => i > 0 && s.kind === kind).length;
   const most = (): SiteKind => (['coast', 'river', 'plain', 'forest', 'hills'] as const).reduce((a, b) => (count(b) > count(a) ? b : a));
   for (const kind of ['river', 'plain', 'forest', 'hills', 'coast'] as const) {
     while (count(kind) < 2) {
       const from = most();
-      const donor = sites.filter((s) => s.id > 0 && s.kind === from).pop();
+      const donor = sites.filter((s, i) => i > 0 && s.kind === from).pop();
       if (!donor || count(from) <= 2) break;
       donor.kind = kind;
-      donor.capacity = SITES[kind].capacity;
-      donor.fertility = SITES[kind].fertility;
     }
   }
   if (count('island') === 0) {
     // The sea west and south of the home island is always open.
     add('island', 0.07 + rand(rng) * 0.03, 0.44 + rand(rng) * 0.08);
   }
+  return sites.map((s, id) => ({
+    id,
+    kind: s.kind,
+    x: id === 0 ? HOME_AT.x : round(REGION.x + s.x * REGION.s, 4),
+    y: id === 0 ? HOME_AT.y : round(REGION.y + s.y * REGION.s, 4),
+    known: id === 0,
+    capacity: id === 0 ? LAST_RANK : SITES[s.kind].capacity,
+    fertility: id === 0 ? 1 : SITES[s.kind].fertility,
+  }));
+}
+
+/** Every site of the world: those of the home region first, then archipelagos in the open sea and the far lands. */
+function makeSites(seed: number): Site[] {
+  const sites = homeSites(seed);
+  const height = relief(seed);
+  const moist = moistFn;
+  const rng = { rng: (seed ^ 0x6a09e667) | 0 };
+  const pad = 0.02;
+  const inRegion = (x: number, y: number): boolean => x > REGION.x - pad && x < REGION.x + REGION.s + pad && y > REGION.y - pad && y < REGION.y + REGION.s + pad;
+  const clear = (x: number, y: number): boolean => x > 0.035 && y > 0.035 && x < 0.965 && y < 0.965 && !inRegion(x, y) && sites.every((s) => Math.hypot(s.x - x, s.y - y) >= FAR_SPACING);
+  const add = (kind: SiteKind, x: number, y: number): void => {
+    const def = SITES[kind];
+    sites.push({ id: sites.length, kind, x: round(x, 4), y: round(y, 4), known: false, capacity: def.capacity, fertility: def.fertility });
+  };
+  const openSea = (x: number, y: number): boolean => height(x, y) < LAND - 0.08 && !touches(height, x, y, 0.03, true);
+  // Archipelagos: a few islets close together, far from any shore.
+  for (let n = 0, tries = 0; n < ARCHIPELAGOS && tries < 400; tries++) {
+    const cx = 0.06 + rand(rng) * 0.88;
+    const cy = 0.06 + rand(rng) * 0.88;
+    if (!clear(cx, cy) || !openSea(cx, cy)) continue;
+    add('island', cx, cy);
+    n++;
+    const islets = 2 + Math.floor(rand(rng) * 3);
+    for (let k = 0, more = 0; more < islets && k < 30; k++) {
+      const a = rand(rng) * Math.PI * 2;
+      const d = FAR_SPACING + rand(rng) * 0.04;
+      const x = cx + Math.cos(a) * d;
+      const y = cy + Math.sin(a) * d;
+      if (!clear(x, y) || !openSea(x, y)) continue;
+      add('island', x, y);
+      more++;
+    }
+  }
+  for (let tries = 0; tries < 12000 && sites.length < SITE_COUNT; tries++) {
+    const x = 0.035 + rand(rng) * 0.93;
+    const y = 0.035 + rand(rng) * 0.93;
+    if (!clear(x, y)) continue;
+    const e = height(x, y);
+    if (e >= LAND) add(landKind(e, touches(height, x, y, 0.02, false), moist(x, y)), x, y);
+  }
   return sites;
 }
 
-/** True when land lies within a short sail of (x, y): too close to the mainland to be an island of its own. */
-function nearSeaLand(height: (x: number, y: number) => number, x: number, y: number): boolean {
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2;
-    if (height(x + Math.cos(a) * 0.06, y + Math.sin(a) * 0.06) >= LAND) return true;
+// ------------------------------------------------------------- the unknown
+
+/** Side of the grid of the fog, in cells: the whole world is CHART × CHART. */
+export const CHART = 40;
+/** How far they see from the home island once they know it; a pier lets them look further out. */
+export const HOME_SIGHT = 0.1;
+export const HARBOUR_SIGHT = 0.03;
+/** What a settlement knows of its surroundings, what pioneers see from the road, what explorers see from their boat. */
+export const SETTLEMENT_SIGHT = 0.085;
+export const PARTY_SIGHT = 0.04;
+export const SCOUT_SIGHT = 0.06;
+
+const cell = (v: number): number => Math.max(0, Math.min(CHART - 1, Math.floor(v * CHART)));
+const cellOf = (x: number, y: number): number => cell(y) * CHART + cell(x);
+
+/** True when someone has looked at this point of the world. */
+export const charted = (state: GameState, x: number, y: number): boolean => !!state.realm.charted[cellOf(x, y)];
+
+/** Share of the world they know, 0..1. */
+export function knownShare(state: GameState): number {
+  let n = 0;
+  for (const c of state.realm.charted) if (c) n++;
+  return n / (CHART * CHART);
+}
+
+/** The sites they know of that nobody lives on, the home island aside. */
+export const knownSites = (state: GameState): Site[] => state.realm.sites.filter((s) => s.known && s.id !== state.realm.home);
+
+function lift(realm: Realm, x: number, y: number, r: number): number[] {
+  const reach = r + 0.5 / CHART;
+  let fresh = false;
+  for (let j = cell(y - reach); j <= cell(y + reach); j++) {
+    for (let i = cell(x - reach); i <= cell(x + reach); i++) {
+      if (realm.charted[j * CHART + i] || Math.hypot((i + 0.5) / CHART - x, (j + 0.5) / CHART - y) > reach) continue;
+      realm.charted[j * CHART + i] = 1;
+      fresh = true;
+    }
   }
-  return false;
+  const found: number[] = [];
+  if (!fresh) return found;
+  for (const s of realm.sites) {
+    if (s.known || !realm.charted[cellOf(s.x, s.y)]) continue;
+    s.known = true;
+    found.push(s.id);
+  }
+  return found;
+}
+
+/** Lifts the fog within `r` of a point of the world. Returns the sites seen for the first time. */
+export function reveal(state: GameState, x: number, y: number, r: number): number[] {
+  return lift(state.realm, x, y, r);
 }
 
 export function makeRealm(seed: number): Realm {
-  return {
+  const realm: Realm = {
     rng: (seed ^ 0x7ea1d00d) | 0,
     sites: makeSites(seed),
     home: 0,
     settlements: [],
     parties: [],
+    scouts: [],
+    charted: new Array<number>(CHART * CHART).fill(0),
+    sight: 0,
+    lastScout: -1e9,
     nextId: 1,
     wish: null,
     lastDeparture: -1e9,
@@ -173,6 +352,9 @@ export function makeRealm(seed: number): Realm {
     tradeToday: 0,
     rankWait: 0,
   };
+  // At first they know their own island, and nothing else.
+  lift(realm, HOME_AT.x, HOME_AT.y, 0.02);
+  return realm;
 }
 
 // ------------------------------------------------------------------ queries
@@ -198,7 +380,7 @@ export function placeOf(state: GameState, settlementId: number): { x: number; y:
   if (!d) return siteOf(state, state.realm.home);
   const site = siteOf(state, d.site);
   // The hamlet of the home island is drawn beside the village, not on top of it.
-  return d.local ? { x: site.x + 0.035, y: site.y - 0.03 } : site;
+  return d.local ? { x: site.x + 0.035 * HOME_SCALE, y: site.y - 0.03 * HOME_SCALE } : site;
 }
 
 /** True when boats can leave from there: the home village needs its pier, a daughter needs to live by the sea. */
@@ -224,11 +406,11 @@ export interface Target {
 export const REINFORCE_BELOW = 10;
 
 /**
- * Where pioneers leaving `from` would go. A free site is preferred: near
- * enough, fertile, and of the kind the creator wished for if there is one.
- * A young daughter that is still tiny gets help first; with no free site
- * left, the smallest settlement is strengthened. Islands are for those who
- * have boats. Null when there is nowhere to go.
+ * Where pioneers leaving `from` would go. A free site is preferred, among
+ * those the people know of: near enough, fertile, and of the kind the creator
+ * wished for if there is one. A young daughter that is still tiny gets help
+ * first; with no free site in sight, the smallest settlement is strengthened.
+ * Islands are for those who have boats. Null when there is nowhere to go.
  */
 export function chooseTarget(state: GameState, from: number, wish: SiteKind | null = null): Target | null {
   const realm = state.realm;
@@ -247,8 +429,8 @@ export function chooseTarget(state: GameState, from: number, wish: SiteKind | nu
   let best: Site | null = null;
   let bestScore = -Infinity;
   for (const s of realm.sites) {
-    if (taken(state, s.id) || !reachable(s)) continue;
-    const score = s.fertility + s.capacity * 0.12 - dist(s) * 3.2 + (s.kind === wish ? 10 : 0);
+    if (!s.known || taken(state, s.id) || !reachable(s)) continue;
+    const score = s.fertility + s.capacity * 0.12 - dist(s) * NEARNESS + (s.kind === wish ? 10 : 0);
     if (score > bestScore) {
       bestScore = score;
       best = s;
@@ -270,9 +452,11 @@ export const PIONEER_GAP = 4 * DAY_LENGTH;
 export const DAUGHTER_PIONEERS_FROM = 40;
 /** Groups on the road at once, everywhere: the map stays readable and the journal quiet. */
 export const MAX_PARTIES = 6;
-/** Half a day to get going, then about six days to cross the whole map on foot; boats and blessings are faster. */
+/** Half a day to get going, then about six days to cross the home region on foot (fifteen for the whole world); boats and blessings are faster. */
 const TRAVEL_BASE = 0.5 * DAY_LENGTH;
-const TRAVEL_PER_UNIT = 6 * DAY_LENGTH;
+const TRAVEL_PER_UNIT = (6 * DAY_LENGTH) / HOME_SCALE;
+/** How much a distant site weighs against a near one, when pioneers choose. */
+const NEARNESS = 3.2 / HOME_SCALE;
 const SEA_PACE = 0.6;
 export const BLESSED_PACE = 0.6;
 /** Blessed pioneers settle stronger: half as many again when they arrive. */
@@ -333,6 +517,8 @@ export function sendParty(state: GameState, from: number, target: Target, plan: 
     incidentAt: surprise ? at : 0,
   };
   realm.parties.push(party);
+  // Nobody walks towards a place nobody has seen: whoever sends them knows where it is.
+  lift(realm, b.x, b.y, 0.02);
   if (from === 0) realm.lastDeparture = state.time;
   else {
     const d = settlementById(state, from);
@@ -570,6 +756,8 @@ export function addSettlement(state: GameState, s: Omit<Settlement, 'id' | 'rank
   d.pop = Math.max(1, Math.min(POP_MAX, d.pop));
   d.rank = rankForPop(state, d);
   state.realm.settlements.push(d);
+  // Those who settle somewhere soon know the land around them.
+  if (!d.local) lift(state.realm, siteOf(state, d.site).x, siteOf(state, d.site).y, SETTLEMENT_SIGHT);
   return d;
 }
 
@@ -656,6 +844,8 @@ function tickDaughter(state: GameState, d: Settlement): void {
   const rank = rankForPop(state, d);
   if (rank > d.rank) {
     d.rank = rank;
+    // A larger place looks further around itself.
+    if (!d.local) lift(state.realm, siteOf(state, d.site).x, siteOf(state, d.site).y, SETTLEMENT_SIGHT + 0.008 * rank);
     if (rank >= BOROUGH) {
       const def = rankDef(rank);
       pushLog(state, 'story', `${def.emoji} ${d.name} a bien grandi : c’est désormais ${def.a} de ${formatPop(d.pop)} habitants.`);
@@ -682,6 +872,232 @@ function daughterPioneers(state: GameState, d: Settlement): void {
   pushLog(state, 'story', `🎒 ${formatPop(size)} pionniers quittent ${d.name} pour ${goal}.`);
 }
 
+// --------------------------------------------------------------- explorers
+
+/** With one settler longing for horizons, the home village sends explorers this often; each other one shortens the wait. */
+export const SCOUT_GAP = 4 * DAY_LENGTH;
+/** A daughter sends its own about this often, when something unknown lies near enough. */
+export const SCOUT_GAP_DAUGHTER = 16 * DAY_LENGTH;
+export const DAUGHTER_SCOUTS_FROM = 12;
+const DAUGHTER_SCOUT_RANGE = 0.22;
+/** Boats of explorers at sea at once, everywhere; the last place is kept for the home village. */
+export const MAX_SCOUTS = 4;
+export const SCOUT_SIZE = 3;
+/** How far past the edge of the known world they sail before turning back. */
+const SCOUT_BEYOND = 0.06;
+/** Chance that the sea keeps a boat on the way back. */
+export const SCOUT_LOSS = 0.05;
+/** What an expedition is worth to the one who dreamt of it, in tiles seen: for coming back, and for each site found. */
+export const SCOUT_CREDIT = 10;
+export const SCOUT_SITE_CREDIT = 15;
+
+/** The grown-ups of the home village who would rather see what lies beyond. */
+export const wanderers = (state: GameState): Settler[] => state.settlers.filter((s) => s.age >= ADULT_AGE && wanderlust(s));
+
+/** How long the home village waits between two expeditions: the more of them long for horizons, the shorter. */
+export const scoutGap = (keen: number): number => SCOUT_GAP / (0.5 + 0.5 * Math.min(5, Math.max(0, keen)));
+
+const TOWARDS = ['vers le levant', 'vers le sud-est', 'vers le midi', 'vers le sud-ouest', 'vers le couchant', 'vers le nord-ouest', 'vers le nord', 'vers le nord-est'] as const;
+const SEEN: Record<SiteKind, readonly [string, string]> = {
+  coast: ['une côte', 'côtes'],
+  river: ['la vallée d’un fleuve', 'vallées de fleuve'],
+  plain: ['une plaine', 'plaines'],
+  forest: ['une forêt', 'forêts'],
+  hills: ['des collines', 'massifs de collines'],
+  island: ['une île', 'îles'],
+};
+const COUNTS = ['', '', 'deux', 'trois', 'quatre', 'cinq', 'six'] as const;
+
+/** « une côte, deux forêts et une île » : sites told by kind, from the closed list. */
+export function tellSites(state: GameState, ids: readonly number[]): string {
+  const parts: string[] = [];
+  for (const kind of SITE_KINDS) {
+    const n = ids.filter((id) => state.realm.sites[id]?.kind === kind).length;
+    if (n === 1) parts.push(SEEN[kind][0]);
+    else if (n > 1) parts.push(`${COUNTS[n] ?? n} ${SEEN[kind][1]}`);
+  }
+  return listNames(parts);
+}
+
+/**
+ * Where explorers leaving `from` would sail: past the nearest edge of the
+ * known world, in the direction that promises the most to see. Null when
+ * nothing unknown lies within `range`.
+ */
+export function scoutGoal(state: GameState, from: number, range = 2): { x: number; y: number } | null {
+  const realm = state.realm;
+  // A world known from end to end asks for no dice.
+  if (!realm.charted.includes(0)) return null;
+  const o = placeOf(state, from);
+  const step = 0.5 / CHART;
+  const start = rand(realm) * Math.PI * 2;
+  let best: { x: number; y: number } | null = null;
+  let bestScore = -Infinity;
+  for (let k = 0; k < 16; k++) {
+    const a = start + (k / 16) * Math.PI * 2;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    const luck = rand(realm);
+    let edge = -1;
+    for (let d = step; d <= range; d += step) {
+      const x = o.x + cos * d;
+      const y = o.y + sin * d;
+      if (x < 0.01 || y < 0.01 || x > 0.99 || y > 0.99) break;
+      if (!realm.charted[cellOf(x, y)]) {
+        edge = d;
+        break;
+      }
+    }
+    if (edge < 0) continue;
+    const x = Math.max(0.03, Math.min(0.97, o.x + cos * (edge + SCOUT_BEYOND)));
+    const y = Math.max(0.03, Math.min(0.97, o.y + sin * (edge + SCOUT_BEYOND)));
+    // What they would be the first to see from there.
+    let unseen = 0;
+    const reach = SCOUT_SIGHT + 0.5 / CHART;
+    for (let j = cell(y - reach); j <= cell(y + reach); j++) {
+      for (let i = cell(x - reach); i <= cell(x + reach); i++) {
+        if (!realm.charted[j * CHART + i] && Math.hypot((i + 0.5) / CHART - x, (j + 0.5) / CHART - y) <= reach) unseen++;
+      }
+    }
+    const score = unseen - edge * 60 + luck * 4;
+    if (score > bestScore) {
+      bestScore = score;
+      best = { x: round(x, 4), y: round(y, 4) };
+    }
+  }
+  return best;
+}
+
+/** Puts explorers at sea from `from` towards `goal`; `who` is the settler of the home village whose longing sends them. */
+export function sendScouts(state: GameState, from: number, goal: { x: number; y: number }, who: Settler | null = null): Scout {
+  const realm = state.realm;
+  const out = travelTime(placeOf(state, from), goal, true, false);
+  const lost = rand(realm) < SCOUT_LOSS;
+  const when = rand(realm);
+  const scout: Scout = {
+    id: realm.nextId++,
+    from,
+    x: goal.x,
+    y: goal.y,
+    left: state.time,
+    turns: state.time + out,
+    back: state.time + out * 2,
+    who: who ? who.id : null,
+    name: who ? who.name : '',
+    found: [],
+    lostAt: lost ? state.time + out * (1.2 + 0.6 * when) : 0,
+  };
+  realm.scouts.push(scout);
+  if (from === 0) realm.lastScout = state.time;
+  return scout;
+}
+
+/** Where explorers are on the map right now; `f` is how far out they are (0 at home, 1 where they turn back). */
+export function scoutAt(state: GameState, scout: Scout): { x: number; y: number; f: number; back: boolean } {
+  const o = placeOf(state, scout.from);
+  const back = state.time >= scout.turns;
+  const f = back
+    ? 1 - Math.max(0, Math.min(1, (state.time - scout.turns) / Math.max(1, scout.back - scout.turns)))
+    : Math.max(0, Math.min(1, (state.time - scout.left) / Math.max(1, scout.turns - scout.left)));
+  return { x: o.x + (scout.x - o.x) * f, y: o.y + (scout.y - o.y) * f, f, back };
+}
+
+export const homeScouts = (state: GameState): Scout | null => state.realm.scouts.find((s) => s.from === 0) ?? null;
+
+/** Once the home village looks beyond its island, those who long for horizons send explorers, again and again. */
+function homeExplorers(state: GameState): void {
+  const realm = state.realm;
+  if (!realm.sight || seasonOf(state) === 'winter' || homeScouts(state) || realm.scouts.length >= MAX_SCOUTS) return;
+  const keen = wanderers(state);
+  if (state.time - realm.lastScout < scoutGap(keen.length)) return;
+  const goal = scoutGoal(state, 0);
+  if (!goal) return;
+  // Those whose dream it is, and has not come true yet, are heard first.
+  const dreamers = keen.filter((s) => s.dream === 'explorer' && !s.fulfilled);
+  const pool = dreamers.length ? dreamers : keen;
+  const who = pool.length ? (pool[Math.floor(rand(realm) * pool.length)] as Settler) : null;
+  sendScouts(state, 0, goal, who);
+  const o = placeOf(state, 0);
+  const toward = TOWARDS[((Math.round(Math.atan2(goal.y - o.y, goal.x - o.x) / (Math.PI / 4)) % 8) + 8) % 8] as string;
+  pushLog(
+    state,
+    'story',
+    who
+      ? `🧭 ${who.name} ne parle plus que de l’horizon : ${COUNTS[SCOUT_SIZE] ?? SCOUT_SIZE} explorateurs prennent la mer ${toward}, pour voir ce qu’il y a au-delà.`
+      : `🧭 Quelques curieux prennent la mer ${toward}, pour voir ce qu’il y a au-delà.`,
+  );
+}
+
+function daughterExplorers(state: GameState, d: Settlement): void {
+  const realm = state.realm;
+  if (d.local || d.pop < DAUGHTER_SCOUTS_FROM || seasonOf(state) === 'winter') return;
+  if (realm.scouts.length >= MAX_SCOUTS - 1 || realm.scouts.some((s) => s.from === d.id)) return;
+  // Asked twice a minute: on average one departure every SCOUT_GAP_DAUGHTER.
+  if (rand(realm) >= 30 / SCOUT_GAP_DAUGHTER) return;
+  const goal = scoutGoal(state, d.id, DAUGHTER_SCOUT_RANGE);
+  if (goal) sendScouts(state, d.id, goal);
+}
+
+/** What the home village sees from its own shore: nothing until they know their island or have a pier, further with a pier. */
+function lookOut(state: GameState): void {
+  const realm = state.realm;
+  const pier = !!harbour(state);
+  const want = state.mapped || pier ? HOME_SIGHT + (pier ? HARBOUR_SIGHT : 0) : 0;
+  if (want <= realm.sight) return;
+  const first = realm.sight === 0;
+  realm.sight = want;
+  const home = siteOf(state, realm.home);
+  const found = lift(realm, home.x, home.y, want);
+  if (found.length) {
+    const seen = tellSites(state, found);
+    pushLog(state, 'story', first ? `🔭 Du rivage, par temps clair, ils devinent ${seen} à l’horizon : le monde est plus grand que leur île.` : `🔭 Du bout du ponton, on voit plus loin : ${seen} à l’horizon.`);
+  } else if (first) pushLog(state, 'story', '🔭 Du rivage, ils scrutent l’horizon : rien que la mer. Il faudra aller voir plus loin.');
+}
+
+function scoutsReturn(state: GameState, scout: Scout, lost: boolean, events: GameEvent[]): void {
+  const seen = tellSites(state, scout.found);
+  if (scout.from !== 0) {
+    // Far from the home village the journal only keeps what matters: new land, or a boat that did not come back.
+    const name = settlementById(state, scout.from)?.name;
+    if (!name) return;
+    if (lost) pushLog(state, 'story', `🌊 ${name} pleure une barque d’explorateurs que la mer a gardée.`);
+    else if (seen) pushLog(state, 'story', `🧭 Des explorateurs partis ${of(name)} reviennent : ils ont vu ${seen}.`);
+    return;
+  }
+  const who = scout.who === null ? undefined : state.settlers.find((s) => s.id === scout.who);
+  if (who) who.scouted = (who.scouted ?? 0) + SCOUT_CREDIT + SCOUT_SITE_CREDIT * scout.found.length;
+  if (lost) {
+    const text = `🌊 Une tempête a pris les explorateurs sur le chemin du retour : une seule barque est rentrée${seen ? `, avec ce qu’ils avaient vu (${seen})` : ''}. On allume un grand feu sur la grève pour les autres.`;
+    pushLog(state, 'story', text);
+    pushChat(state, 'system', text);
+    for (const s of state.settlers) s.mood = Math.max(0, s.mood - 5);
+    if (who) remember(who, 'La mer a gardé des explorateurs partis à son appel');
+    return;
+  }
+  pushLog(state, 'story', `🧭 Les explorateurs reviennent : ${seen ? `ils ont vu ${seen}` : 'ils n’ont vu que la mer, à perte de vue'}.${who ? ` ${who.name} les attendait sur la grève, et veut tout savoir.` : ''}`);
+  if (who) remember(who, seen ? `Ses explorateurs ont vu ${seen} au-delà de la mer` : 'Ses explorateurs sont revenus de la mer sans avoir vu de terre');
+  if (!seen) return;
+  for (const s of state.settlers) s.mood = Math.min(100, s.mood + 2);
+  events.push({ type: 'sparkle', x: state.camp.x, y: state.camp.y });
+}
+
+function tickScouts(state: GameState, events: GameEvent[]): void {
+  const realm = state.realm;
+  for (let i = realm.scouts.length - 1; i >= 0; i--) {
+    const scout = realm.scouts[i] as Scout;
+    const lost = scout.lostAt > 0 && state.time >= scout.lostAt;
+    if (!lost && state.time < scout.back) {
+      const at = scoutAt(state, scout);
+      scout.found.push(...lift(realm, at.x, at.y, SCOUT_SIGHT));
+      continue;
+    }
+    // However long the step, they did reach the point where they turned back.
+    scout.found.push(...lift(realm, scout.x, scout.y, SCOUT_SIGHT));
+    realm.scouts.splice(i, 1);
+    scoutsReturn(state, scout, lost, events);
+  }
+}
+
 /** True when the home village feels the urge to send pioneers by itself: crowded for its rank, or short of the daughters its next rank asks for. */
 export function crowded(state: GameState): boolean {
   if (state.rank >= LAST_RANK) return population(state) >= rankDef(LAST_RANK).pop;
@@ -691,20 +1107,54 @@ export function crowded(state: GameState): boolean {
   return pop >= next.pop * 0.12 && missingNeeds(state).some((need) => 'daughters' in need);
 }
 
-/** Once a simulated second, after writing: daughters grow and send pioneers, groups on the road move on. */
+/** Once a simulated second, after writing: daughters grow and send pioneers, groups on the road move on, explorers push the fog back. */
 export function tickRealm(state: GameState, events: GameEvent[]): void {
   const realm = state.realm;
   for (const d of realm.settlements) tickDaughter(state, d);
   // Each daughter thinks of leaving twice a minute, each at its own second: no need to ask all of them all the time.
   const second = Math.floor(state.time);
-  for (const d of realm.settlements) if ((second + d.id * 7) % 30 === 0) daughterPioneers(state, d);
+  if (second % 10 === 5) {
+    lookOut(state);
+    homeExplorers(state);
+  }
+  for (const d of realm.settlements) {
+    const turn = (second + d.id * 7) % 30;
+    if (turn === 0) daughterPioneers(state, d);
+    else if (turn === 15) daughterExplorers(state, d);
+  }
   for (let i = realm.parties.length - 1; i >= 0; i--) {
     const party = realm.parties[i] as Party;
     tickParty(state, party, events);
-    if (state.time < party.arrives) continue;
+    if (state.time < party.arrives) {
+      // Those on the road see the land they cross.
+      if ((second + party.id) % 4 === 0) {
+        const at = partyAt(state, party);
+        lift(realm, at.x, at.y, PARTY_SIGHT);
+      }
+      continue;
+    }
     realm.parties.splice(i, 1);
     arrive(state, party, events);
   }
+  tickScouts(state, events);
+}
+
+/** A line about the wider world, for the LLM that speaks for the people: how much of it they know, and who is out looking. */
+export function worldLine(state: GameState): string {
+  const realm = state.realm;
+  const known = knownSites(state);
+  const share = knownShare(state);
+  const free = known.filter((s) => !taken(state, s.id)).length;
+  const lines: string[] = [];
+  if (!known.length) lines.push('Au-delà de leur île, ils ne connaissent rien du monde : tout est sous les nuages.');
+  else if (share > 0.995) lines.push(`Ils connaissent le monde entier : ${known.length} terres, dont ${free} encore libres.`);
+  else lines.push(`Du vaste monde, ils ne connaissent que ${Math.max(1, Math.round(share * 100))} % : ${known.length} terres repérées, dont ${free} encore libres ; le reste est sous les nuages.`);
+  const own = homeScouts(state);
+  const keen = wanderers(state).length;
+  if (own) lines.push(`Des explorateurs du village sont en mer${own.name ? `, partis à l’appel de ${own.name}` : ''} : on attend leur retour.`);
+  else if (realm.scouts.length) lines.push('Des explorateurs partis des villages-filles sont en route.');
+  else if (realm.sight > 0 && share <= 0.995 && keen) lines.push(`${keen} d’entre eux ${keen > 1 ? 'voudraient' : 'voudrait'} aller voir plus loin.`);
+  return lines.join(' ');
 }
 
 /** Two or three lines about the realm, for the LLM that speaks for the people. Empty while there is nothing beyond the village. */
@@ -741,11 +1191,35 @@ export function realmLines(state: GameState): string[] {
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** Gives a save its realm, or mends the one it has: the map is rebuilt from the seed, and anything that is not from a closed list goes. */
+/** An older world was a single map, all of it in view: its people know the whole home region, and nothing beyond. */
+function chartHomeRegion(realm: Realm): void {
+  const pad = 1 / CHART;
+  for (let j = 0; j < CHART; j++) {
+    for (let i = 0; i < CHART; i++) {
+      const x = (i + 0.5) / CHART;
+      const y = (j + 0.5) / CHART;
+      if (x > REGION.x - pad && x < REGION.x + REGION.s + pad && y > REGION.y - pad && y < REGION.y + REGION.s + pad) realm.charted[j * CHART + i] = 1;
+    }
+  }
+  for (const s of realm.sites) s.known = !!realm.charted[cellOf(s.x, s.y)];
+  realm.sight = HOME_SIGHT + HARBOUR_SIGHT;
+}
+
+/**
+ * Gives a save its realm, or mends the one it has: the map is rebuilt from
+ * the seed, and anything that is not from a closed list goes.
+ *
+ * A save from before the immense world keeps everything it had: its sites
+ * are the first of the new world, under the same numbers and at the same
+ * places relative to each other, so its settlements and pioneers stand where
+ * they stood. That old map was all in view, so the whole home region is known;
+ * the lands beyond it wait under the fog for explorers.
+ */
 export function backfillRealm(state: GameState): void {
   const fresh = makeRealm(state.seed);
   const r = state.realm as Partial<Realm> | undefined;
   if (!r || typeof r !== 'object') {
+    chartHomeRegion(fresh);
     state.realm = fresh;
     return;
   }
@@ -819,6 +1293,40 @@ export function backfillRealm(state: GameState): void {
       speciality: typeof p.speciality === 'string' && p.speciality in SPECIALITIES ? p.speciality : null,
       incident: typeof p.incident === 'string' && p.incident in INCIDENTS ? p.incident : null,
       incidentAt: finite(p.incidentAt) ? p.incidentAt : 0,
+    });
+    realm.nextId = Math.max(realm.nextId, id + 1);
+  }
+  if (Array.isArray(r.charted) && r.charted.length === CHART * CHART) {
+    realm.charted = r.charted.map((c) => (c ? 1 : 0));
+    realm.sight = finite(r.sight) && r.sight > 0 ? Math.min(1, r.sight) : 0;
+  } else chartHomeRegion(realm);
+  realm.lastScout = finite(r.lastScout) ? r.lastScout : fresh.lastScout;
+  // Whatever the save says, they know where they live and where they are going.
+  const home = realm.sites[realm.home] as Site;
+  lift(realm, home.x, home.y, 0.02);
+  for (const d of realm.settlements) if (!d.local) lift(realm, (realm.sites[d.site] as Site).x, (realm.sites[d.site] as Site).y, 0.02);
+  for (const p of realm.parties) lift(realm, (realm.sites[p.to] as Site).x, (realm.sites[p.to] as Site).y, 0.02);
+  for (const s of realm.sites) s.known = !!realm.charted[cellOf(s.x, s.y)];
+  for (const raw of Array.isArray(r.scouts) ? r.scouts : []) {
+    const s = raw as Partial<Scout> | null;
+    if (!s || typeof s !== 'object' || !finite(s.x) || !finite(s.y) || !finite(s.left) || !finite(s.turns) || !finite(s.back)) continue;
+    if (s.x < 0 || s.y < 0 || s.x > 1 || s.y > 1 || !(s.turns >= s.left) || !(s.back >= s.turns)) continue;
+    const from = Number.isInteger(s.from) && (s.from === 0 || realm.settlements.some((d) => d.id === s.from)) ? (s.from as number) : 0;
+    const id = Number.isInteger(s.id) && (s.id as number) > 0 ? (s.id as number) : realm.nextId++;
+    // No voyage lasts for ever either.
+    const turns = Math.min(s.turns, s.left + 20 * DAY_LENGTH);
+    realm.scouts.push({
+      id,
+      from,
+      x: s.x,
+      y: s.y,
+      left: s.left,
+      turns,
+      back: Math.min(s.back, turns + 20 * DAY_LENGTH),
+      who: Number.isInteger(s.who) ? (s.who as number) : null,
+      name: text(s.name, 40),
+      found: Array.isArray(s.found) ? s.found.filter((n) => Number.isInteger(n) && n > 0 && n < sites) : [],
+      lostAt: finite(s.lostAt) && s.lostAt > 0 ? s.lostAt : 0,
     });
     realm.nextId = Math.max(realm.nextId, id + 1);
   }

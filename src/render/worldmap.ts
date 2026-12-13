@@ -1,19 +1,26 @@
 import { formatPop, population, rankDef } from '../sim/ranks';
-import { LAND, SITES, convoyPhase, partyAt, placeOf, relief, settlementById, siteOf } from '../sim/realm';
+import { CHART, HOME_SCALE, LAND, SITES, convoyPhase, knownShare, knownSites, partyAt, placeOf, relief, scoutAt, settlementById, siteOf } from '../sim/realm';
 import type { GameState, Party, Settlement, Site, SiteKind } from '../sim/types';
 
 /**
- * The world map: the mainland, the islands, the daughter settlements and the
- * pioneers on their way, drawn in the same soft hand as the village.
+ * The world map: the lands, the islands, the daughter settlements, the
+ * pioneers and the explorers on their way, drawn in the same soft hand as the
+ * village, and the clouds over everything nobody has seen yet.
  *
- * Land and sea only depend on the seed and on the size of the canvas, so they
- * are painted once into an offscreen canvas (as are the little pictures of the
- * settlements, one per rank); a frame then only copies them and draws what
- * moves. The map reads the game and never changes it.
+ * The world is much larger than the canvas: the view is a window on it that
+ * the player drags and zooms. At zoom 1 the home region (the whole map of
+ * earlier versions) fills the canvas, as it always did.
+ *
+ * Land and sea only depend on the seed and on the size of the canvas, so the
+ * whole world is painted once into an offscreen canvas (as are the little
+ * pictures of the settlements, one per rank); a frame then only copies the
+ * part in view and draws what moves. Everything is laid out in the world's
+ * own pixels; pictures and names are sized so that they stay readable on
+ * screen at any zoom. The map reads the game and never changes it.
  */
 
 /** Something of the map the pointer can be on. */
-export type MapTarget = { kind: 'home' } | { kind: 'settlement'; id: number } | { kind: 'party'; id: number } | { kind: 'site'; id: number };
+export type MapTarget = { kind: 'home' } | { kind: 'settlement'; id: number } | { kind: 'party'; id: number } | { kind: 'site'; id: number } | { kind: 'scout'; id: number };
 
 export const sameTarget = (a: MapTarget | null, b: MapTarget | null): boolean =>
   a === b || (!!a && !!b && a.kind === b.kind && ('id' in a ? a.id : 0) === ('id' in b ? b.id : 0));
@@ -118,19 +125,34 @@ export class WorldMap {
   private w = 0;
   private h = 0;
   private dpr = 1;
-  /** The map's unit square on the canvas, and how large things are drawn on it. */
-  private ox = 0;
-  private oy = 0;
+  /** The whole world in its own pixels (what it measures on screen at zoom 1), and how large the land's details are drawn on it. */
+  private readonly ox = 0;
+  private readonly oy = 0;
   private mw = 1;
   private mh = 1;
   private k = 1;
+  /** The view: how much the world is magnified, and the point of the world (0..1) at the centre of the canvas. */
+  private z = 1;
+  private cx = 0.5;
+  private cy = 0.5;
+  /** The world's pixel at the canvas' corner. */
+  private camX = 0;
+  private camY = 0;
+  /** World pixels per screen pixel for what must stay readable (pictures, names), and the scale of those pictures. */
+  private u = 1;
+  private ko = 1;
+  /** The scale of the ways: they never get thinner than the eye can follow. */
+  private kr = 1;
+  /** Pixels of the layers painted in advance per world pixel: the whole world must fit in memory. */
+  private bd = 1;
+  private viewKey = '';
 
   private base: HTMLCanvasElement | null = null;
   private baseKey = '';
   /** Heights on a coarse grid of the canvas, islands included: what the base was painted from. */
   private field = new Float32Array(0);
   private cols = 0;
-  private waves: Array<{ x: number; y: number; phase: number }> = [];
+  private waves: Array<{ x: number; y: number; phase: number; cell: number }> = [];
   private readonly sprites = new Map<string, HTMLCanvasElement>();
   private readonly routes = new Map<string, Route>();
   private readonly widths = new Map<string, number>();
@@ -139,6 +161,11 @@ export class WorldMap {
   /** The ways between settlements, painted once for as long as no settlement appears or moves: dashes are dear to draw. */
   private ways: HTMLCanvasElement | null = null;
   private waysKey = '';
+  /** The clouds over what nobody has seen, painted again each time the fog is pushed back. */
+  private fog: HTMLCanvasElement | null = null;
+  private fogKey = '';
+  /** The home island as the base painted it: the clouds never hide it. */
+  private isle = { x: 0, y: 0, rx: 0, ry: 0 };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d');
@@ -157,16 +184,83 @@ export class WorldMap {
     this.dpr = dpr;
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
-    // The world stretches with the window, within reason: beyond that the sea fills the sides.
+    // The home region stretches with the window, within reason; the world is that region, many times over.
     const aspect = Math.max(0.95, Math.min(1.75, w / h));
-    this.mw = Math.min(w, h * aspect);
-    this.mh = this.mw / aspect;
-    this.ox = (w - this.mw) / 2;
-    this.oy = (h - this.mh) / 2;
-    this.k = Math.max(0.8, Math.min(1.2, Math.min(this.mw / 880, this.mh / 590)));
+    const rw = Math.min(w, h * aspect);
+    const rh = rw / aspect;
+    this.mw = rw / HOME_SCALE;
+    this.mh = rh / HOME_SCALE;
+    this.k = Math.max(0.8, Math.min(1.2, Math.min(rw / 880, rh / 590)));
+    this.bd = Math.min(dpr, Math.sqrt(BASE_PIXELS / (this.mw * this.mh)));
     this.sprites.clear();
     this.baseKey = '';
     this.marksKey = '';
+    this.look();
+  }
+
+  // ------------------------------------------------------------- the view
+
+  /** Opens the view on the home island, the home region around it. */
+  focus(state: GameState): void {
+    if (!this.w) this.resize();
+    const home = placeOf(state, 0);
+    this.z = 0.9;
+    this.cx = home.x;
+    this.cy = home.y;
+    this.look();
+  }
+
+  /** Moves the view by so many screen pixels: the map follows the hand. */
+  pan(dx: number, dy: number): void {
+    this.cx -= dx / this.z / this.mw;
+    this.cy -= dy / this.z / this.mh;
+    this.look();
+  }
+
+  /** Zooms by `factor` around a point of the canvas, which stays under the pointer. */
+  zoom(factor: number, x = this.w / 2, y = this.h / 2): void {
+    const before = this.z;
+    const wx = this.camX + x / before;
+    const wy = this.camY + y / before;
+    this.z = before * factor;
+    this.look();
+    this.cx = (wx - (x - this.w / 2) / this.z) / this.mw;
+    this.cy = (wy - (y - this.h / 2) / this.z) / this.mh;
+    this.look();
+  }
+
+  /** Keeps the view inside the world, and works out everything that depends on it. */
+  private look(): void {
+    const least = Math.max(this.w / this.mw, this.h / this.mh);
+    this.z = Math.max(least, Math.min(Math.max(least, ZOOM_MAX), this.z));
+    const halfW = this.w / this.z / 2;
+    const halfH = this.h / this.z / 2;
+    this.camX = Math.max(0, Math.min(this.mw - halfW * 2, this.cx * this.mw - halfW));
+    this.camY = Math.max(0, Math.min(this.mh - halfH * 2, this.cy * this.mh - halfH));
+    this.cx = (this.camX + halfW) / this.mw;
+    this.cy = (this.camY + halfH) / this.mh;
+    // Zoomed out, pictures and names shrink less than the land does: there are fewer pixels, not fewer things to read.
+    const g = Math.max(0.74, Math.min(1.12, this.z ** 0.35));
+    this.u = g / this.z;
+    this.ko = this.k * this.u;
+    this.kr = this.k * Math.max(1, 0.75 / this.z);
+    const key = this.z.toFixed(3);
+    if (key !== this.viewKey) {
+      this.viewKey = key;
+      this.routes.clear();
+      this.marksKey = '';
+      this.waysKey = '';
+    }
+  }
+
+  /** Where a point of the canvas is in the world's pixels. */
+  private world(x: number, y: number): { x: number; y: number } {
+    return { x: this.camX + x / this.z, y: this.camY + y / this.z };
+  }
+
+  /** True when something of this size around a point of the world shows on the canvas. */
+  private inView(x: number, y: number, pad: number): boolean {
+    return x > this.camX - pad && y > this.camY - pad && x < this.camX + this.w / this.z + pad && y < this.camY + this.h / this.z + pad;
   }
 
   // ------------------------------------------------------------ geometry
@@ -180,10 +274,10 @@ export class WorldMap {
     const d = id === 0 ? null : settlementById(state, id);
     if (!d?.local) return this.px(placeOf(state, id));
     const home = this.px(placeOf(state, 0));
-    return { x: home.x + (iconOf(state.rank).w * 0.56 * zoomOf(state.rank) * 1.12 + 30) * this.k, y: home.y - 9 * this.k };
+    return { x: home.x + (iconOf(state.rank).w * 0.56 * zoomOf(state.rank) * 1.12 + 30) * this.ko, y: home.y - 9 * this.ko };
   }
 
-  /** Height of the painted world at a point of the canvas. */
+  /** Height of the painted world at one of its pixels. */
   private heightAt(x: number, y: number): number {
     const cols = this.cols;
     const rows = this.field.length / cols;
@@ -231,12 +325,15 @@ export class WorldMap {
 
   /** Land and sea, rivers, trees and hills: painted once for this seed and this size. */
   private paintBase(state: GameState): void {
-    const key = `${state.seed}:${this.w}:${this.h}:${this.dpr}:${state.rank}`;
+    const key = `${state.seed}:${this.mw.toFixed(1)}:${this.mh.toFixed(1)}:${this.bd.toFixed(3)}:${state.rank}`;
     if (this.baseKey === key && this.base) return;
     this.baseKey = key;
     this.routes.clear();
     this.marksKey = '';
-    const { w, h, k } = this;
+    this.fogKey = '';
+    const k = this.k;
+    const w = this.mw;
+    const h = this.mh;
     const sites = state.realm.sites;
     const home = this.px(placeOf(state, 0));
     // The home island is as wide as it takes to carry the village's picture and the hamlet beside it.
@@ -244,6 +341,7 @@ export class WorldMap {
     const shoreL = -(half + 20) * k;
     const shoreR = (half + 30 + 36) * k;
     const isle = { x: home.x + (shoreL + shoreR) / 2, y: home.y - 8 * k, rx: (shoreR - shoreL) / 2 / 0.9, ry: 46 * k };
+    this.isle = isle;
 
     // Heights on a coarse grid. Islands are not in the game's relief (their sites lie in open sea): each is a soft bump raised here.
     const cols = Math.ceil(w / GRID) + 2;
@@ -264,6 +362,7 @@ export class WorldMap {
         const y = j * GRID;
         let e = height((x - this.ox) / this.mw, (y - this.oy) / this.mh);
         for (const b of bumps) {
+          if (Math.abs(x - b.x) > b.rx * 1.8 || Math.abs(y - b.y) > b.ry * 1.8) continue;
           const dx = (x - b.x) / b.rx;
           const dy = (y - b.y) / b.ry;
           const d2 = dx * dx + dy * dy;
@@ -280,18 +379,18 @@ export class WorldMap {
 
     const base = this.base ?? document.createElement('canvas');
     this.base = base;
-    base.width = this.canvas.width;
-    base.height = this.canvas.height;
+    base.width = Math.round(w * this.bd);
+    base.height = Math.round(h * this.bd);
     const ctx = base.getContext('2d') as CanvasRenderingContext2D;
     const image = ctx.createImageData(base.width, base.height);
     const data = image.data;
     const soft = 0.006;
     for (let Y = 0; Y < base.height; Y++) {
-      const fy = Math.min(rows - 1.001, Y / this.dpr / GRID);
+      const fy = Math.min(rows - 1.001, Y / this.bd / GRID);
       const j = Math.floor(fy);
       const ty = fy - j;
       for (let X = 0; X < base.width; X++) {
-        const fx = Math.min(cols - 1.001, X / this.dpr / GRID);
+        const fx = Math.min(cols - 1.001, X / this.bd / GRID);
         const i = Math.floor(fx);
         const tx = fx - i;
         const n = j * cols + i;
@@ -321,7 +420,7 @@ export class WorldMap {
       }
     }
     ctx.putImageData(image, 0, 0);
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.setTransform(this.bd, 0, 0, this.bd, 0, 0);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
@@ -375,10 +474,10 @@ export class WorldMap {
 
     // Where the little waves of the open sea will glint.
     this.waves = [];
-    for (let n = 0; n < 400 && this.waves.length < Math.round((w * h) / 9000); n++) {
+    for (let n = 0; n < 4000 && this.waves.length < Math.round((w * h) / 9000); n++) {
       const x = random() * w;
       const y = random() * h;
-      if (this.heightAt(x, y) < LAND - 0.1) this.waves.push({ x, y, phase: random() * Math.PI * 2 });
+      if (this.heightAt(x, y) < LAND - 0.1) this.waves.push({ x, y, phase: random() * Math.PI * 2, cell: cellAt(x / w, y / h) });
     }
   }
 
@@ -401,7 +500,7 @@ export class WorldMap {
         const sway = Math.sin(n * 0.55 + from.x) * 0.6;
         x += ((hx / hl) * 1 - (hy / hl) * sway) * 4;
         y += ((hy / hl) * 1 + (hx / hl) * sway) * 4;
-        if (x < 0 || y < 0 || x > this.w || y > this.h) break;
+        if (x < 0 || y < 0 || x > this.mw || y > this.mh) break;
         out.push({ x, y });
       }
       return out;
@@ -428,16 +527,19 @@ export class WorldMap {
 
   /** The picture of a settlement of this rank, painted once at this size. */
   private sprite(rank: number, scale: number): HTMLCanvasElement {
-    const key = `${rank}:${scale.toFixed(3)}`;
+    // Painted at the size it has on screen, whatever the zoom.
+    const res = scale * this.dpr * this.z;
+    const key = `${rank}:${res.toFixed(3)}`;
     let c = this.sprites.get(key);
     if (c) return c;
+    if (this.sprites.size > 90) this.sprites.clear();
     const icon = iconOf(rank);
     c = document.createElement('canvas');
     const pad = 10;
-    c.width = Math.ceil((icon.w + pad * 2) * scale * this.dpr);
-    c.height = Math.ceil((icon.h + pad * 2) * scale * this.dpr);
+    c.width = Math.ceil((icon.w + pad * 2) * res);
+    c.height = Math.ceil((icon.h + pad * 2) * res);
     const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-    ctx.setTransform(scale * this.dpr, 0, 0, scale * this.dpr, (icon.w / 2 + pad) * scale * this.dpr, (icon.h + pad) * scale * this.dpr);
+    ctx.setTransform(res, 0, 0, res, (icon.w / 2 + pad) * res, (icon.h + pad) * res);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     paintSettlement(ctx, rank);
@@ -448,7 +550,7 @@ export class WorldMap {
   private drawSprite(rank: number, scale: number, x: number, y: number): void {
     const icon = iconOf(rank);
     const c = this.sprite(rank, scale);
-    this.ctx.drawImage(c, x - (icon.w / 2 + 10) * scale, y - (icon.h + 10) * scale, c.width / this.dpr, c.height / this.dpr);
+    this.ctx.drawImage(c, x - (icon.w / 2 + 10) * scale, y - (icon.h + 10) * scale, (icon.w + 20) * scale, (icon.h + 20) * scale);
   }
 
   // ----------------------------------------------------------- the marks
@@ -466,11 +568,11 @@ export class WorldMap {
   }
 
   private nameFont(home: boolean): string {
-    return `700 ${Math.round((home ? 12.5 : 11) * Math.max(0.9, Math.min(1.08, this.k)))}px ${FONT}`;
+    return `700 ${(Math.round((home ? 12.5 : 11) * Math.max(0.9, Math.min(1.08, this.k))) * this.u).toFixed(2)}px ${FONT}`;
   }
 
   private popFont(): string {
-    return `600 ${Math.round(10 * Math.max(0.95, Math.min(1.08, this.k)))}px ${FONT}`;
+    return `600 ${(Math.round(10 * Math.max(0.95, Math.min(1.08, this.k))) * this.u).toFixed(2)}px ${FONT}`;
   }
 
   /**
@@ -482,11 +584,12 @@ export class WorldMap {
   private layout(state: GameState): void {
     const all = state.realm.settlements;
     const homeName = state.people?.name ?? 'Ton village';
-    let key = `${this.baseKey}|${state.rank}|${homeName}|${formatPop(population(state))}`;
+    let key = `${this.baseKey}|${this.viewKey}|${state.rank}|${homeName}|${formatPop(population(state))}`;
     for (const d of all) key += `|${d.id}:${d.rank}:${d.name}:${formatPop(d.pop)}`;
     if (key === this.marksKey) return;
     this.marksKey = key;
-    const k = this.k;
+    const k = this.ko;
+    const u = this.u;
     const mark = (target: MapTarget, id: number, rank: number, name: string, pop: number, size: number): Mark => {
       const p = this.at(state, id);
       const scale = size * zoomOf(rank);
@@ -498,29 +601,31 @@ export class WorldMap {
     for (const d of all) marks.push(mark({ kind: 'settlement', id: d.id }, d.id, d.rank, d.name, d.pop, k * (d.local ? 0.95 : 1)));
     const order = [...marks].sort((a, b) => Number(b.target.kind === 'home') - Number(a.target.kind === 'home') || parsePop(state, b) - parsePop(state, a));
     const placed: Rect[] = [];
-    const lineH = Math.round(13 * Math.max(0.95, Math.min(1.08, k)));
+    const lineH = Math.round(13 * Math.max(0.95, Math.min(1.08, this.k))) * u;
+    // Seen from far away, only names: the headcounts would be a crowd of their own.
+    const far = this.z < 0.7;
     for (const m of order) {
       const home = m.target.kind === 'home';
       const local = m.target.kind === 'settlement' && !!settlementById(state, m.target.id)?.local;
       const nameW = this.textWidth(this.nameFont(home), m.name);
       const popW = this.textWidth(this.popFont(), m.pop);
-      for (const withPop of [true, false]) {
-        const w = Math.max(nameW, withPop ? popW : 0) + (home ? 18 : 12);
-        const h = (withPop ? lineH * 2 : lineH) + (home ? 7 : 5);
+      for (const withPop of far && !home ? [false] : [true, false]) {
+        const w = Math.max(nameW, withPop ? popW : 0) + (home ? 18 : 12) * u;
+        const h = (withPop ? lineH * 2 : lineH) + (home ? 7 : 5) * u;
         const cx = m.x - w / 2;
         const below = m.box.y + m.box.h + 3 * k;
-        const above = m.box.y - h - 3;
-        const right = m.box.x + m.box.w + 3;
-        const left = m.box.x - w - 3;
+        const above = m.box.y - h - 3 * u;
+        const right = m.box.x + m.box.w + 3 * u;
+        const left = m.box.x - w - 3 * u;
         const mid = m.box.y + m.box.h / 2 - h / 2;
         // The hamlet of the home island sits to the right of the village: its label goes further right, or above.
         const spots: Array<[number, number]> = local
           ? [[right, mid], [right, above + h / 2], [cx + w * 0.3, above], [right, below - h / 2]]
           : [[cx, below], [cx, above], [right, mid], [left, mid], [cx + w * 0.35, below], [cx - w * 0.35, below], [right, below - h * 0.6], [left, below - h * 0.6], [cx + w * 0.35, above], [cx - w * 0.35, above]];
         for (const [x, y] of spots) {
-          const rect = { x: Math.max(3, Math.min(this.w - w - 3, x)), y, w, h };
-          if (rect.y < 3 || rect.y + h > this.h - 3) continue;
-          if (placed.some((p) => overlap(p, rect, 2)) || marks.some((o) => o !== m && overlap(o.box, rect, 1))) continue;
+          const rect = { x: Math.max(3, Math.min(this.mw - w - 3, x)), y, w, h };
+          if (rect.y < 3 || rect.y + h > this.mh - 3) continue;
+          if (placed.some((p) => overlap(p, rect, 2 * u)) || marks.some((o) => o !== m && overlap(o.box, rect, u))) continue;
           m.label = { rect, name: m.name, pop: withPop ? m.pop : '', home };
           placed.push(rect);
           break;
@@ -534,17 +639,22 @@ export class WorldMap {
   // ------------------------------------------------------------- pointing
 
   /** What lies under a point of the canvas (in CSS pixels from its corner). Pioneers first, then settlements, then free land. */
-  targetAt(state: GameState, x: number, y: number): MapTarget | null {
+  targetAt(state: GameState, sx: number, sy: number): MapTarget | null {
     if (!this.base) return null;
-    const k = this.k;
+    const k = this.ko;
+    const { x, y } = this.world(sx, sy);
     for (const p of state.realm.parties) {
       const at = this.partyPoint(state, p);
       if (Math.hypot(at.x - x, at.y - 6 * k - y) < 15 * k) return { kind: 'party', id: p.id };
     }
+    for (const s of state.realm.scouts) {
+      const at = this.px(scoutAt(state, s));
+      if (Math.hypot(at.x - x, at.y - 6 * k - y) < 14 * k) return { kind: 'scout', id: s.id };
+    }
     const point = { x, y, w: 0, h: 0 };
     let found: Mark | null = null;
-    for (const m of this.marks) if (overlap(m.box, point, 4)) found = !found || m.box.w < found.box.w ? m : found;
-    if (!found) for (const m of this.marks) if (m.label && overlap(m.label.rect, point, 1)) found = m;
+    for (const m of this.marks) if (overlap(m.box, point, 4 * this.u)) found = !found || m.box.w < found.box.w ? m : found;
+    if (!found) for (const m of this.marks) if (m.label && overlap(m.label.rect, point, this.u)) found = m;
     if (found) return found.target;
     for (const s of this.freeSites(state)) {
       const p = this.px(s);
@@ -555,15 +665,27 @@ export class WorldMap {
 
   /** Where something is on the canvas, and how much room it takes: for a card to open beside it. */
   anchor(state: GameState, target: MapTarget): { x: number; y: number; r: number } | null {
+    const at = this.spot(state, target);
+    return at ? { x: (at.x - this.camX) * this.z, y: (at.y - this.camY) * this.z, r: at.r * this.z } : null;
+  }
+
+  /** The same, in the world's own pixels. */
+  private spot(state: GameState, target: MapTarget): { x: number; y: number; r: number } | null {
     if (target.kind === 'party') {
       const p = state.realm.parties.find((o) => o.id === target.id);
       if (!p) return null;
       const at = this.partyPoint(state, p);
-      return { x: at.x, y: at.y - 6 * this.k, r: 16 * this.k };
+      return { x: at.x, y: at.y - 6 * this.ko, r: 16 * this.ko };
+    }
+    if (target.kind === 'scout') {
+      const s = state.realm.scouts.find((o) => o.id === target.id);
+      if (!s) return null;
+      const at = this.px(scoutAt(state, s));
+      return { x: at.x, y: at.y - 6 * this.ko, r: 16 * this.ko };
     }
     if (target.kind === 'site') {
       const s = state.realm.sites[target.id];
-      return s ? { ...this.px(s), r: 14 * this.k } : null;
+      return s ? { ...this.px(s), r: 14 * this.ko } : null;
     }
     const m = this.marks.find((o) => sameTarget(o.target, target));
     return m ? { x: m.x, y: m.box.y + m.box.h / 2, r: Math.max(m.box.w, m.box.h) / 2 + 4 } : null;
@@ -574,12 +696,13 @@ export class WorldMap {
     const m = this.marks.find((o) => sameTarget(o.target, target));
     if (!m) return null;
     const l = m.label?.rect;
-    return { left: Math.min(m.box.x, l ? l.x : Infinity), right: Math.max(m.box.x + m.box.w, l ? l.x + l.w : -Infinity) };
+    return { left: (Math.min(m.box.x, l ? l.x : Infinity) - this.camX) * this.z, right: (Math.max(m.box.x + m.box.w, l ? l.x + l.w : -Infinity) - this.camX) * this.z };
   }
 
   private freeSites(state: GameState): Site[] {
     const realm = state.realm;
-    return realm.sites.filter((s) => s.id !== realm.home && !realm.settlements.some((d) => d.site === s.id && !d.local));
+    // What nobody has seen is not on the map yet.
+    return realm.sites.filter((s) => s.known && s.id !== realm.home && !realm.settlements.some((d) => d.site === s.id && !d.local));
   }
 
   private partyRoute(state: GameState, p: Party): Route {
@@ -597,25 +720,30 @@ export class WorldMap {
     if (!this.w) this.resize();
     this.paintBase(state);
     this.layout(state);
+    this.paintFog(state);
     const ctx = this.ctx;
-    const k = this.k;
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.drawImage(this.base as HTMLCanvasElement, 0, 0, this.w, this.h);
+    const realm = state.realm;
+    // Everything below is drawn in the world's own pixels, through the window of the view.
+    const k = this.ko;
+    const scale = this.dpr * this.z;
+    ctx.setTransform(scale, 0, 0, scale, -this.camX * scale, -this.camY * scale);
+    ctx.drawImage(this.base as HTMLCanvasElement, 0, 0, this.mw, this.mh);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // The open sea glints.
+    // The open sea glints, where someone is there to see it.
+    const kw = this.kr;
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.4 * k;
+    ctx.lineWidth = 1.4 * kw;
     for (const wave of this.waves) {
       const a = Math.sin(t * 0.7 + wave.phase);
-      if (a <= 0) continue;
+      if (a <= 0 || !realm.charted[wave.cell] || !this.inView(wave.x, wave.y, 12 * kw)) continue;
       ctx.globalAlpha = a * 0.45;
       const x = wave.x + Math.sin(t * 0.25 + wave.phase) * 3;
       ctx.beginPath();
-      ctx.moveTo(x - 5 * k, wave.y);
-      ctx.quadraticCurveTo(x - 2.5 * k, wave.y - 2.5 * k, x, wave.y);
-      ctx.quadraticCurveTo(x + 2.5 * k, wave.y + 2.5 * k, x + 5 * k, wave.y);
+      ctx.moveTo(x - 5 * kw, wave.y);
+      ctx.quadraticCurveTo(x - 2.5 * kw, wave.y - 2.5 * kw, x, wave.y);
+      ctx.quadraticCurveTo(x + 2.5 * kw, wave.y + 2.5 * kw, x + 5 * kw, wave.y);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -632,19 +760,46 @@ export class WorldMap {
       this.waysKey = waysKey;
       const layer = this.ways ?? document.createElement('canvas');
       this.ways = layer;
-      layer.width = this.canvas.width;
-      layer.height = this.canvas.height;
+      layer.width = (this.base as HTMLCanvasElement).width;
+      layer.height = (this.base as HTMLCanvasElement).height;
       const lc = layer.getContext('2d') as CanvasRenderingContext2D;
-      lc.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      lc.setTransform(this.bd, 0, 0, this.bd, 0, 0);
+      lc.clearRect(0, 0, this.mw, this.mh);
       lc.lineCap = 'round';
       for (const { r } of ways) this.strokeRoute(lc, r, 1);
     }
-    ctx.drawImage(this.ways, 0, 0, this.w, this.h);
+    ctx.drawImage(this.ways, 0, 0, this.mw, this.mh);
     for (const p of state.realm.parties) this.strokeRoute(ctx, this.partyRoute(state, p), 0.55);
+
+    // The wake still ahead of the explorers, out to where they will turn back.
+    for (const s of realm.scouts) {
+      const at = scoutAt(state, s);
+      if (at.back) continue;
+      const a = this.px(at);
+      const b = this.px(s);
+      ctx.globalAlpha = 0.6;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6 * this.kr;
+      ctx.setLineDash([2 * this.kr, 6 * this.kr]);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+
+    // The clouds over what nobody has seen: they drift a little, like those of the island.
+    if (this.fog) {
+      ctx.globalAlpha = 0.97;
+      ctx.drawImage(this.fog, Math.sin(t * 0.25) * 3 * this.kr, Math.cos(t * 0.2) * 1.5 * this.kr, this.mw, this.mh);
+      ctx.globalAlpha = 1;
+    }
 
     // Free land: a discreet sign, clearer under the pointer or when the creator wishes for that kind of place.
     for (const s of this.freeSites(state)) {
       const p = this.px(s);
+      if (!this.inView(p.x, p.y, 14 * k)) continue;
       const target: MapTarget = { kind: 'site', id: s.id };
       const lit = sameTarget(this.hover, target) || sameTarget(this.selected, target);
       const wished = state.realm.wish === s.kind;
@@ -680,8 +835,8 @@ export class WorldMap {
     }
 
     // What the player picked, ringed under its picture.
-    const sel = this.selected ? this.anchor(state, this.selected) : null;
-    if (sel && this.selected?.kind !== 'party') {
+    const sel = this.selected ? this.spot(state, this.selected) : null;
+    if (sel && this.selected?.kind !== 'party' && this.selected?.kind !== 'scout') {
       ctx.strokeStyle = GOLD;
       ctx.lineWidth = 2.4 * k;
       ctx.setLineDash([5 * k, 4 * k]);
@@ -734,6 +889,30 @@ export class WorldMap {
       if (p.blessed) paintSpark(ctx, at.x + 9 * k * flip, at.y - 19 * k + Math.sin(t * 3 + p.id) * 1.5 * k, 3.2 * k);
     }
 
+    // Explorers: a small boat with a golden sail (or two walkers where there is land), out to the edge of the clouds and back.
+    for (const s of realm.scouts) {
+      const where = scoutAt(state, s);
+      const at = this.px(where);
+      const goal = this.px(s);
+      const origin = this.px(placeOf(state, s.from));
+      const flip = (where.back ? origin.x < goal.x : goal.x < origin.x) ? -1 : 1;
+      const target: MapTarget = { kind: 'scout', id: s.id };
+      if (sameTarget(this.selected, target) || sameTarget(this.hover, target)) {
+        ctx.fillStyle = 'rgba(255, 248, 232, 0.75)';
+        ctx.beginPath();
+        ctx.ellipse(at.x, at.y - 5 * k, 16 * k, 12 * k, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = GOLD;
+        ctx.lineWidth = 2 * k;
+        ctx.stroke();
+      }
+      if (this.heightAt(at.x, at.y) < LAND) {
+        const bob = Math.sin(t * 2.2 + s.id) * 1.4 * k;
+        paintBoat(ctx, at.x, at.y + bob, k * 1.1, flip, Math.sin(t * 1.7 + s.id) * 0.09, '#ffd98a');
+        paintHeads(ctx, at.x, at.y + bob, k * 1.1, flip, s.id);
+      } else paintWalkers(ctx, at.x, at.y, k * 1.1, flip, t, s.id, 2);
+    }
+
     // Names, over everything else.
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -754,10 +933,91 @@ export class WorldMap {
     }
 
     this.drawHover(state);
+
+    // In the canvas' own pixels, in two corners: how much of the world they know, and how to move about.
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const lands = knownSites(state).length;
+    const boats = realm.scouts.length;
+    const share = knownShare(state);
+    const known = !lands
+      ? '☁️ Au-delà de leur île, tout est sous les nuages'
+      : `☁️ ${share > 0.995 ? 'Le monde entier est connu' : `${Math.max(1, Math.round(share * 100))} % du monde connu`} · ${lands} terre${lands > 1 ? 's' : ''} repérée${lands > 1 ? 's' : ''}${
+          boats ? ` · 🧭 ${boats > 1 ? `${boats} barques d’explorateurs` : 'une barque d’explorateurs'} en mer` : ''
+        }`;
+    this.note(known, 8, 'rgba(255, 248, 232, 0.92)', INK);
+    this.note('Glisser pour parcourir le monde · molette ou deux doigts pour zoomer', this.h - 30, 'rgba(74, 56, 43, 0.62)', '#ffffff');
+  }
+
+  /** A line of text in a rounded band at the left of the canvas, when there is room for it. */
+  private note(text: string, y: number, fill: string, ink: string): void {
+    const ctx = this.ctx;
+    const font = `600 11px ${FONT}`;
+    const w = this.textWidth(font, text) + 18;
+    if (w > this.w - 16) return;
+    ctx.font = font;
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(8, y, w, 22, 11);
+    ctx.fill();
+    ctx.fillStyle = ink;
+    ctx.fillText(text, 8 + w / 2, y + 11.5);
+  }
+
+  /** The clouds: a puff over every cell of the world nobody has looked at, in the hand of the island's own fog. */
+  private paintFog(state: GameState): void {
+    const charted = state.realm.charted;
+    let seen = 0;
+    for (const c of charted) if (c) seen++;
+    const key = `${this.baseKey}|${seen}`;
+    if (key === this.fogKey && this.fog) return;
+    this.fogKey = key;
+    const fog = this.fog ?? document.createElement('canvas');
+    this.fog = fog;
+    const density = this.bd / 2;
+    fog.width = Math.round(this.mw * density);
+    fog.height = Math.round(this.mh * density);
+    const g = fog.getContext('2d') as CanvasRenderingContext2D;
+    g.setTransform(density, 0, 0, density, 0, 0);
+    g.clearRect(0, 0, this.mw, this.mh);
+    if (seen >= charted.length) return;
+    const cw = this.mw / CHART;
+    const ch = this.mh / CHART;
+    const random = dice(state.seed ^ 0x5f0f3d);
+    const puffs: Array<{ x: number; y: number; a: number; b: number }> = [];
+    for (let n = 0; n < CHART * CHART; n++) puffs.push({ x: random(), y: random(), a: random(), b: random() });
+    // Three passes: the bank itself, its rounded edge, then lighter crests on top.
+    g.fillStyle = '#dfe8ef';
+    for (let n = 0; n < charted.length; n++) {
+      if (charted[n]) continue;
+      const i = n % CHART;
+      const j = (n - i) / CHART;
+      g.fillRect(i * cw - 0.5, j * ch - 0.5, cw + 1, ch + 1);
+      g.beginPath();
+      g.ellipse((i + 0.5) * cw, (j + 0.5) * ch, cw * 0.74, ch * 0.74, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    for (let n = 0; n < charted.length; n++) {
+      if (charted[n]) continue;
+      const i = n % CHART;
+      const j = (n - i) / CHART;
+      const p = puffs[n] as { x: number; y: number; a: number; b: number };
+      for (const [dx, dy, r] of [[p.x, p.y, 0.2 + p.a * 0.12], [p.b, p.a, 0.14 + p.b * 0.1]] as const) {
+        g.fillStyle = dx > 0.5 ? 'rgba(255, 255, 255, 0.75)' : 'rgba(241, 246, 250, 0.7)';
+        g.beginPath();
+        g.ellipse((i + 0.15 + dx * 0.7) * cw, (j + 0.15 + dy * 0.7) * ch, cw * r * 1.5, ch * r, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    // Their own island is theirs from the first day: the clouds part around it, whatever the grid says.
+    g.globalCompositeOperation = 'destination-out';
+    g.beginPath();
+    g.ellipse(this.isle.x, this.isle.y, this.isle.rx * 1.3, this.isle.ry * 1.45, 0, 0, Math.PI * 2);
+    g.fill();
+    g.globalCompositeOperation = 'source-over';
   }
 
   private strokeRoute(ctx: CanvasRenderingContext2D, r: Route, alpha: number): void {
-    const k = this.k;
+    const k = this.kr;
     ctx.globalAlpha = alpha;
     ctx.beginPath();
     ctx.moveTo(r.ax, r.ay);
@@ -786,11 +1046,11 @@ export class WorldMap {
   private pill(r: Rect, fill: string, line: string): void {
     const ctx = this.ctx;
     ctx.beginPath();
-    ctx.roundRect(r.x, r.y, r.w, r.h, Math.min(9, r.h / 2));
+    ctx.roundRect(r.x, r.y, r.w, r.h, Math.min(9 * this.u, r.h / 2));
     ctx.fillStyle = fill;
     ctx.fill();
     ctx.strokeStyle = line;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = this.u;
     ctx.stroke();
   }
 
@@ -810,22 +1070,28 @@ export class WorldMap {
       const p = state.realm.parties.find((o) => o.id === target.id);
       if (!p) return;
       text = `${formatPop(p.size)} pionnier${p.size > 1 ? 's' : ''} ${SITES[siteOf(state, p.to).kind].toward}`;
+    } else if (target.kind === 'scout') {
+      const s = state.realm.scouts.find((o) => o.id === target.id);
+      if (!s) return;
+      text = `Explorateurs · ${state.time >= s.turns ? 'sur le chemin du retour' : 'vers l’inconnu'}`;
     } else {
       const m = this.marks.find((o) => sameTarget(o.target, target));
       if (!m || m.label?.pop) return;
       text = `${m.name} · ${rankDef(m.rank).name} · ${m.pop}`;
     }
-    const at = this.anchor(state, target);
+    const at = this.spot(state, target);
     if (!at) return;
     const ctx = this.ctx;
-    const font = `700 ${Math.round(11.5 * Math.max(0.95, Math.min(1.08, this.k)))}px ${FONT}`;
-    const w = this.textWidth(font, text) + 16;
-    const h = 21;
-    const x = Math.max(4, Math.min(this.w - w - 4, at.x - w / 2));
+    const u = this.u;
+    const font = `700 ${(Math.round(11.5 * Math.max(0.95, Math.min(1.08, this.k))) * u).toFixed(2)}px ${FONT}`;
+    const w = this.textWidth(font, text) + 16 * u;
+    const h = 21 * u;
+    // Kept whole inside what the canvas shows of the world.
+    const x = Math.max(this.camX + 4 * u, Math.min(this.camX + this.w / this.z - w - 4 * u, at.x - w / 2));
     const m = target.kind === 'home' || target.kind === 'settlement' ? this.marks.find((o) => sameTarget(o.target, target)) : null;
-    let y = (m ? m.box.y : at.y - at.r) - h - 5;
-    if (m?.label && overlap(m.label.rect, { x, y, w, h })) y = m.label.rect.y - h - 3;
-    if (y < 4) y = at.y + at.r + 6;
+    let y = (m ? m.box.y : at.y - at.r) - h - 5 * u;
+    if (m?.label && overlap(m.label.rect, { x, y, w, h })) y = m.label.rect.y - h - 3 * u;
+    if (y < this.camY + 4 * u) y = at.y + at.r + 6 * u;
     this.pill({ x, y, w, h }, INK, 'rgba(0,0,0,0)');
     ctx.font = font;
     ctx.fillStyle = '#ffffff';
@@ -833,8 +1099,15 @@ export class WorldMap {
   }
 }
 
-/** Side of a cell of the coarse grid of heights, in CSS pixels. */
-const GRID = 2;
+/** Side of a cell of the coarse grid of heights, in the world's pixels. */
+const GRID = 3;
+/** The most pixels the painted world may take: beyond that it is painted coarser. */
+const BASE_PIXELS = 6e6;
+/** The closest look: a little nearer than the home region filling the canvas. */
+const ZOOM_MAX = 1.6;
+
+/** The cell of the fog a point of the world (0..1) lies in. */
+const cellAt = (x: number, y: number): number => Math.max(0, Math.min(CHART - 1, Math.floor(y * CHART))) * CHART + Math.max(0, Math.min(CHART - 1, Math.floor(x * CHART)));
 
 /** Labels are served in order of size: the real headcount, not the rounded text. */
 function parsePop(state: GameState, m: Mark): number {

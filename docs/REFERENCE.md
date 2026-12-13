@@ -245,6 +245,42 @@ sous les nuages (`state.seen`, `tickFog` et `startExplore` dans `src/sim/sim.ts`
 
 ![Le brouillard au premier jour](brouillard.png)
 
+## Un monde immense à découvrir
+
+Au-delà de l'île, le monde est immense : jusqu'à **150 sites** sur plusieurs terres et archipels,
+tirés de la graine (`relief`, `makeSites` dans `src/sim/realm.ts`). La carte d'autrefois, avec sa
+grande terre et ses 27 sites, n'en est plus qu'une région : celle du foyer. Et au début, le peuple
+n'en connaît rien : tout est sous les nuages, comme sur l'île.
+
+- **Le brouillard du monde** est une grille de 40 × 40 cases (`realm.charted`, sauvegardée) ; un
+  site est connu (`site.known`) dès que sa case a été vue. Les pionniers ne partent que vers un
+  site connu, et ton souhait (« vers la côte ») ne choisit que parmi eux.
+- **Ce qui lève le brouillard** : le regard depuis l'île, dès qu'elle est entièrement parcourue ou
+  qu'un ponton est bâti (plus loin avec le ponton) ; chaque village-fille, autour de lui, un peu
+  plus à chaque rang ; les pionniers, le long de leur route ; et les explorateurs.
+- **Les explorateurs** partent d'eux-mêmes, du foyer comme des villages-filles : une poignée de
+  gens en barque vont un peu au-delà du bord du monde connu, voient ce qui s'y trouve, et
+  reviennent le raconter (« Les explorateurs reviennent : ils ont vu une côte et deux forêts. »).
+  Jamais de départ en hiver ; une barque du foyer à la fois, quatre en mer au plus.
+- **Ceux qui rêvent d'horizons** et les **curieux** les y poussent : avec un seul d'entre eux, le
+  foyer envoie une expédition tous les quatre jours ; avec cinq, un peu plus d'une par jour ; sans
+  aucun, tous les huit jours. L'expédition part à l'appel de l'un d'eux, qui en garde le souvenir ;
+  chaque retour compte pour son rêve (dix cases, et quinze par terre découverte).
+- **La mer garde parfois une barque** (une sur vingt, sur le chemin du retour) : le village
+  s'attriste, mais ce qu'ils avaient vu reste connu. Personne ne quitte réellement le village :
+  comme les pionniers des villes, les explorateurs sont des nombres.
+- **La carte du monde** se parcourt : on la fait glisser, on zoome à la molette ou à deux doigts ;
+  elle s'ouvre sur l'île du foyer. Vus de loin, les villages ne montrent plus que leur nom.
+- **Les anciennes sauvegardes** gardent tout : leurs sites sont les premiers du nouveau monde, sous
+  les mêmes numéros et aux mêmes places, leurs villages et leurs pionniers aussi. Leur ancienne
+  carte était visible en entier : toute la région du foyer est donc connue, et les terres
+  lointaines attendent sous les nuages.
+- **Mesuré sans LLM** (`pnpm pacing:long`) : rien de connu avant l'écriture, 12 % du monde vers
+  3 h, un tiers vers 5 h, 62 % vers 10 h ; tous les sites sont habités vers 20 h. Le brouillard ne
+  retarde pas les rangs : à chaque heure, il y a bien plus de terres connues que de villages.
+
+![Le monde sous les nuages](monde-brouillard.png)
+
 ## Un monde qui peut tuer
 
 Le monde n'est plus seulement doux : un peuple peut **s'effondrer et s'éteindre** (`src/sim/doom.ts`).
@@ -328,12 +364,12 @@ aussi, et chaque fiche donne les vrais chiffres avec leur incertitude.
 
 ### Les pionniers et la carte du monde
 
-Au-delà de l'île, un monde tiré de la graine : une trentaine de sites (côte, vallée du fleuve,
+Au-delà de l'île, un monde tiré de la graine : jusqu'à 150 sites (côte, vallée du fleuve,
 plaine, forêt, collines, île), chacun avec sa fertilité, sa spécialité et le rang qu'il peut
-porter. Quand un foyer se sent à l'étroit pour son rang et qu'il en a les moyens, des **pionniers**
+porter, que le peuple découvre peu à peu (voir « Un monde immense à découvrir »). Quand un foyer se sent à l'étroit pour son rang et qu'il en a les moyens, des **pionniers**
 se préparent : ils prennent des provisions, attendent un beau matin (jamais en hiver, jamais
 pendant un malheur), voyagent quelques jours en radeau ou en barque (plus rapide ; les îles demandent un
-ponton), et fondent un village sur le meilleur site libre, ou renforcent un village-fille encore
+ponton), et fondent un village sur le meilleur site libre qu'ils connaissent, ou renforcent un village-fille encore
 fragile. Les filles grandissent, gravissent les mêmes rangs un pas derrière leur mère, et envoient
 à leur tour leurs pionniers : le peuple se répand de site en site.
 
@@ -352,8 +388,9 @@ fragile. Les filles grandissent, gravissent les mêmes rangs un pas derrière le
   confondues, jamais plus de trois caravanes pleines par jour, et jamais au-delà des réserves.
 - Leurs **noms** sont demandés au LLM en une seule requête pour tous les lieux en attente,
   pendant le voyage ; sans réponse, le jeu puise dans ses propres listes.
-- La **« Carte du monde »** (bouton 🗺️) montre terres et mers, sites, villages avec leur rang,
-  routes, pionniers et caravanes en mouvement ; un clic ouvre la fiche d'un lieu.
+- La **« Carte du monde »** (bouton 🗺️) montre terres et mers, sites connus, villages avec leur
+  rang, routes, pionniers, explorateurs et caravanes en mouvement, et des nuages sur ce que nul
+  n'a vu ; elle se fait glisser et zoomer, un clic ouvre la fiche d'un lieu.
 
 De proche en proche, l'agriculture a traversé l'Europe à 0,6–1,3 km par an
 ([Pinhasi, Fort & Ammerman 2005](https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.0030410)).
@@ -361,7 +398,7 @@ De proche en proche, l'agriculture a traversé l'Europe à 0,6–1,3 km par an
 **Le long jeu, mesuré** (`pnpm pacing:long`, sans LLM, plusieurs graines) :
 le bourg vient vers 2 h 45 de jeu, la ville vers 4 h 40, la cité vers 9 h 30, la métropole vers
 19 h et la mégalopole vers 35 h (médianes sur quatre graines, à une demi-heure près) ; la première
-fille est fondée vers 2 h, la cinquième vers 4 h 30, et tous les sites sont habités vers 12 h. Ce
+fille est fondée vers 2 h, la cinquième vers 4 h 30, et tous les sites sont habités vers 20 h. Ce
 sont des heures de jeu simulé : le rattrapage hors ligne en rend deux au plus par absence, si bien
 que les derniers rangs se gagnent sur des jours. Un peuple laissé seul après l'écriture avance au
 même pas : passé l'écriture, le créateur guide et bénit, il ne presse plus.

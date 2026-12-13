@@ -192,6 +192,8 @@ export interface Site {
   kind: SiteKind;
   x: number;
   y: number;
+  /** True once the people have seen it: pioneers only go where someone has looked. */
+  known: boolean;
   /** Index of the highest rank a settlement can reach there. */
   capacity: number;
   /** How well people grow there, around 1. */
@@ -266,6 +268,30 @@ export interface Party {
   incidentAt: number;
 }
 
+/**
+ * Explorers at sea: a handful of people who sail to the edge of the known
+ * world, look around, and come back. Like pioneers they are only numbers.
+ */
+export interface Scout {
+  id: number;
+  /** Settlement they left; 0 is the home village. */
+  from: number;
+  /** The farthest point of their journey, where they turn back. */
+  x: number;
+  y: number;
+  left: number;
+  /** Simulated time they reach that point, and the time they are home again. */
+  turns: number;
+  back: number;
+  /** The settler of the home village whose longing sent them, if any: their id and their name. */
+  who: number | null;
+  name: string;
+  /** Sites nobody had seen before them. */
+  found: number[];
+  /** Simulated time the sea takes them on the way back; 0 when it never does. */
+  lostAt: number;
+}
+
 /** Everything beyond the home village: the map, the daughter settlements and those on the road. */
 export interface Realm {
   /** Its own random generator: what happens far away never changes the dice of the village. */
@@ -275,6 +301,17 @@ export interface Realm {
   home: number;
   settlements: Settlement[];
   parties: Party[];
+  /** Explorers out at sea. */
+  scouts: Scout[];
+  /**
+   * The fog of the world: a coarse grid over the whole map, 1 where someone
+   * has looked. A site is known exactly when its cell is.
+   */
+  charted: number[];
+  /** How far around the home island they already see: 0 until they know their island or have a pier. */
+  sight: number;
+  /** Simulated time the home village last saw explorers leave. */
+  lastScout: number;
   nextId: number;
   /** Where the creator told the next pioneers to go, if they did. */
   wish: SiteKind | null;

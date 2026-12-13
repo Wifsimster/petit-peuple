@@ -52,8 +52,9 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 - 🙏 **Une croyance et un nom qu'ils se donnent**, et qu'ils changent à chaque grande étape.
 - 🌍 **Une civilisation complète** : religion, politique, démographie, techniques, sciences, économie, arts, société. Après l'écriture, c'est eux qui inventent la suite.
 - 🏙️ **Du campement à la mégalopole** : neuf rangs, des pionniers qui partent fonder des villages, une carte du monde.
+- 🧭 **Un monde immense sous les nuages** : 150 terres à découvrir, des explorateurs qui partent voir plus loin, une carte que l'on parcourt et que l'on zoome.
 - 💾 **Rien ne se perd** : la partie s'enregistre sur ton ordinateur toutes les 5 secondes, avec trois sauvegardes automatiques et autant de manuelles que tu veux (`Ctrl+S`).
-- 🫶 **Un jeu gentil** : personne ne meurt de faim, de froid ni de maladie.
+- 🫶 **Un jeu tendre, plus inoffensif** : on s'attache à eux, et c'est bien pour cela qu'on veille sur eux.
 
 ![L'arbre de savoirs et ses branches inventées](docs/arbre-savoirs.png)
 

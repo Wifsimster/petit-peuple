@@ -28,9 +28,9 @@ import {
   stockCap,
   needsResearch,
 } from '../sim/sim';
-import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, localDaughter, realmPopulation, settlementById, siteOf } from '../sim/realm';
+import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, localDaughter, realmPopulation, settlementById, siteOf, tellSites } from '../sim/realm';
 import { SOURCES } from '../sim/sources';
-import type { Building, GameState, Party, Settlement, Settler, Site, SiteKind } from '../sim/types';
+import type { Building, GameState, Party, Scout, Settlement, Settler, Site, SiteKind } from '../sim/types';
 import { WorldMap, sameTarget, type MapTarget } from '../render/worldmap';
 
 export interface HudActions {
@@ -325,7 +325,58 @@ export class Hud {
       const box = canvas.getBoundingClientRect();
       return this.map.targetAt(this.state, e.clientX - box.left, e.clientY - box.top);
     };
+    // The world is larger than the window: a press that moves drags the map, the wheel and two fingers zoom it.
+    const fingers = new Map<number, { x: number; y: number }>();
+    let travelled = 0;
+    let dragged = false;
+    const moved = (): void => {
+      if (!this.atlasCard.hidden) this.placeCard();
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 1) {
+        travelled = 0;
+        dragged = false;
+      }
+      canvas.setPointerCapture?.(e.pointerId);
+    });
+    const release = (e: PointerEvent): void => {
+      fingers.delete(e.pointerId);
+      if (!fingers.size) canvas.style.cursor = '';
+    };
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
     canvas.addEventListener('pointermove', (e) => {
+      const finger = fingers.get(e.pointerId);
+      if (finger) {
+        const dx = e.clientX - finger.x;
+        const dy = e.clientY - finger.y;
+        const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+        if (other) {
+          // Two fingers: the map follows their middle and grows with their spread.
+          const box = canvas.getBoundingClientRect();
+          const before = Math.hypot(finger.x - other.x, finger.y - other.y);
+          const after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+          this.map.pan(dx / 2, dy / 2);
+          if (before > 8 && after > 8) this.map.zoom(after / before, (e.clientX + other.x) / 2 - box.left, (e.clientY + other.y) / 2 - box.top);
+          dragged = true;
+        } else {
+          travelled += Math.abs(dx) + Math.abs(dy);
+          if (travelled > 6) {
+            dragged = true;
+            canvas.style.cursor = 'grabbing';
+            this.map.pan(dx, dy);
+          }
+        }
+        finger.x = e.clientX;
+        finger.y = e.clientY;
+        if (dragged) {
+          this.map.hover = null;
+          moved();
+          return;
+        }
+      }
       const target = under(e);
       // Under a finger there is no hovering.
       this.map.hover = e.pointerType === 'mouse' ? target : null;
@@ -334,7 +385,22 @@ export class Hud {
     canvas.addEventListener('pointerleave', () => {
       this.map.hover = null;
     });
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const box = canvas.getBoundingClientRect();
+        this.map.zoom(Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0022), e.clientX - box.left, e.clientY - box.top);
+        moved();
+      },
+      { passive: false },
+    );
     canvas.addEventListener('click', (e) => {
+      // The end of a drag is not a click on what happens to lie under it.
+      if (dragged) {
+        dragged = false;
+        return;
+      }
       const target = under(e);
       // The home village is the way back to it.
       if (target?.kind === 'home') return this.atlas.close();
@@ -374,6 +440,7 @@ export class Hud {
     this.actions.ui('open');
     this.atlas.showModal();
     this.map.resize();
+    this.map.focus(this.state);
     this.updateAtlas(this.state);
     const run = ++this.mapRun;
     const frame = (now: number): void => {
@@ -1110,9 +1177,31 @@ function targetHtml(state: GameState, target: MapTarget): string | null {
   if (target.kind === 'site') {
     const s = state.realm.sites[target.id];
     // Once someone lives there it is no longer free land: the settlement has its own card.
-    return s && !state.realm.settlements.some((d) => d.site === s.id && !d.local) ? siteHtml(state, s) : null;
+    return s && s.known && !state.realm.settlements.some((d) => d.site === s.id && !d.local) ? siteHtml(state, s) : null;
+  }
+  if (target.kind === 'scout') {
+    const s = state.realm.scouts.find((o) => o.id === target.id);
+    return s ? scoutHtml(state, s) : null;
   }
   return null;
+}
+
+function scoutHtml(state: GameState, s: Scout): string {
+  const back = state.time >= s.turns;
+  const done = Math.max(0, Math.min(1, (state.time - s.left) / Math.max(1, s.back - s.left)));
+  const seen = tellSites(state, s.found);
+  return [
+    `<header><strong>🧭 Explorateurs</strong><span class="tag">${back ? '⛵ sur le retour' : '⛵ vers l’inconnu'}</span></header>`,
+    `<p class="now">Une poignée de curieux ${escapeHtml(fromOf(state, s.from))} ${back ? 'rentrent raconter ce qu’ils ont vu' : 'vont jusqu’au bord du monde connu, voir ce que cachent les nuages'}.</p>`,
+    '<dl>',
+    s.name ? `<dt>À l’appel de</dt><dd>${escapeHtml(s.name)}</dd>` : '',
+    `<dt>Départ</dt><dd>Jour ${dayOf(s.left)}, depuis ${escapeHtml(placeName(state, s.from))}</dd>`,
+    `<dt>Retour</dt><dd>${s.back - state.time < DAY_LENGTH ? 'bientôt' : `vers le jour ${dayOf(s.back)}`}</dd>`,
+    `<dt>Déjà vu</dt><dd>${seen ? escapeHtml(seen) : 'rien que la mer, pour l’instant'}</dd>`,
+    '</dl>',
+    `<div class="bar" title="Voyage accompli"><i style="width:${(done * 100).toFixed(0)}%"></i></div>`,
+    '<p class="desc">La mer est grande : il arrive, rarement, qu’une barque ne rentre pas.</p>',
+  ].join('');
 }
 
 function settlementHtml(state: GameState, d: Settlement): string {

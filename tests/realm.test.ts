@@ -26,17 +26,37 @@ import {
   tickRanks,
   type Need,
 } from '../src/sim/ranks';
+import { crossroads } from '../src/llm/mind';
 import {
   BLESSED_PACE,
   BLESSED_SIZE,
   BLESS_COST,
+  CHART,
   FALLBACK_PLACES,
+  HARBOUR_SIGHT,
+  HOME_SCALE,
+  HOME_SIGHT,
   INCIDENTS,
   LAND,
   HOME_AT,
   REINFORCE_BELOW,
+  SCOUT_CREDIT,
+  SCOUT_SITE_CREDIT,
+  SETTLEMENT_SIGHT,
   SITES,
   SITE_KINDS,
+  charted,
+  homeScouts,
+  knownShare,
+  knownSites,
+  reveal,
+  scoutAt,
+  scoutGap,
+  scoutGoal,
+  sendScouts,
+  tellSites,
+  wanderers,
+  worldLine,
   addSettlement,
   bless,
   blessable,
@@ -73,9 +93,13 @@ function play(state: GameState, seconds: number, events: GameEvent[] = []): Game
   return events;
 }
 
-/** A people who write, with a full store: `n` grown-ups in good health, on the first morning of spring. */
-function town(n = 24, seed = 11): GameState {
+/**
+ * A people who write, with a full store: `n` grown-ups in good health, on the first morning of spring.
+ * They know the whole world, unless `fog` leaves it under the clouds as on the first day.
+ */
+function town(n = 24, seed = 11, fog = false): GameState {
   const state = createGame(seed);
+  if (!fog) reveal(state, 0.5, 0.5, 1);
   state.known.push(...SKILL_IDS);
   const model = state.settlers[0] as Settler;
   while (state.settlers.length < n) {
@@ -332,12 +356,23 @@ describe('a population larger than the settlers on screen', () => {
 });
 
 describe('the world beyond the island', () => {
-  it('is a seeded map of a few dozen sites of closed kinds, the home island among them', () => {
+  it('is an immense seeded map: well over a hundred sites of closed kinds on several lands, the home island among them', () => {
+    const inHome = (s: { x: number; y: number }): boolean => s.x > 0.3 && s.x < 0.3 + HOME_SCALE && s.y > 0.3 && s.y < 0.3 + HOME_SCALE;
     for (const seed of [1, 2, 3, 77, 123456]) {
       const realm = makeRealm(seed);
-      expect(realm.sites.length).toBeGreaterThanOrEqual(20);
-      expect(realm.sites.length).toBeLessThanOrEqual(40);
+      expect(realm.sites.length).toBeGreaterThanOrEqual(100);
+      expect(realm.sites.length).toBeLessThanOrEqual(150);
       expect(realm.sites[0]).toMatchObject({ id: 0, kind: 'island', x: HOME_AT.x, y: HOME_AT.y });
+      // The home region, the whole map of earlier versions, is only a part of it: its sites come first, most lie beyond.
+      const near = realm.sites.filter(inHome);
+      expect(near.length).toBeGreaterThanOrEqual(20);
+      expect(near.length).toBeLessThanOrEqual(28);
+      expect(near.map((s) => s.id)).toEqual(near.map((_, i) => i));
+      // Lands in every corner of the world, and archipelagos in the open sea.
+      for (const [qx, qy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+        expect(realm.sites.filter((s) => !inHome(s) && s.x > 0.5 === !!qx && s.y > 0.5 === !!qy && s.kind !== 'island').length, `${seed} ${qx}${qy}`).toBeGreaterThanOrEqual(4);
+      }
+      expect(realm.sites.filter((s) => !inHome(s) && s.kind === 'island').length).toBeGreaterThanOrEqual(8);
       const height = relief(seed);
       // The home island lies in open water; land sites are on land.
       expect(height(HOME_AT.x, HOME_AT.y)).toBeLessThan(LAND);
@@ -349,7 +384,9 @@ describe('the world beyond the island', () => {
         expect(s.x).toBeLessThan(1);
         expect(s.y).toBeGreaterThan(0);
         expect(s.y).toBeLessThan(1);
-        for (const o of realm.sites) if (o !== s) expect(Math.hypot(o.x - s.x, o.y - s.y), `${seed}`).toBeGreaterThan(0.08);
+        for (const o of realm.sites) if (o !== s) expect(Math.hypot(o.x - s.x, o.y - s.y), `${seed}`).toBeGreaterThan(0.04);
+        // Land sites stand on land, islands in the water (to the width of a shore).
+        if (s.id > 0) expect(height(s.x, s.y) < LAND - 0.01 && s.kind !== 'island', `${seed} ${s.id}`).toBe(false);
       });
       // Enough places that can become cities for a megalopolis to be possible.
       expect(realm.sites.filter((s) => s.id > 0 && s.capacity >= CITY).length).toBeGreaterThanOrEqual(6);
@@ -691,6 +728,271 @@ describe('pioneers', () => {
   });
 });
 
+/** Lets the realm alone live through `seconds`: the village itself stands still. */
+function drift(state: GameState, seconds: number, events: GameEvent[] = []): GameEvent[] {
+  for (let i = 0; i < seconds; i++) {
+    state.time += 1;
+    tickRealm(state, events);
+  }
+  return events;
+}
+
+const told = (state: GameState, sign: string): string[] => state.log.filter((l) => l.text.startsWith(sign)).map((l) => l.text);
+
+describe('the fog of the world', () => {
+  it('hides everything beyond the island at first: no site is known, and pioneers have nowhere to go', () => {
+    const state = town(24, 11, true);
+    expect(state.realm.charted).toHaveLength(CHART * CHART);
+    expect(knownSites(state)).toEqual([]);
+    expect(state.realm.sites.filter((s) => s.known).map((s) => s.id)).toEqual([0]);
+    expect(knownShare(state)).toBeLessThan(0.01);
+    expect(charted(state, HOME_AT.x, HOME_AT.y)).toBe(true);
+    expect(chooseTarget(state, 0)).toBeNull();
+    for (const kind of SITE_KINDS) expect(chooseTarget(state, 0, kind)).toBeNull();
+    expect(worldLine(state)).toContain('ne connaissent rien du monde');
+    expect(crossroads(state)).toContain(worldLine(state));
+    // While they neither know their island nor have a pier, they do not look further, however long it lasts.
+    drift(state, 3 * DAY_LENGTH);
+    expect(state.realm.sight).toBe(0);
+    expect(knownSites(state)).toEqual([]);
+    expect(state.realm.scouts).toEqual([]);
+  });
+
+  it('lifts around the home island once they know it, and further with a pier', () => {
+    const state = town(24, 11, true);
+    state.settlers.forEach((s) => ((s.dream = 'builder'), (s.trait = 'calm' as Settler['trait'])));
+    const home = siteOf(state, 0);
+    const within = (r: number): number[] => state.realm.sites.filter((s) => s.id > 0 && Math.hypot(s.x - home.x, s.y - home.y) <= r).map((s) => s.id);
+    state.mapped = true;
+    state.realm.lastScout = state.time + 1e6;
+    drift(state, 10);
+    expect(state.realm.sight).toBe(HOME_SIGHT);
+    const seen = knownSites(state).map((s) => s.id);
+    expect(seen.length).toBeGreaterThan(0);
+    // Everything within sight is known; nothing much further is (the fog is a grid: a cell of slack).
+    for (const id of within(HOME_SIGHT)) expect(seen).toContain(id);
+    for (const id of seen) expect(within(HOME_SIGHT + 2 / CHART)).toContain(id);
+    expect(told(state, '🔭')).toHaveLength(1);
+    expect(told(state, '🔭')[0]).toContain(tellSites(state, seen));
+    expect(worldLine(state)).toMatch(/ne connaissent que \d+ % : \d+ terres repérées/);
+    build(state, 'pier');
+    drift(state, 10);
+    expect(state.realm.sight).toBe(HOME_SIGHT + HARBOUR_SIGHT);
+    for (const id of within(HOME_SIGHT + HARBOUR_SIGHT)) expect(siteOf(state, id).known).toBe(true);
+    // A pier alone is enough to look out to sea.
+    const other = town(24, 11, true);
+    other.realm.lastScout = other.time + 1e6;
+    build(other, 'pier');
+    drift(other, 10);
+    expect(other.realm.sight).toBe(HOME_SIGHT + HARBOUR_SIGHT);
+    expect(knownSites(other).length).toBeGreaterThan(0);
+  });
+
+  it('only lets pioneers, and the creator’s wish, choose among the sites they know', () => {
+    const state = town(24, 11, true);
+    state.mapped = true;
+    state.realm.lastScout = state.time + 1e6;
+    drift(state, 10);
+    const known = knownSites(state);
+    const target = chooseTarget(state, 0)!;
+    expect(siteOf(state, target.site).known).toBe(true);
+    for (const kind of SITE_KINDS) {
+      const wished = chooseTarget(state, 0, kind)!;
+      const site = siteOf(state, wished.site);
+      expect(site.known).toBe(true);
+      // The wish is followed when a known site of that kind can be reached; an unknown one is never chosen for it.
+      if (known.some((s) => s.kind === kind) && kind !== 'island') expect(site.kind).toBe(kind);
+    }
+    // A site nobody has seen is not on the list, however good; once seen, it is.
+    const hidden = state.realm.sites.filter((s) => !s.known && s.kind !== 'island');
+    expect(hidden.length).toBeGreaterThan(100);
+    const far = hidden.at(-1)!;
+    far.fertility = 99;
+    expect(chooseTarget(state, 0)!.site).not.toBe(far.id);
+    expect(chooseTarget(state, 0, far.kind)!.site).not.toBe(far.id);
+    reveal(state, far.x, far.y, 0.01);
+    expect(far.known).toBe(true);
+    expect(chooseTarget(state, 0, far.kind)).toMatchObject({ site: far.id, join: null });
+  });
+
+  it('lifts around each settlement and along the road of the pioneers', () => {
+    const state = town(24, 11, true);
+    state.realm.lastScout = state.time + 1e6;
+    const far = state.realm.sites.find((s) => !s.known && s.kind === 'plain' && Math.hypot(s.x - HOME_AT.x, s.y - HOME_AT.y) > 0.25)!;
+    const party = sendParty(state, 0, { site: far.id, join: null, bySea: false }, { size: 12 });
+    // Whoever sends them knows where the place is; the land around it is still to be seen.
+    expect(far.known).toBe(true);
+    const neighbours = state.realm.sites.filter((s) => s.id !== far.id && Math.hypot(s.x - far.x, s.y - far.y) < SETTLEMENT_SIGHT * 0.8);
+    expect(neighbours.length).toBeGreaterThan(0);
+    expect(neighbours.some((s) => !s.known)).toBe(true);
+    const mid = { x: (HOME_AT.x + far.x) / 2, y: (HOME_AT.y + far.y) / 2 };
+    expect(charted(state, mid.x, mid.y)).toBe(false);
+    const before = knownShare(state);
+    drift(state, Math.ceil(party.arrives - state.time) + 1);
+    expect(state.realm.settlements.map((d) => d.site)).toEqual([far.id]);
+    expect(charted(state, mid.x, mid.y)).toBe(true);
+    for (const s of neighbours) expect(s.known).toBe(true);
+    expect(knownShare(state)).toBeGreaterThan(before);
+    // The rest of the world is still under the clouds.
+    expect(knownShare(state)).toBeLessThan(0.2);
+  });
+});
+
+describe('explorers', () => {
+  /** A village that looks beyond its island, with `keen` settlers who long for horizons and nobody else who does. */
+  const shore = (keen: number): GameState => {
+    const state = town(24, 11, true);
+    state.settlers.forEach((s, i) => {
+      s.dream = i < keen ? 'explorer' : 'builder';
+      s.trait = 'calm' as Settler['trait'];
+      delete s.fulfilled;
+      delete s.scouted;
+    });
+    state.mapped = true;
+    return state;
+  };
+
+  it('leave by themselves at the call of those who long for horizons, sail past the edge of the known world, and come back with news', () => {
+    const state = shore(2);
+    expect(wanderers(state).map((s) => s.name)).toEqual(state.settlers.slice(0, 2).map((s) => s.name));
+    drift(state, 10);
+    const scout = homeScouts(state)!;
+    expect(scout).toMatchObject({ from: 0, left: 5 });
+    const who = state.settlers.find((s) => s.id === scout.who)!;
+    expect(wanderers(state)).toContain(who);
+    expect(scout.name).toBe(who.name);
+    expect(told(state, '🧭')[0]).toContain(`${who.name} ne parle plus que de l’horizon`);
+    expect(worldLine(state)).toContain(`partis à l’appel de ${who.name}`);
+    // They aim beyond what is known, turn back there, and are home after twice the way out.
+    expect(charted(state, scout.x, scout.y)).toBe(false);
+    expect(scout.turns).toBeGreaterThan(scout.left);
+    expect(scout.back - scout.turns).toBeCloseTo(scout.turns - scout.left, 6);
+    expect(Math.hypot(scout.x - HOME_AT.x, scout.y - HOME_AT.y)).toBeGreaterThan(HOME_SIGHT);
+    scout.lostAt = 0;
+    const before = knownShare(state);
+    const population0 = realmPopulation(state);
+    // Nobody else leaves while they are out.
+    drift(state, Math.floor(scout.turns - state.time) - 1);
+    expect(state.realm.scouts).toEqual([scout]);
+    expect(scoutAt(state, scout).f).toBeGreaterThan(0.9);
+    expect(scoutAt(state, scout).back).toBe(false);
+    drift(state, 3);
+    expect(charted(state, scout.x, scout.y)).toBe(true);
+    expect(scoutAt(state, scout).back).toBe(true);
+    drift(state, Math.ceil(scout.back - state.time) + 1);
+    expect(state.realm.scouts.some((s) => s.id === scout.id)).toBe(false);
+    expect(knownShare(state)).toBeGreaterThan(before);
+    const news = told(state, '🧭 Les explorateurs reviennent')[0]!;
+    expect(news).toContain(scout.found.length ? `ils ont vu ${tellSites(state, scout.found)}` : 'ils n’ont vu que la mer');
+    for (const id of scout.found) expect(siteOf(state, id).known).toBe(true);
+    // The one who sent them remembers, and it counts towards the dream of horizons.
+    expect(who.memory.at(-1)).toMatch(/^Ses explorateurs/);
+    expect(who.scouted).toBe(SCOUT_CREDIT + SCOUT_SITE_CREDIT * scout.found.length);
+    // They are an abstract party: nobody left the village, nobody is missing.
+    expect(state.settlers).toHaveLength(24);
+    expect(realmPopulation(state)).toBe(population0);
+  });
+
+  it('push the fog back voyage after voyage, and tell what they saw from the closed list', () => {
+    const state = shore(3);
+    const start = knownSites(state).length;
+    for (let day = 0; day < 8; day++) {
+      drift(state, DAY_LENGTH);
+      for (const s of state.realm.scouts) s.lostAt = 0;
+    }
+    expect(told(state, '🧭 Les explorateurs reviennent').length).toBeGreaterThanOrEqual(2);
+    expect(knownSites(state).length).toBeGreaterThan(start + 3);
+    expect(knownShare(state)).toBeGreaterThan(0.05);
+    expect(state.settlers.slice(0, 3).some((s) => (s.scouted ?? 0) > 0)).toBe(true);
+    const ids = state.realm.sites.filter((s) => s.kind === 'coast').slice(0, 2).map((s) => s.id);
+    expect(tellSites(state, ids)).toBe('deux côtes');
+    expect(tellSites(state, [...ids, state.realm.sites.find((s) => s.id > 0 && s.kind === 'island')!.id])).toBe('deux côtes et une île');
+    expect(tellSites(state, [])).toBe('');
+  });
+
+  it('leave more often the more settlers long for horizons, and never in winter', () => {
+    expect(scoutGap(0)).toBeGreaterThan(scoutGap(1));
+    expect(scoutGap(1)).toBeGreaterThan(scoutGap(3));
+    expect(scoutGap(50)).toBe(scoutGap(5));
+    const departures = (keen: number): number => {
+      const state = shore(keen);
+      // Short voyages, so that only the wait at home tells the two villages apart.
+      for (let i = 0; i < 8 * DAY_LENGTH; i++) {
+        drift(state, 1);
+        const out = homeScouts(state);
+        if (out && state.time - out.left > 30) state.realm.scouts.length = 0;
+      }
+      return told(state, '🧭').filter((t) => t.includes('prennent la mer')).length;
+    };
+    const few = departures(0);
+    const many = departures(4);
+    expect(few).toBeGreaterThanOrEqual(1);
+    expect(many).toBeGreaterThan(few);
+    // Without anyone longing for it, a few curious people still go, unnamed.
+    const quiet = shore(0);
+    drift(quiet, 10);
+    expect(homeScouts(quiet)).toMatchObject({ who: null, name: '' });
+    expect(told(quiet, '🧭')[0]).toContain('Quelques curieux prennent la mer');
+    // Winter: nobody sets off, from the village or from a daughter.
+    const winter = shore(4);
+    daughter(winter, 500, 'coast');
+    winter.time = 3 * SEASON_LENGTH + 1;
+    drift(winter, SEASON_LENGTH - 20);
+    expect(winter.realm.scouts).toEqual([]);
+    expect(told(winter, '🧭')).toEqual([]);
+    drift(winter, 40);
+    expect(homeScouts(winter)).not.toBeNull();
+  });
+
+  it('are sent by daughters too, towards what is unknown around them', () => {
+    const state = town(24, 11, true);
+    state.realm.lastScout = 1e9;
+    const d = daughter(state, 500, 'coast');
+    const site = siteOf(state, d.site);
+    reveal(state, site.x, site.y, SETTLEMENT_SIGHT);
+    const before = knownShare(state);
+    let seen = false;
+    for (let i = 0; i < 40 * DAY_LENGTH && !seen; i++) {
+      drift(state, 1);
+      seen = state.realm.scouts.some((s) => s.from === d.id);
+    }
+    expect(seen).toBe(true);
+    const scout = state.realm.scouts[0]!;
+    expect(scout).toMatchObject({ from: d.id, who: null, name: '' });
+    scout.lostAt = 0;
+    drift(state, Math.ceil(scout.back - state.time) + 1);
+    expect(knownShare(state)).toBeGreaterThan(before);
+    // With nothing unknown left within reach, nobody sails.
+    reveal(state, 0.5, 0.5, 1);
+    expect(scoutGoal(state, d.id, 0.3)).toBeNull();
+    expect(scoutGoal(state, 0)).toBeNull();
+    expect(worldLine(state)).toContain('Ils connaissent le monde entier');
+  });
+
+  it('may, now and then, be kept by the sea on the way back: the village mourns, and keeps what they had seen', () => {
+    const state = shore(1);
+    drift(state, 10);
+    const scout = homeScouts(state)!;
+    const who = state.settlers.find((s) => s.id === scout.who)!;
+    scout.lostAt = scout.turns + 5;
+    const moods = state.settlers.map((s) => s.mood);
+    drift(state, Math.ceil(scout.lostAt - state.time) + 1);
+    expect(state.realm.scouts).toEqual([]);
+    expect(told(state, '🌊')).toHaveLength(1);
+    expect(told(state, '🧭 Les explorateurs reviennent')).toEqual([]);
+    state.settlers.forEach((s, i) => expect(s.mood).toBe(moods[i]! - 5));
+    expect(who.memory.at(-1)).toBe('La mer a gardé des explorateurs partis à son appel');
+    expect(charted(state, scout.x, scout.y)).toBe(true);
+    expect(state.settlers).toHaveLength(24);
+    // Over many voyages it stays rare, and most boats come home.
+    const many = shore(2);
+    let lost = 0;
+    for (let i = 0; i < 200; i++) if (sendScouts(many, 0, { x: 0.5, y: 0.5 }).lostAt > 0) lost++;
+    expect(lost).toBeGreaterThan(0);
+    expect(lost).toBeLessThan(30);
+  });
+});
+
 describe('daughters', () => {
   it('grow, climb the same ranks a step behind their mother, and send pioneers of their own', () => {
     const state = town();
@@ -774,7 +1076,9 @@ describe('saves', () => {
     raw.colony = { name: 'Port-Lilas', desc: 'Un hameau de pêcheurs.', by: 'llm', x: 5, y: 6, founded: 1234, founders: ['Ada', 'Léo'], pop: 7.5, speciality: 'fishers', overseas: false, route: [820, 821, -3, 1e9], lastTrade: 6, trades: 9 };
     const loaded = deserialize(JSON.stringify(raw))!;
     expect((loaded as unknown as { colony?: unknown }).colony).toBeUndefined();
-    expect(loaded.realm.sites).toEqual(makeRealm(state.seed).sites);
+    // The map is the one of the seed; an older world was all in view, so its people know the whole home region.
+    expect(loaded.realm.sites.map((s) => ({ ...s, known: false }))).toEqual(makeRealm(state.seed).sites.map((s) => ({ ...s, known: false })));
+    expect(loaded.realm.sites.slice(0, 27).every((s) => s.known)).toBe(true);
     expect(loaded.realm.settlements).toHaveLength(1);
     expect(localDaughter(loaded)).toMatchObject({
       id: 1,
@@ -833,6 +1137,84 @@ describe('saves', () => {
     expect(loaded.realm.parties[1]!.arrives - loaded.realm.parties[1]!.left).toBeLessThanOrEqual(12 * DAY_LENGTH);
     play(loaded, 5);
   });
+
+  it('keeps the fog and the explorers through a save, byte for byte, and drops what is not sound', () => {
+    const state = town(24, 11, true);
+    state.mapped = true;
+    state.settlers[0]!.dream = 'explorer';
+    drift(state, 400);
+    const d = daughter(state, 300, 'coast');
+    sendScouts(state, d.id, { x: 0.8, y: 0.2 });
+    expect(state.realm.scouts).toHaveLength(2);
+    expect(knownSites(state).length).toBeGreaterThan(0);
+    const json = serialize(state);
+    const loaded = deserialize(json)!;
+    expect(loaded.realm).toEqual(state.realm);
+    // A game as the game itself makes it comes back from a save byte for byte, fog and explorers included.
+    const real = createGame(5);
+    real.mapped = true;
+    real.seen.fill(1);
+    real.fog = 0;
+    real.realm.sight = HOME_SIGHT;
+    reveal(real, HOME_AT.x, HOME_AT.y, HOME_SIGHT);
+    sendScouts(real, 0, scoutGoal(real, 0)!, real.settlers[0]!);
+    play(real, 5);
+    const saved = serialize(real);
+    expect(serialize(deserialize(saved)!)).toBe(saved);
+    // The fog is a grid of zeros and ones, and a site is known exactly when its cell is.
+    const raw = JSON.parse(json) as GameState;
+    raw.realm.charted = raw.realm.charted.map((c) => (c ? 7 : 0));
+    raw.realm.sites.forEach((s) => (s.known = true));
+    raw.realm.scouts.push(null as never, { ...raw.realm.scouts[0]!, id: 90, x: 4 }, { ...raw.realm.scouts[0]!, id: 91, from: 999, back: 1e12, found: [3, -1, 9999, 2.5], who: 'Ada' as never });
+    (raw.realm as { sight: unknown }).sight = 'far';
+    const mended = deserialize(JSON.stringify(raw))!;
+    expect(mended.realm.charted).toEqual(state.realm.charted);
+    expect(mended.realm.sites).toEqual(state.realm.sites);
+    expect(mended.realm.sight).toBe(0);
+    expect(mended.realm.scouts.map((s) => s.id)).toEqual([...state.realm.scouts.map((s) => s.id), 91]);
+    expect(mended.realm.scouts[2]).toMatchObject({ from: 0, who: null, found: [3] });
+    expect(mended.realm.scouts[2]!.back - mended.realm.scouts[2]!.left).toBeLessThanOrEqual(40 * DAY_LENGTH);
+    drift(mended, 5);
+  });
+
+  it('mends a save from before the immense world: its sites, settlements and pioneers stay where they were, and known', () => {
+    const state = town(24, 11, true);
+    const home = state.realm.sites.slice(1, 27);
+    const coast = home.find((s) => s.kind === 'coast')!;
+    const plain = home.find((s) => s.kind === 'plain')!;
+    const d = addSettlement(state, { site: coast.id, name: 'Port-Lilas', desc: '', by: 'game', founded: state.time - 3 * DAY_LENGTH, founders: ['Ada'], parent: 0, pop: 300, speciality: 'fishers', overseas: true });
+    const party = sendParty(state, d.id, { site: plain.id, join: null, bySea: false }, { size: 20 });
+    // What such a save held: a realm with its sites in the old map's own coordinates, and nothing about fog or explorers.
+    const raw = JSON.parse(serialize(state)) as Record<string, unknown> & { realm: Record<string, unknown> };
+    for (const key of ['charted', 'scouts', 'sight', 'lastScout']) delete raw.realm[key];
+    raw.realm.sites = (raw.realm.sites as Array<Record<string, unknown>>).slice(0, 27).map((s) => {
+      const { known: _known, ...old } = s;
+      return { ...old, x: ((s.x as number) - 0.3) / HOME_SCALE, y: ((s.y as number) - 0.3) / HOME_SCALE };
+    });
+    const loaded = deserialize(JSON.stringify(raw))!;
+    // The world is the immense one of the seed, with the old sites first, under the same numbers.
+    expect(loaded.realm.sites.map((s) => ({ ...s, known: false }))).toEqual(makeRealm(state.seed).sites.map((s) => ({ ...s, known: false })));
+    expect(loaded.realm.settlements).toEqual(state.realm.settlements);
+    expect(loaded.realm.parties).toEqual(state.realm.parties);
+    expect(siteOf(loaded, d.site)).toMatchObject({ id: coast.id, kind: 'coast', x: coast.x, y: coast.y, known: true });
+    expect(siteOf(loaded, party.to).known).toBe(true);
+    // The old map was all in view: the whole home region is known, the lands beyond are under the clouds.
+    expect(loaded.realm.sites.slice(0, 27).every((s) => s.known)).toBe(true);
+    const beyond = loaded.realm.sites.slice(27);
+    expect(beyond.filter((s) => !s.known).length).toBeGreaterThan(beyond.length * 0.8);
+    expect(loaded.realm.scouts).toEqual([]);
+    expect(loaded.realm.sight).toBe(HOME_SIGHT + HARBOUR_SIGHT);
+    expect(knownShare(loaded)).toBeGreaterThan(0.15);
+    expect(knownShare(loaded)).toBeLessThan(0.3);
+    // Pioneers still have somewhere to go, and explorers will find the rest.
+    expect(chooseTarget(loaded, 0)).not.toBeNull();
+    expect(scoutGoal(loaded, 0)).not.toBeNull();
+    // Mending is done once: the next save is what the game writes, and loads back as itself.
+    const again = serialize(loaded);
+    expect(serialize(deserialize(again)!)).toBe(again);
+    drift(loaded, Math.ceil(party.arrives - loaded.time) + 1);
+    expect(loaded.realm.settlements.map((s) => s.site)).toEqual([coast.id, plain.id]);
+  });
 });
 
 describe('the long game, without any LLM', () => {
@@ -862,6 +1244,14 @@ describe('the long game, without any LLM', () => {
     expect(r.daughters.fifth!).toBeLessThan(8);
     const end = r.hourly.at(-1)!;
     expect(end.settlements).toBeGreaterThanOrEqual(8);
+    // The fog never held them back, and is pushed back hour after hour without the world being known in a morning.
+    expect(r.hourly[0]!.known).toBeLessThan(0.01);
+    expect(r.hourly[2]!.known).toBeGreaterThan(0.05);
+    expect(r.hourly[4]!.known).toBeLessThan(0.6);
+    expect(end.known).toBeGreaterThan(0.5);
+    r.hourly.forEach((h, i) => {
+      if (i > 0) expect(h.known).toBeGreaterThanOrEqual(r.hourly[i - 1]!.known);
+    });
     expect(end.realm).toBeGreaterThan(end.pop);
     // Only a handful of visible farewells, and the village on screen never emptied.
     expect(r.departures).toBeGreaterThanOrEqual(2);
