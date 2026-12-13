@@ -1,0 +1,14 @@
+.known { display: block; }
+.knowledge-note { font-size: .75rem; color: var(--muted); line-height: 1.5; }
+.knowledge-scroll { overflow: auto; max-height: 520px; padding: 4px; }
+.knowledge-tree { position: relative; }
+.knowledge-tree svg { position: absolute; inset: 0; pointer-events: none; }
+.knowledge-tree path { fill: none; stroke: #a6b77b; stroke-width: 2; }
+.knowledge-tree ol { list-style: none; padding: 0; margin: 0; }
+.knowledge-node { position: absolute; width: 192px; min-height: 96px; box-sizing: border-box; padding: 10px; background: #e8f3df; border: 1px solid #a6b77b; border-radius: 12px; }
+.knowledge-node strong { display: block; font-size: .8rem; }
+.known .knowledge-node a { padding: 0; border-radius: 0; background: none; font-size: inherit; }
+.knowledge-node small { display: block; font-size: .68rem; color: #52673c; margin: 4px 0; }
+.known .knowledge-node span { display: block; padding: 0; background: none; border-radius: 0; font-size: .65rem; font-weight: normal; }
+.knowledge-node.researching { background: #fdf0cf; border-style: dashed; border-color: #bd9445; }
+.knowledge-node progress { width: 100%; height: 5px; accent-color: #bd9445; }

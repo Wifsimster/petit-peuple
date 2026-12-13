@@ -126,6 +126,8 @@ export interface LogEntry {
 
 /** Something the people came up with on their own, once history has begun. */
 export interface Invention {
+  /** Names of acquired knowledge chosen as foundations by the mind. */
+  requires?: string[];
   name: string;
   desc: string;
   effect: EffectKind;

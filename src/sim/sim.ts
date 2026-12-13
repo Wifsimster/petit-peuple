@@ -355,8 +355,12 @@ export function proposeQuest(state: GameState, idea: Direction): boolean {
   // What kind of thing it is (an invention, a building, a custom, a second village) is checked like its effect: from closed lists.
   const plan = planDirection(state, idea);
   if (!plan) return false;
+  const foundations = new Set([...state.known.map((id) => SKILLS[id].name), ...state.civ.steps.map((s) => s.name)]);
+  const requires = Array.isArray(idea.requires) ? [...new Set(idea.requires)] : [];
+  if (requires.some((r) => typeof r !== 'string' || !foundations.has(r) || r === name)) return false;
   const cost = Math.round(undertakingPrice(state) * plan.share);
   state.quest = { name, desc, effect: plan.effect, by: idea.by, progress: Math.min(state.ideas, cost * 0.5), cost };
+  state.quest.requires = requires;
   if (plan.kind !== 'invention') state.quest.kind = plan.kind;
   if (plan.shape) state.quest.shape = plan.shape;
   if (plan.speciality) state.quest.speciality = plan.speciality;
@@ -783,7 +787,7 @@ export function addIdeas(state: GameState, amount: number, events: GameEvent[]):
       state.quest = null;
       // Anything but an invention is not finished by thinking alone: a building is still to be built, a village to be founded.
       if (quest.kind && quest.kind !== 'invention') return achieve(state, quest, events);
-      state.inventions.push({ name: quest.name, desc: quest.desc, effect: quest.effect, by: quest.by, ...(quest.axis ? { axis: quest.axis } : {}) });
+      state.inventions.push({ name: quest.name, desc: quest.desc, effect: quest.effect, by: quest.by, requires: quest.requires, ...(quest.axis ? { axis: quest.axis } : {}) });
       advanceAxis(state, quest);
       pushLog(state, 'learn', `Ils ont inventé : ${quest.name} !`);
       chronicle(state, 'invention', `Le peuple a inventé seul : ${quest.name}. ${quest.desc}`);

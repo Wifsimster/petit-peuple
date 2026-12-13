@@ -45,11 +45,15 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 - 🗿 **32 savoirs tirés de l'archéologie**, du Paléolithique à l'âge du bronze, que le peuple apprend dans l'ordre qu'il veut. Chaque carte donne sa date, le fait qui la fonde et sa source.
 - 💭 **Des colons qui ont chacun leur caractère et leur rêve** : voir l'horizon, bâtir, comprendre, fonder une famille…
 - 🧠 **Un peuple qui te répond.** Le jeu détecte tout seul un assistant déjà connecté sur ta machine (Claude, Codex, GitHub Copilot, Ollama, LM Studio…), sans clé d'API. Sans assistant, il joue « à l'instinct ».
+- 🌱 **Un arbre de savoirs vivant** : découvertes reliées, recherches en cours et branches inventées par leur esprit, sans suite imposée.
+
 - 🙏 **Une croyance et un nom qu'ils se donnent**, et qu'ils changent à chaque grande étape.
 - 🌍 **Une civilisation complète** : religion, politique, démographie, techniques, sciences, économie, arts, société. Après l'écriture, c'est eux qui inventent la suite.
 - 🏙️ **Du campement à la mégalopole** : neuf rangs, des pionniers qui partent fonder des villages, une carte du monde.
 - 💾 **Rien ne se perd** : la partie s'enregistre sur ton ordinateur toutes les 5 secondes, avec trois sauvegardes automatiques et autant de manuelles que tu veux (`Ctrl+S`).
 - 🫶 **Un jeu gentil** : personne ne meurt de faim, de froid ni de maladie.
+
+![L'arbre de savoirs et ses branches inventées](docs/arbre-savoirs.png)
 
 ## Installer
 

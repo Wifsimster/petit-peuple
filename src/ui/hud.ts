@@ -4,6 +4,7 @@ import { INSTINCT, TALKING, describeTask, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type SkillId, type ToolId } from '../sim/catalog';
+import { knowledgeHtml } from './knowledge';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, harbour, monumentCost, monuments } from '../sim/history';
 import { ELDER_WISDOM } from '../sim/life';
 import { CRAFTS, DREAMS, TRAITS, childrenOf, of, parentsOf, partnerOf, siblingsOf } from '../sim/people';
@@ -735,31 +736,10 @@ export class Hud {
     );
 
     this.set(this.teachable, this.teachableHtml(state));
-    const knownChips = [
-      ...state.known.map(
-        (id) => {
-          const tip = `${ERAS[SKILLS[id].era]}, ${SKILLS[id].date}. ${SKILLS[id].fact}`;
-          const body = `${SKILLS[id].emoji} ${SKILLS[id].name}`;
-          const source = SOURCES[id];
-          // A click on what they know opens where it can be checked.
-          return source && /^https?:\/\//i.test(source.url)
-            ? `<a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(`${tip} Source : ${source.label} (clic pour l’ouvrir).`)}">${body}</a>`
-            : `<span title="${escapeHtml(tip)}">${body}</span>`;
-        },
-      ),
-      ...state.tools.map((id) => `<span class="tool" title="${escapeHtml(TOOLS[id].desc)}">${TOOLS[id].emoji} ${TOOLS[id].name}</span>`),
-      ...state.inventions.map(
-        (i) => `<span class="invention" title="${escapeHtml(`${i.desc} (${EFFECT_LABELS[i.effect]})`)}">🧭 ${escapeHtml(i.name)}</span>`,
-      ),
-      ...monuments(state)
-        .filter((b) => b.progress >= 1 && b.monument)
-        .map((b) => {
-          const m = b.monument!;
-          return `<span class="monument" title="${escapeHtml(`${MONUMENTS[m.shape].label} : ${m.desc} (${EFFECT_LABELS[m.effect]})`)}">${MONUMENTS[m.shape].emoji} ${escapeHtml(m.name)}</span>`;
-        }),
-      ...state.customs.map((c) => `<span class="custom" title="${escapeHtml(`Coutume : ${c.desc} (${EFFECT_LABELS[c.effect]}, à demi-force)`)}">🌿 ${escapeHtml(c.name)}</span>`),
-    ];
-    this.set(this.known, knownChips.join('') || '<span class="empty">Rien encore. Tout est à apprendre.</span>');
+    const treeScroll = this.known.querySelector('.knowledge-scroll');
+    const treePosition = { left: treeScroll?.scrollLeft ?? 0, top: treeScroll?.scrollTop ?? 0 };
+    this.set(this.known, knowledgeHtml(state));
+    this.known.querySelector('.knowledge-scroll')?.scrollTo(treePosition);
 
     this.set(
       this.journal,

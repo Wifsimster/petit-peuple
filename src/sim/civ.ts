@@ -17,6 +17,7 @@ import type { Direction, GameState, Invention, MonumentShape } from './types';
  */
 
 export interface CivStep {
+  requires?: string[];
   axis: AxisId;
   /** Rank of the step on its axis, from 0. */
   index: number;
@@ -154,10 +155,10 @@ export function resolveAxis(state: GameState, asked: unknown, shape?: MonumentSh
 }
 
 /** Something of their own is achieved: its axis takes one step, under the name they gave it. */
-export function advanceAxis(state: GameState, item: Pick<Direction, 'name' | 'desc' | 'by' | 'axis'>): void {
+export function advanceAxis(state: GameState, item: Pick<Direction, 'name' | 'desc' | 'by' | 'axis' | 'requires'>): void {
   const axis = item.axis;
   if (!isAxis(axis)) return;
-  state.civ.steps.push({ axis, index: state.civ.levels[axis]++, name: item.name, desc: item.desc, by: item.by, time: state.time });
+  state.civ.steps.push({ axis, index: state.civ.levels[axis]++, name: item.name, desc: item.desc, by: item.by, time: state.time, ...(item.requires ? { requires: [...item.requires] } : {}) });
   if (state.civ.wish === axis) state.civ.wish = null;
   pushLog(state, 'story', `${AXIS_DEFS[axis].emoji} ${AXIS_DEFS[axis].name} : un pas de plus avec « ${item.name} ».`);
 }
@@ -196,7 +197,7 @@ export function tickCiv(state: GameState): void {
 export function civLines(state: GameState): string {
   const parts = AXES.map((axis) => {
     const steps = state.civ.steps.filter((s) => s.axis === axis);
-    return `${axis} (${AXIS_DEFS[axis].name}) : ${steps.length} pas${steps.length ? ` (${steps.slice(-3).map((s) => s.name).join(', ')})` : ''}`;
+    return `${axis} (${AXIS_DEFS[axis].name}) : ${steps.length} pas${steps.length ? ` (${steps.map((s) => s.name).join(', ')})` : ''}`;
   });
   const lines = [
     `Le visage de leur civilisation, domaine par domaine (ce qu'ils savent et ce qu'ils ont fait) :\n- ${parts.join('\n- ')}`,

@@ -619,7 +619,9 @@ ${SPECIALITY_IDS.map((id) => `  - ${id} : ${SPECIALITIES[id].label}`).join('\n')
 Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour. Pour apprendre :
 {"kind": "learn", "id": "<un identifiant de la liste>", "why": "<pourquoi>"}
 Pour tout le reste :
-{"kind": "<invention, custom, building ou colony>", "name": "<nom, 4 mots au plus>", "desc": "<une phrase de 20 mots au plus : ce que c'est>", "effect": "<un identifiant d'effet>", "building": "<une forme, pour un édifice seulement>", "speciality": "<pour un village seulement>", "axis": "<un axe>"}
+{"kind": "<invention, custom, building ou colony>", "name": "<nom, 4 mots au plus>", "desc": "<une phrase de 20 mots au plus : ce que c'est>", "effect": "<un identifiant d'effet>", "building": "<une forme, pour un édifice seulement>", "speciality": "<pour un village seulement>", "axis": "<un axe>", "requires": ["<nom exact d'un savoir déjà acquis>"]}
+
+"requires" relie cette nouvelle idée aux savoirs et œuvres déjà acquis qui la rendent possible. Choisis librement ses fondations dans le message, même dans plusieurs domaines. Utilise leurs noms exacts, jamais de savoir futur ni le nom de cette idée. Une idée indépendante peut avoir une liste vide. Cet arbre grandit à chacune de tes décisions, sans plan prédéfini.
 
 "effect" dit ce que cela change dans le jeu, à choisir parmi :
 ${EFFECTS.map((e) => `- ${e} : ${EFFECT_LABELS[e]}`).join('\n')}
@@ -722,6 +724,7 @@ export function parseDirection(raw: string): Direction | null {
   const obj = readObject(raw);
   const idea: Direction | null = obj ? readIdea(obj, 'llm') : null;
   if (!obj || !idea) return null;
+  if (Array.isArray(obj.requires)) idea.requires = [...new Set(obj.requires.filter((v): v is string => typeof v === 'string').map((v) => cleanLine(v, 40)).filter(Boolean))];
   const axis = closest(firstOf(obj, ['axis', 'axe']), AXIS_WORDS);
   if (axis) idea.axis = axis;
   const shape = closest(firstOf(obj, ['building', 'shape', 'forme', 'batiment', 'bâtiment', 'archetype']), SHAPE_WORDS);

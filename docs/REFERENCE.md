@@ -335,3 +335,15 @@ Chaque fiche du jeu renvoie à sa source (`src/sim/sources.ts`). Parmi les princ
 
 Quelques points n'ont pas pu être confirmés à la source et sont formulés prudemment dans les
 fiches : l'âge de Kebara 2, les détails des maisons de Jéricho, les harpons de Katanda.
+
+## Arbre des savoirs dynamique
+
+Le panneau « Arbre des savoirs » relie les connaissances acquises et affiche la
+progression de la recherche courante. Les savoirs archéologiques conservent leurs
+prérequis ; pour ses créations libres, le LLM choisit les noms des fondations
+déjà acquises dans `requires`. Une fondation inconnue ou une auto-dépendance
+fait refuser la proposition. Les liens sont conservés dans les étapes de
+civilisation et les sauvegardes. Les anciennes créations sans liens restent des
+racines indépendantes : aucune filiation n'est inventée rétroactivement.
+L'arbre n'annonce pas de technologies futures prédéfinies. Sans LLM, les
+découvertes du jeu continuent d'y apparaître.

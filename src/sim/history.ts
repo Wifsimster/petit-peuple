@@ -230,7 +230,7 @@ export function achieve(state: GameState, quest: Quest, events: GameEvent[]): vo
   const speaker = state.settlers[Math.floor(state.settlers.length / 2)] as Settler;
   if (quest.kind === 'building') {
     const shape = isShape(quest.shape) ? quest.shape : DEFAULT_SHAPE[quest.effect];
-    state.works.push({ name: quest.name, desc: quest.desc, effect: quest.effect, by: quest.by, shape, ...(quest.axis ? { axis: quest.axis } : {}) });
+    state.works.push({ name: quest.name, desc: quest.desc, effect: quest.effect, by: quest.by, shape, requires: quest.requires, ...(quest.axis ? { axis: quest.axis } : {}) });
     pushLog(state, 'learn', `Les plans sont prêts : ${quest.name}. Reste à réunir le bois et la pierre, puis à bâtir.`);
     say(speaker, `${quest.name} ! Au travail, tout le monde !`, 6);
   } else if (quest.kind === 'custom') {
@@ -983,7 +983,7 @@ export function backfillHistory(state: GameState): void {
     !!v && typeof v === 'object' && typeof (v as Monument).name === 'string' && typeof (v as Monument).desc === 'string';
   const mend = (m: Monument): Monument => {
     const effect: EffectKind = (EFFECTS as readonly unknown[]).includes(m.effect) ? m.effect : 'ideas';
-    return { name: m.name, desc: m.desc, effect, by: m.by === 'llm' || m.by === 'creator' ? m.by : 'game', shape: isShape(m.shape) ? m.shape : DEFAULT_SHAPE[effect], ...(isAxis(m.axis) ? { axis: m.axis } : {}) };
+    return { name: m.name, desc: m.desc, effect, by: m.by === 'llm' || m.by === 'creator' ? m.by : 'game', shape: isShape(m.shape) ? m.shape : DEFAULT_SHAPE[effect], ...(isAxis(m.axis) ? { axis: m.axis } : {}), ...(Array.isArray(m.requires) ? { requires: m.requires.filter((r): r is string => typeof r === 'string') } : {}) };
   };
   state.works = Array.isArray(state.works) ? state.works.filter(idea).map(mend) : [];
   for (const b of state.buildings) {
