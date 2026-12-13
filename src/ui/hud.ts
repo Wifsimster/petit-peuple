@@ -632,7 +632,8 @@ export class Hud {
   private updateKnowledge(state: GameState): void {
     const { done, going } = knowledgeCount(knowledgeTree(state));
     const chip = this.toKnowledge;
-    chip.hidden = !(done + going);
+    // A first search is not yet a tree: the way to it waits for something learnt.
+    chip.hidden = !done;
     this.set(chip, `🌳<span class="wide"> Savoirs</span> <small>${done}</small>`);
     // The label is cut on a narrow screen: the name read aloud and the hover say all of it.
     const about = `Arbre des savoirs : ${done} acquis${going ? ` · ${going} en cours` : ''}`;

@@ -458,7 +458,7 @@ fiches : l'âge de Kebara 2, les détails des maisons de Jéricho, les harpons d
 
 L'arbre s'ouvre par le bouton « 🌳 Savoirs » de la barre du haut, ou par la touche `S`
 (qui le referme aussi ; sans effet pendant qu'on écrit, sous un autre dialogue ou pendant
-la visite guidée). Le bouton reste caché tant que l'arbre est vide ; il porte le nombre
+la visite guidée). Le bouton reste caché jusqu’au premier savoir acquis ; il porte le nombre
 de savoirs acquis, son infobulle le détail (« 12 acquis · 1 en cours »), et il luit un
 instant à chaque nouvelle acquisition. Dans le panneau de droite, la recherche en cours
 est elle-même un bouton : il ouvre l'arbre centré sur ce nœud, cerclé d'or, sa lignée
