@@ -63,6 +63,7 @@ import {
   mindStage,
   needsDirection,
   pet,
+  REBUILD_COST,
   proposeFallback,
   proposeQuest,
   skillStatus,
@@ -179,19 +180,70 @@ describe('teaching', () => {
     checkSane(state);
   });
 
-  it('rebuilds existing huts as houses when masonry is learnt', () => {
+  it('has the settlers rebuild the old huts as houses, one at a time, once masonry is learnt', () => {
     const state = createGame(3);
     const events: GameEvent[] = [];
-    state.known.push('shelter', 'farming');
+    state.known.push('shelter', 'gather_wood', 'gather_stone', 'farming');
     state.inspiration = 10_000;
-    state.buildings.push(
-      { id: state.nextId++, kind: 'hut', x: 2, y: 2, progress: 1, fuel: 0, growth: 0 },
-      { id: state.nextId++, kind: 'hut', x: 3, y: 3, progress: 0.4, fuel: 0, growth: 0 },
-    );
+    for (const [dx, dy] of [[2, 0], [0, 2]] as const) {
+      const b = { id: state.nextId++, kind: 'hut' as const, x: state.camp.x + dx, y: state.camp.y + dy, progress: 1, fuel: 0, growth: 0 };
+      state.buildings.push(b);
+      tileAt(state, b.x, b.y)!.building = b.id;
+    }
+    const roofs = state.buildings.length;
 
     expect(teach(state, 'masonry', events)).toEqual({ ok: true });
+    // Knowing how is not having done it: the huts still stand.
+    expect(state.buildings.filter((b) => b.kind === 'hut')).toHaveLength(2);
+    // No fields to lay out first in this test.
+    state.known = state.known.filter((id) => id !== 'farming');
+    state.stock.wood = state.stock.stone = 30;
+    for (let i = 0; i < 20 && !state.buildings.some((b) => b.renewal); i++) step(state, 0.1, events);
+    // One site at a time, paid for, with part of the old hut still up.
+    const sites = state.buildings.filter((b) => b.renewal === 'rebuild');
+    expect(sites).toHaveLength(1);
+    expect(sites[0]!.kind).toBe('house');
+    expect(sites[0]!.progress).toBeGreaterThan(0);
+    expect(sites[0]!.progress).toBeLessThan(1);
+    expect(state.stock.stone).toBe(30 - REBUILD_COST.stone);
+    expect(state.buildings.filter((b) => b.kind === 'hut' && b.progress >= 1)).toHaveLength(1);
+
+    state.stock.food = 500;
+    for (let i = 0; i < 6000 && state.buildings.some((b) => b.kind === 'hut' || b.progress < 1); i++) {
+      state.stock.wood = state.stock.stone = 30;
+      state.stock.food = 500;
+      step(state, 0.1, events);
+    }
     expect(state.buildings.filter((b) => b.kind === 'hut')).toHaveLength(0);
-    expect(state.buildings.filter((b) => b.kind === 'house')).toHaveLength(2);
+    expect(state.buildings.filter((b) => b.kind === 'house' && b.progress >= 1).length).toBeGreaterThanOrEqual(2);
+    expect(state.buildings.length).toBeGreaterThanOrEqual(roofs);
+    expect(state.buildings.every((b) => b.renewal === undefined || b.progress < 1)).toBe(true);
+    expect(state.log.some((l) => l.text.startsWith('Reconstruction terminée'))).toBe(true);
+  });
+
+  it('has the settlers move a field left in the middle of the houses', () => {
+    const state = createGame(3);
+    state.known.push('shelter', 'farming', 'gather_wood');
+    const add = (kind: 'hut' | 'farm', dx: number, dy: number) => {
+      const b = { id: state.nextId++, kind, x: state.camp.x + dx, y: state.camp.y + dy, progress: 1, fuel: 0, growth: 1 };
+      state.buildings.push(b);
+      tileAt(state, b.x, b.y)!.building = b.id;
+      return b;
+    };
+    const old = add('farm', 2, 0);
+    for (const [dx, dy] of [[-2, -2], [0, -2], [2, -2], [-2, 0], [-2, 2], [0, 2], [2, 2]] as const) add('hut', dx, dy);
+    for (const [dx, dy] of [[6, 0], [6, 2], [6, -2]] as const) add('farm', dx, dy);
+    const ring = (b: { x: number; y: number }) => Math.max(Math.abs(b.x - state.camp.x), Math.abs(b.y - state.camp.y));
+    for (let i = 0; i < 6000 && state.buildings.includes(old); i++) {
+      state.stock.wood = 30;
+      state.stock.food = 500;
+      step(state, 0.1, []);
+    }
+    // The old field is gone, its ground is free again, and every field now lies beyond the houses.
+    expect(state.buildings).not.toContain(old);
+    expect(tileAt(state, old.x, old.y)!.building).toBeNull();
+    for (const f of state.buildings.filter((b) => b.kind === 'farm')) expect(ring(f)).toBeGreaterThan(villageRadius(state));
+    expect(state.log.some((l) => l.text.startsWith('Le champ a été déplacé'))).toBe(true);
   });
 
   it('pushes the fields out as the village fills up, and builds over the ones it has grown around', () => {

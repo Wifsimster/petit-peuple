@@ -699,11 +699,6 @@ export function cheer(state: GameState, amount = 3): void {
 function learn(state: GameState, id: SkillId, events: GameEvent[], byCreator: boolean, voice?: string, speakerId?: number): void {
   if (knows(state, id)) return;
   state.known.push(id);
-  if (id === 'masonry') {
-    // Raw brick replaces old shelters: existing huts become real houses instead
-    // of remaining as a past technological stage.
-    for (const b of state.buildings) if (b.kind === 'hut') b.kind = 'house';
-  }
   if (state.research.id === id) {
     // What they had already worked out is not lost.
     state.ideas = Math.min(40, state.ideas + state.research.progress * 0.5);
@@ -944,8 +939,30 @@ function countBuildings(state: GameState, kind: BuildingKind): number {
   return n;
 }
 
-/** What the village wants to build next, most urgent first. */
-function nextWanted(state: GameState): BuildingKind | null {
+/** What a hut taken down gives back is not paid twice: the brick is new, most of the timber is not. */
+export const REBUILD_COST = { wood: 4, stone: BUILDINGS.house.stone };
+/** How much of a hut still stands when its rebuilding starts. */
+const REBUILD_LEAVES = 0.25;
+
+/** The old hut the masons take down next, nearest the camp first; one at a time, so nobody sleeps outside for long. */
+function hutToRebuild(state: GameState): Building | null {
+  if (!knows(state, 'masonry') || state.buildings.some((b) => b.renewal === 'rebuild' && b.progress < 1)) return null;
+  let best: Building | null = null;
+  for (const b of state.buildings) {
+    if (b.kind !== 'hut' || b.progress < 1) continue;
+    if (!best || campRing(state, b) < campRing(state, best)) best = b;
+  }
+  return best;
+}
+
+/** A field left inside the village, to be sown again beyond the houses when the builders have nothing more pressing. */
+function fieldToMove(state: GameState): Building | null {
+  if (state.buildings.some((b) => b.renewal === 'move' && b.progress < 1)) return null;
+  return swallowedField(state, villageRadius(state));
+}
+
+/** What the village wants to build next, most urgent first; `rebuild` and `move` redo what already stands. */
+function nextWanted(state: GameState): BuildingKind | 'rebuild' | 'move' | null {
   const pop = state.settlers.length;
   if (knows(state, 'fire') && countBuildings(state, 'campfire') === 0) return 'campfire';
   const planned = housing(state, true);
@@ -954,19 +971,36 @@ function nextWanted(state: GameState): BuildingKind | null {
   if (knows(state, 'ritual') && countBuildings(state, 'shrine') === 0) return 'shrine';
   if (knows(state, 'farming') && countBuildings(state, 'farm') < Math.ceil(pop / 2) + 1) return 'farm';
   if (knows(state, 'storage') && countBuildings(state, 'granary') < 1 + Math.floor(pop / 10)) return 'granary';
-  // What they decided to build for themselves comes once nobody lacks a roof, a field or a granary.
+  // The old huts are redone in brick once nobody lacks a roof, a field or a granary.
+  if (hutToRebuild(state)) return 'rebuild';
+  // What they decided to build for themselves comes next.
   if (state.works.length) return 'monument';
   // A place of higher rank keeps building roofs: each one then stands for many more people than it shows.
   const extra = extraBeds(state.rank);
   if (knows(state, 'shelter') && planned < Math.min(MAX_POP, pop + 2) + extra) return dwelling;
+  if (fieldToMove(state)) return 'move';
   return null;
 }
 
 function planBuildings(state: GameState): void {
   state.plan = { wood: 0, stone: 0 };
   if (state.buildings.filter((b) => b.progress < 1).length >= 2) return;
-  const kind = nextWanted(state);
-  if (!kind) return;
+  const wanted = nextWanted(state);
+  if (!wanted) return;
+  if (wanted === 'rebuild') {
+    if (state.stock.wood < REBUILD_COST.wood || state.stock.stone < REBUILD_COST.stone) {
+      state.plan = { ...REBUILD_COST };
+      return;
+    }
+    const hut = hutToRebuild(state) as Building;
+    state.stock.wood -= REBUILD_COST.wood;
+    state.stock.stone -= REBUILD_COST.stone;
+    hut.kind = 'house';
+    hut.progress = REBUILD_LEAVES;
+    hut.renewal = 'rebuild';
+    return;
+  }
+  const kind: BuildingKind = wanted === 'move' ? 'farm' : wanted;
   const work = kind === 'monument' ? state.works[0] : undefined;
   const cost = work ? monumentCost(state, work.shape) : BUILDINGS[kind];
   if (state.stock.wood < cost.wood || state.stock.stone < cost.stone) {
@@ -989,6 +1023,7 @@ function planBuildings(state: GameState): void {
     field.kind = kind;
     field.progress = 0;
     field.growth = 0;
+    field.renewal = 'rebuild';
     return;
   }
   if (!site) return;
@@ -998,6 +1033,10 @@ function planBuildings(state: GameState): void {
   if (work) {
     building.monument = work;
     state.works.shift();
+  }
+  if (wanted === 'move') {
+    building.renewal = 'move';
+    building.replaces = (fieldToMove(state) as Building).id;
   }
   state.buildings.push(building);
   (state.tiles[idx(state, site.x, site.y)] as Tile).building = building.id;
@@ -1281,9 +1320,25 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
         b.progress = 1;
         if (b.kind === 'hut' && knows(state, 'masonry')) b.kind = 'house';
         if (b.kind === 'campfire') b.fuel = 60;
+        const renewal = b.renewal;
+        delete b.renewal;
+        if (b.replaces !== undefined) {
+          // The new field is ready: the old one, in the middle of the houses, is given back to the grass.
+          const old = state.buildings.find((x) => x.id === b.replaces);
+          if (old && old.kind === 'farm') {
+            state.buildings.splice(state.buildings.indexOf(old), 1);
+            const tile = tileAt(state, old.x, old.y);
+            if (tile && tile.building === old.id) tile.building = null;
+          }
+          delete b.replaces;
+        }
         if (b.damaged) {
           delete b.damaged;
           pushLog(state, 'build', `Réparation terminée (${BUILDINGS[b.kind].name}) : c’est de nouveau debout, plus solide qu’avant.`);
+        } else if (renewal === 'move') {
+          pushLog(state, 'build', 'Le champ a été déplacé : on le cultive maintenant au-delà des maisons.');
+        } else if (renewal === 'rebuild') {
+          pushLog(state, 'build', `Reconstruction terminée : à la place de l’ancien, un nouveau bâtiment (${BUILDINGS[b.kind].name}).`);
         } else if (b.monument) {
           inaugurate(state, b, s);
         } else {

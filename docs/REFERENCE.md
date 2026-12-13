@@ -196,8 +196,12 @@ pour lui. Un clic sur un colon le câline et ouvre sa fiche.
 - **Saisons** : trois jours chacune. L'hiver, plus rien ne pousse et le rivage gèle : on vit sur
   les réserves, d'où l'intérêt des greniers, de la poterie et du comptage.
 - **Le village s'étend** : huttes, maisons, greniers et sanctuaire se serrent autour du feu, les
-  champs sont semés au-delà. Plus le village grossit, plus les champs sont loin ; un champ
-  rattrapé par les maisons est rebâti en habitation et ressemé plus loin.
+  champs sont semés au-delà. Plus le village grossit, plus les champs sont loin.
+- **Tout passe par leurs mains** : rien ne change d'un coup. Après un orage, ils réparent. Une
+  fois la brique crue connue, ils démontent les huttes une à une et les rebâtissent en maisons
+  (4 bois, 14 pierres, la hutte est inhabitable pendant le chantier). Un champ resté au milieu
+  des maisons est déplacé : ils en sèment un nouveau plus loin, puis rendent l'ancien à l'herbe ;
+  si une maison manque, elle est bâtie sur ce champ.
 - **Aléas** rares et bornés, chacun avec sa prière et son remède : sécheresse, gel, orage qui
   abîme un bâtiment, rhume ; et des bonheurs : banc de poissons, abondance, arc-en-ciel.
 - **Anciens** : cheveux blancs, plus lents, ils racontent, ce qui nourrit les idées et fait

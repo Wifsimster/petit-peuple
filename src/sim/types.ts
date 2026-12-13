@@ -42,6 +42,13 @@ export interface Building {
   growth: number;
   /** True while it is being put back up after a storm: the work is a repair, not a new building. */
   damaged?: boolean;
+  /**
+   * Set while the settlers redo an older building: `rebuild` is a hut taken down and put back up as a
+   * house, or a roof raised where a field used to be; `move` is a field sown again further out.
+   */
+  renewal?: 'rebuild' | 'move';
+  /** `move` only: the field left behind, cleared away once this one is ready. */
+  replaces?: number;
   /** `monument` only: what the people called it, what it is, what it looks like and what it is good for. */
   monument?: Monument;
 }

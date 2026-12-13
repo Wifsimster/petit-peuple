@@ -71,11 +71,6 @@ export function deserialize(json: string): GameState | null {
   state.fog = state.mapped ? 0 : state.tiles.reduce((n, t, i) => n + (t.terrain !== 'water' && !state.seen[i] ? 1 : 0), 0);
   // A save from a build with other content must not carry unknown ids around.
   state.known = state.known.filter((id): id is SkillId => (SKILL_IDS as readonly string[]).includes(id));
-  // Saves made before huts rebuilt into houses: masonry immediately upgrades
-  // every shelter, including saves that were paused on a construction site.
-  if (state.known.includes('masonry')) {
-    for (const b of state.buildings) if (b.kind === 'hut') b.kind = 'house';
-  }
   state.tools = state.tools.filter((id): id is ToolId => (TOOL_IDS as readonly string[]).includes(id));
   if (state.research.id && !(SKILL_IDS as readonly string[]).includes(state.research.id)) {
     state.research = { id: null, progress: 0 };

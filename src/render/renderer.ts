@@ -1563,7 +1563,8 @@ function drawBuilding(ctx: Ctx, b: Building, t: number, glow: boolean, shrineTie
     ctx.globalAlpha = 1;
   } else {
     // A roof shaken by a storm still stands, askew: it is being mended, not built.
-    ctx.globalAlpha = built ? 1 : b.damaged ? 0.75 : 0.4;
+    // A hut being redone in brick is half standing too.
+    ctx.globalAlpha = built ? 1 : b.damaged || b.renewal ? 0.75 : 0.4;
     if (b.damaged) ctx.rotate(-0.07);
     if (b.kind === 'campfire') drawFlame(ctx, t, built && b.fuel > 0);
     else if (b.kind === 'hut') rank >= CITY ? drawCottage(ctx, built && glow, snowy) : drawHut(ctx, built && glow, snowy);
