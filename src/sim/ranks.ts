@@ -106,7 +106,7 @@ export const RANKS: readonly RankDef[] = [
     a: 'un bourg',
     emoji: '🧺',
     pop: 150,
-    needs: [{ skill: 'writing' }, { shape: 'market' }],
+    needs: [{ shape: 'market' }],
     rate: 1.15,
     when: 'Tell Brak, Syrie, fin du Ve millénaire av. J.-C.',
     fact: 'À Tell Brak, l’agglomération couvre au moins 50 hectares dès la fin du Ve millénaire av. J.-C., avec ateliers, grands bâtiments et sceaux pour gérer les échanges : on y estime 5 500 à 8 250 habitants.',
@@ -295,7 +295,7 @@ export function growthQuality(state: GameState): number {
 
 /** People the unseen crowd gains in one second, right now. Never negative. */
 export function crowdGrowth(state: GameState): number {
-  if (!knows(state, 'writing') || state.rank < VILLAGE) return 0;
+  if (state.rank < VILLAGE) return 0;
   const pop = population(state);
   const room = popCap(state) - pop;
   if (room <= 0) return 0;
@@ -327,7 +327,7 @@ function promote(state: GameState, events: GameEvent[]): void {
   events.push({ type: 'rank', rank: state.rank, name: def.name });
   events.push({ type: 'sparkle', x: state.camp.x, y: state.camp.y });
   for (const s of state.settlers) events.push({ type: 'heart', x: s.x, y: s.y });
-  // Before they write, a new rank is only told: nothing in the village's own life changes, so the first ages keep their pace.
+  // Below a borough, a new rank is only told: nothing in the village's own life changes, so the first ages keep their pace.
   if (state.rank < BOROUGH) return;
   for (const s of state.settlers) s.mood = Math.min(100, s.mood + 8);
   const speaker = state.settlers[Math.floor(state.settlers.length / 2)] as Settler;
@@ -360,7 +360,7 @@ export function tickRanks(state: GameState, events: GameEvent[]): void {
 
 /** The prayer of a settlement that is full and cannot climb: it says what is missing. */
 export function rankPrayer(state: GameState): Prayer | null {
-  if (state.rank < VILLAGE || state.rank >= LAST_RANK || !knows(state, 'writing')) return null;
+  if (state.rank < VILLAGE || state.rank >= LAST_RANK) return null;
   const next = rankDef(state.rank + 1);
   if (population(state) < next.pop * 0.9) return null;
   const missing = missingNeeds(state);

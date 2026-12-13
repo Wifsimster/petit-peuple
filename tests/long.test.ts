@@ -8,7 +8,7 @@ import { reportLong, simulateLong, type LongProfile } from '../scripts/pacing';
  * the long game live in tests/realm.test.ts, on a shorter horizon.
  *
  * Targets, in simulated hours: borough about 3, town about 5, city about 10, metropolis about 20,
- * megalopolis about 35 to 40.
+ * megalopolis about 40.
  */
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 

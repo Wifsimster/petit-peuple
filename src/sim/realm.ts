@@ -2,7 +2,7 @@ import { chronicle, harbour, nameTaken, SPECIALITIES, TRADE_BACK, TRADE_LEAVES, 
 import { of, remember } from './people';
 import { BOROUGH, LAST_RANK, POP_MAX, TOWN, VILLAGE, formatPop, missingNeeds, population, rankDef } from './ranks';
 import { DAY_LENGTH, seasonOf } from './seasons';
-import { ADULT_AGE, dayPhase, knows, pushChat, pushLog, wanderlust } from './sim';
+import { ADULT_AGE, dayPhase, pushChat, pushLog, wanderlust } from './sim';
 import type { GameEvent, GameState, IncidentKind, Party, Prayer, Realm, Scout, Settlement, Settler, Site, SiteKind, Speciality } from './types';
 import { makeNoise, rand } from './world';
 
@@ -643,9 +643,12 @@ export function steerInstinct(text: string): SiteKind | null {
   return best;
 }
 
+/** From this many people on, the village starts thinking of those who will leave. */
+export const STEER_MIN_POP = 16;
+
 /** True when the creator's word about where to go would be heard: pioneers are getting ready, or soon will. */
 export function steerable(state: GameState): boolean {
-  return knows(state, 'writing');
+  return state.settlers.length >= STEER_MIN_POP || state.realm.settlements.length > 0 || state.realm.parties.length > 0 || !!state.expedition;
 }
 
 /**
@@ -1107,7 +1110,7 @@ export function crowded(state: GameState): boolean {
   return pop >= next.pop * 0.12 && missingNeeds(state).some((need) => 'daughters' in need);
 }
 
-/** Once a simulated second, after writing: daughters grow and send pioneers, groups on the road move on, explorers push the fog back. */
+/** Once a simulated second: daughters grow and send pioneers, groups on the road move on, explorers push the fog back. */
 export function tickRealm(state: GameState, events: GameEvent[]): void {
   const realm = state.realm;
   for (const d of realm.settlements) tickDaughter(state, d);

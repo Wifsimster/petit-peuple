@@ -1,13 +1,13 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { VILLAGE } from '../src/sim/ranks';
 import { detectAll, guessSize, stripThinking } from '../src/llm/client';
 import { Chatter, STALE_AFTER } from '../src/llm/chatter';
 import {
   CHRONICLE_BATCH,
   CHRONICLE_EVERY,
   EFFORTS,
-  INSTINCT,
   Mind,
   TALKING,
   annalTokens,
@@ -154,7 +154,10 @@ describe('a mind that grows with the civilisation', () => {
     expect(mindStage(state)).toBe(1);
     state.known.push('farming');
     expect(mindStage(state)).toBe(2);
+    // Writing changes nothing here: their mind grows again when the place becomes a village.
     state.known.push('writing');
+    expect(mindStage(state)).toBe(2);
+    state.rank = VILLAGE;
     expect(mindStage(state)).toBe(3);
   });
 
@@ -569,13 +572,13 @@ describe('a local server', () => {
     expect(found[0]!.models.map((m) => m.id)).toEqual(['tiny-llm:1b', 'mid-llm:4b', 'big-llm:14b']);
   });
 
-  it('waits for the player’s choice, and respects instinct', async () => {
+  it('waits for the player’s choice, and is absent without one that answers', async () => {
     const mind = new Mind(candidates());
     await mind.refresh();
     expect(mind.found).toHaveLength(1);
     expect(mind.conn).toBeNull();
-    mind.choose(INSTINCT);
-    expect(mind.status).toBe('instinct');
+    mind.choose('nowhere');
+    expect(mind.status).toBe('absent');
     const state = createGame(6);
     const before = bodies.length;
     expect((await mind.interpret(state, 'Cueillez les baies', state.settlers[0]!)).by).toBe('instinct');
@@ -717,7 +720,7 @@ describe('a local server', () => {
     expect(await mind.belief(state)).toEqual({ name: 'Les Veilleurs', desc: 'Les étoiles sont leurs aînés.' });
     answer = '{"name":"Ceux de la Rive."}';
     expect(await mind.peopleName(state)).toBe('Ceux de la Rive');
-    mind.choose(INSTINCT);
+    mind.choose('nowhere');
     const alone = await mind.commune(state, 'Chantez et dansez chaque soir', state.settlers[0]!, true);
     expect(alone).toMatchObject({ by: 'instinct', target: null, idea: { effect: 'mood', by: 'creator' } });
     expect(await mind.belief(state)).toBeNull();
@@ -1047,7 +1050,7 @@ describe('a local server', () => {
     // A model that forgot the field: the plain words still count.
     answer = '{"id":null,"idea":null,"reply":"D’accord !"}';
     expect((await mind.commune(state, 'Pionniers, partez vers la grande forêt', speaker, false)).pioneers).toBe('forest');
-    mind.choose(INSTINCT);
+    mind.choose('nowhere');
     const before = bodies.length;
     expect((await mind.commune(state, 'Pionniers, allez fonder un village sur une île', speaker, false)).pioneers).toBe('island');
     expect((await mind.commune(state, 'Je vous bénis, pionniers, bonne route', speaker, false)).pioneers).toBe('bless');

@@ -483,7 +483,7 @@ export interface GameState {
   rank: number;
   /** The wider world: map, daughter settlements, pioneers on the road. */
   realm: Realm;
-  /** Index of the age of their history they are in; -1 before writing. */
+  /** Index of the age of their history they are in; -1 only until the first tick. */
   era: number;
   /** True when the winter under way has been a hard one: worth a line in the annals come spring. */
   hardWinter: boolean;

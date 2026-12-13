@@ -1,3 +1,4 @@
+import { VILLAGE } from '../src/sim/ranks';
 import { describe, expect, it } from 'vitest';
 import { AXIS_STAGES } from '../src/sim/axes';
 import { ERAS, FALLBACK_DIRECTIONS, SKILLS, SKILL_IDS, TOOL_IDS, TOOLS } from '../src/sim/catalog';
@@ -84,10 +85,13 @@ function run(state: GameState, seconds: number, each?: (state: GameState, events
   }
 }
 
+/** The great steps a creator in a hurry teaches first. */
+const GREAT_STEPS: readonly string[] = ['forage', 'stone_tools', 'fire', 'farming', 'wheel', 'writing'];
+
 /** A patient creator: teaches and gives whatever is possible as soon as it can be paid. */
 function generous(state: GameState, events: GameEvent[]): void {
   for (const id of SKILL_IDS) {
-    if (SKILLS[id].revelation && skillStatus(state, id) === 'available') teach(state, id, events);
+    if (GREAT_STEPS.includes(id) && skillStatus(state, id) === 'available') teach(state, id, events);
   }
   for (const id of TOOL_IDS) {
     if (state.inspiration > TOOLS[id].inspirationCost + 80) giveTool(state, id, events);
@@ -151,20 +155,14 @@ describe('a new world', () => {
 });
 
 describe('without their creator', () => {
-  it('they stay hungry but nobody dies', () => {
+  it('they find how to feed themselves, and nobody dies', () => {
     const state = createGame(5);
     run(state, 600);
-    expect(state.stock.food).toBe(0);
     expect(state.settlers).toHaveLength(2);
-    expect(knows(state, 'forage')).toBe(false);
-    expect(state.prayers.map((p) => p.id)).toContain('hungry');
-    checkSane(state);
-  });
-
-  it('they still work some things out alone', () => {
-    const state = createGame(5);
-    run(state, 600);
+    // Nothing is kept from them: even the first gesture, they work out alone.
+    expect(knows(state, 'forage')).toBe(true);
     expect(knows(state, 'gather_wood')).toBe(true);
+    checkSane(state);
   });
 });
 
@@ -260,6 +258,8 @@ describe('the record of the first ages', () => {
     state.known.push('farming');
     expect(mindStage(state)).toBe(2);
     state.known.push('writing');
+    expect(mindStage(state)).toBe(2);
+    state.rank = VILLAGE;
     expect(mindStage(state)).toBe(3);
   });
 });

@@ -40,9 +40,9 @@ export type ProfileId = 'attentive' | 'casual' | 'revelations' | 'absent' | 'dot
 export const PROFILE_IDS: readonly ProfileId[] = ['attentive', 'casual', 'revelations', 'absent'];
 
 export const PROFILE_LABELS: Record<ProfileId, string> = {
-  attentive: 'attentive (revelations, then what they pray for, then all it can pay for; tools, a cuddle a minute, manna when starving)',
+  attentive: 'attentive (great steps, then what they pray for, then all it can pay for; tools, a cuddle a minute, manna when starving)',
   casual: 'casual (looks every 3 min, answers prayers only)',
-  revelations: 'revelations only (revelations + tools + manna when starving, they research the rest)',
+  revelations: 'great steps only (forage, stone tools, fire, farming, wheel, writing + tools + manna when starving, they research the rest)',
   absent: 'absent after minute 10 (attentive until then, then nothing, tab left open)',
   doting: 'doting (attentive, and a cuddle every 3 s to whoever is not blushing any more)',
 };
@@ -56,6 +56,9 @@ interface Hands {
   manna(): boolean;
   pet(): boolean;
 }
+
+/** The great steps a hurried creator teaches before anything else. They would find them alone, later. */
+const GREAT_STEPS: ReadonlySet<SkillId> = new Set<SkillId>(['forage', 'stone_tools', 'fire', 'farming', 'wheel', 'writing']);
 
 type Player = (state: GameState, hands: Hands, second: number) => void;
 
@@ -72,7 +75,7 @@ function teachToward(state: GameState, hands: Hands, id: SkillId, depth = 0): bo
 }
 
 /**
- * Answers the prayers that name a need: the way to the fire, to farming, to writing, a roof, a way to
+ * Answers the prayers that name a need: the way to the fire, to farming, a roof, a way to
  * keep food. Returns true when one of them is still out of reach, so that the caller saves for it.
  */
 function answerNeeds(state: GameState, hands: Hands): boolean {
@@ -83,7 +86,6 @@ function answerNeeds(state: GameState, hands: Hands): boolean {
   for (const p of state.prayers) {
     if (p.id === 'cold' || p.id === 'grow_fire') toward('fire');
     else if (p.id === 'grow_farming') toward('farming');
-    else if (p.id === 'grow_writing') toward('writing');
     else if (p.id === 'winter_cold') toward(knows(state, 'shelter') ? 'sewing' : 'shelter');
     else if (p.id === 'winter_soon') {
       const keep = (['pottery', 'storage', 'tally', 'tokens'] as const).find((id) => available(state, id));
@@ -93,13 +95,13 @@ function answerNeeds(state: GameState, hands: Hands): boolean {
   return waiting;
 }
 
-/** Everything as soon as it can be paid: revelations first (and saved for), then tools, then the rest in order. */
+/** Everything as soon as it can be paid: the great steps first (and saved for), then tools, then the rest in order. */
 function attentive(state: GameState, hands: Hands, second: number): void {
   if (second % 2 === 0) {
     if (hasPrayer(state, 'starving') && second % 20 === 0) hands.manna();
     let saving = false;
     for (const id of SKILL_IDS) {
-      if (!SKILLS[id].revelation || !available(state, id)) continue;
+      if (!GREAT_STEPS.has(id) || !available(state, id)) continue;
       if (!hands.teach(id)) saving = true;
     }
     // What they are asking for comes before the rest of the catalogue.
@@ -107,7 +109,7 @@ function attentive(state: GameState, hands: Hands, second: number): void {
     if (!saving) {
       for (const id of TOOL_IDS) if (!hasTool(state, id) && missingFor(state, TOOLS[id].requires).length === 0) hands.tool(id);
       for (const id of SKILL_IDS) {
-        if (SKILLS[id].revelation || !available(state, id)) continue;
+        if (GREAT_STEPS.has(id) || !available(state, id)) continue;
         if (!hands.teach(id)) break;
       }
     }
@@ -135,9 +137,6 @@ function casual(state: GameState, hands: Hands, second: number): void {
       case 'grow_farming':
         teachToward(state, hands, 'farming');
         break;
-      case 'grow_writing':
-        teachToward(state, hands, 'writing');
-        break;
       case 'winter_cold':
         if (!knows(state, 'shelter')) teachToward(state, hands, 'shelter');
         else teachToward(state, hands, 'sewing');
@@ -147,12 +146,6 @@ function casual(state: GameState, hands: Hands, second: number): void {
         if (!keep || !hands.teach(keep)) hands.manna();
         break;
       }
-      case 'stuck': {
-        const ready = SKILL_IDS.filter((id) => id !== 'forage' && available(state, id));
-        const first = ready.find((id) => SKILLS[id].revelation) ?? ready[0];
-        if (first) hands.teach(first);
-        break;
-      }
       default:
         // An event: nothing to teach, a cuddle.
         if (p.id.startsWith('event_')) hands.pet();
@@ -160,11 +153,11 @@ function casual(state: GameState, hands: Hands, second: number): void {
   }
 }
 
-/** Only what they can never find alone. */
+/** Only the great steps: the rest is theirs to find. */
 function revelations(state: GameState, hands: Hands, second: number): void {
   if (second % 2 !== 0) return;
   if (hasPrayer(state, 'starving') && second % 20 === 0) hands.manna();
-  for (const id of SKILL_IDS) if (SKILLS[id].revelation && available(state, id)) hands.teach(id);
+  for (const id of SKILL_IDS) if (GREAT_STEPS.has(id) && available(state, id)) hands.teach(id);
   for (const id of TOOL_IDS) if (!hasTool(state, id) && missingFor(state, TOOLS[id].requires).length === 0) hands.tool(id);
 }
 
@@ -490,7 +483,7 @@ export function report(runs: readonly RunStats[]): string {
   for (const id of SKILL_IDS) {
     const s = sum.skill[id];
     const def = SKILLS[id];
-    const tail = `   ${lpad(String(def.inspirationCost), 5)}  ${lpad(String(def.ideaCost), 5)}${def.revelation ? '  R' : ''}`;
+    const tail = `   ${lpad(String(def.inspirationCost), 5)}  ${lpad(String(def.ideaCost), 5)}${GREAT_STEPS.has(id) ? '  G' : ''}`;
     if (!s) out.push(pad(id, 16) + lpad('–', 8) + lpad('', 14) + lpad(`0/${n}`, 9) + lpad('', 9) + tail);
     else out.push(pad(id, 16) + lpad(f(s.median, 1), 8) + lpad(f(s.min, 1), 7) + lpad(f(s.max, 1), 7) + lpad(`${s.reached}/${n}`, 9) + lpad(`${s.creator}/${s.reached}`, 9) + tail);
   }
@@ -498,7 +491,7 @@ export function report(runs: readonly RunStats[]): string {
     const times = runs.map((r) => r.tools[id]).filter((t): t is number => t !== undefined);
     out.push(pad(`tool ${id}`, 16) + lpad(f(median(times), 1), 8) + lpad(times.length ? f(Math.min(...times), 1) : '', 7) + lpad(times.length ? f(Math.max(...times), 1) : '', 7) + lpad(`${times.length}/${n}`, 9));
   }
-  out.push('', `stages (median min): fire/Paléolithique ${f(sum.stages[0]!, 1)} · farming/Néolithique ${f(sum.stages[1]!, 1)} · writing/Histoire ${f(sum.stages[2]!, 1)}`);
+  out.push('', `stages (median min): fire/Paléolithique ${f(sum.stages[0]!, 1)} · farming/Néolithique ${f(sum.stages[1]!, 1)} · village/Âge des villages ${f(sum.stages[2]!, 1)}`);
   const quests = runs.map((r) => r.firstQuest).filter((t): t is number => t !== null);
   const inventions = runs.map((r) => r.firstInvention).filter((t): t is number => t !== null);
   out.push(`first direction: ${f(median(quests), 1)} (${quests.length}/${n}) · first invention: ${f(median(inventions), 1)} (${inventions.length}/${n}) · inventions at the end: ${runs.map((r) => r.inventions).join(', ')}`);

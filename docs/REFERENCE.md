@@ -117,14 +117,16 @@ Tout le paramétrage se fait depuis le menu (« Paramètres »), jamais pendant 
   la longueur des réponses.
 - **Consommation** : compte détecté, ce que le jeu a consommé aujourd'hui et depuis le début
   (messages, jetons, valeur au tarif à l'usage quand l'outil la donne), et une **limite par
-  jour**. La limite atteinte, le peuple suit son instinct jusqu'au lendemain. Seule la part du
+  jour**. La limite atteinte, le monde se met en pause jusqu'au lendemain. Seule la part du
   jeu est comptée : le quota restant d'un abonnement n'est pas lisible depuis son outil.
 - **Bavardage** (Discret / Normal / Bavard) : combien les colons parlent d'eux-mêmes. Leurs
   répliques spontanées sont demandées par lots (une requête pour plusieurs colons), ce qui coûte
   près de trois fois moins par réplique. Quand c'est toi qui parles, ils répondent toujours.
 - **Son** : volume et sourdine.
-- **Sans LLM**, ou s'il tombe en cours de partie, le jeu continue « à l'instinct » (mots-clés,
-  listes du jeu) et se reconnecte seul.
+- **Un assistant est requis** : sans LLM, le jeu ne démarre pas (le bouton attend, et dit quoi
+  connecter). S'il tombe en cours de partie, ou si la limite du jour est atteinte, le monde se
+  met en pause, l'annonce à l'écran, et reprend seul dès que l'assistant répond de nouveau.
+  Seul le rattrapage hors ligne se fait sans lui.
 
 Le LLM ne décide jamais des règles : il comprend ta phrase, parle pour les colons, nomme et
 imagine ; le jeu vérifie prérequis, coûts et effets, toujours pris dans des listes fermées.
@@ -166,17 +168,18 @@ les peintures de Sulawesi sont plus anciennes que la période où la carte « ar
 2. Tu leur **parles** (texte libre) ou tu utilises le panneau : un savoir coûte de
    l'inspiration ✨, qui remonte avec le temps, la population et l'humeur. Le premier câlin du
    jour à chaque colon en donne aussi.
-3. Les **révélations** (cueillette, pierre taillée, feu, agriculture, roue, écriture) ne viennent
-   que de toi ; le reste, ils finissent par le trouver seuls.
-4. La population plafonne tant qu'il manque une révélation (4 sans feu, 10 sans agriculture,
-   24 sans écriture).
+3. **Rien ne leur est réservé** : tout savoir à leur portée, ils finissent par le trouver seuls,
+   dès le premier jour. Enseigner leur fait gagner du temps.
+4. La population plafonne tant qu'il leur manque un savoir vital : 4 sans feu, 10 sans
+   agriculture. L'écriture est un savoir comme un autre : elle ne débloque ni n'attend rien.
 5. Le monde continue onglet fermé (rattrapage jusqu'à 2 h, sans malheur ni départ pendant ton
    absence).
 
-**Rythme mesuré** (`pnpm pacing`, robots sur plusieurs graines) : un joueur attentif atteint le
-feu vers 6 min, le langage articulé vers 15, le sanctuaire vers 27, l'agriculture vers 50 et
-l'écriture vers 103 ; un joueur occasionnel vers 147 ; quelqu'un qui n'enseigne que les
-révélations vers 180. Le nombre d'actions nécessaires par tranche de dix minutes baisse au fil
+**Rythme mesuré** (`pnpm pacing`, robots sur plusieurs graines, le jeu choisissant à la place du
+LLM) : un joueur attentif atteint le feu vers 6 min, le langage articulé vers 20, les rites vers
+33, l'agriculture vers 59 et l'écriture vers 112 ; un joueur occasionnel, qui ne répond qu'aux
+prières, voit son peuple écrire seul vers 216 ; quelqu'un qui n'enseigne que six grands pas
+(cueillette, pierre taillée, feu, agriculture, roue, écriture) vers 181. Le nombre d'actions nécessaires par tranche de dix minutes baisse au fil
 de la partie. Un vrai joueur sera plus lent que le robot.
 
 ## Des colons qui sont quelqu'un
@@ -217,7 +220,7 @@ ouvre une interface dédiée, par le bouton en haut à droite ou en cliquant sur
 ![La chronique](chronique.png)
 
 **Le peuple se nomme lui-même**, puis se renomme à chaque grande étape : premiers mots, langage
-articulé, agriculture, écriture.
+articulé, agriculture, puis chaque rang à partir du village.
 
 ## Le peuple choisit sa voie dès le premier jour
 
@@ -230,10 +233,13 @@ reçoit leur situation, leurs soucis, leur croyance, le visage de leur civilisat
 rêvent ses membres**. Noms et descriptions sont libres ; forme, spécialité, effet et axe viennent
 de listes fermées.
 
-- Avant l'écriture, une entreprise de leur cru coûte à peu près ce que coûte le savoir le plus
-  proche ; après, chaque nouvelle coûte 20 % de plus que la précédente (à partir de 350 idées).
-- Si le LLM se tait une minute de jeu, ou sans LLM, le jeu choisit : le premier savoir à portée,
-  puis, une fois l'écriture acquise, ses propres listes.
+- **Une seule règle de prix**, du premier jour au dernier : une entreprise de leur cru coûte à peu
+  près ce que coûte le savoir le plus proche (350 idées au plus). Leurs savoirs en portent une
+  pour trois ; au-delà, chacune coûte 20 % de plus que la précédente.
+- Leur histoire commence au premier jour : âges, pionniers, explorateurs et carte du monde ne
+  dépendent d'aucun savoir, seulement de leur nombre, de leurs réserves et de ce qu'ils ont vu.
+- Si le LLM se tait une minute de jeu, le jeu choisit : le premier savoir à portée, puis, quand
+  il n'en reste plus, ses propres listes.
 
 ![Le village-fille et sa caravane](village-fille.png)
 
@@ -247,7 +253,7 @@ Les axes sont un **portrait**, pas une route à suivre : il n'y a ni étape impo
 - Les barres comparent les axes entre eux : le panneau dit vers quoi le peuple penche. Un peuple
   de chanteurs et un peuple de maçons sont deux civilisations entières.
 - **Le créateur** peut attirer leur regard vers un axe (20 ✨), dès le premier jour. Ils restent libres.
-- **Sans LLM**, le jeu puise dans 96 étapes datées et sourcées de notre histoire (`src/sim/axes.ts`).
+- **Quand le LLM se tait**, le jeu puise dans 96 étapes datées et sourcées de notre histoire (`src/sim/axes.ts`).
 
 ## Le brouillard et les explorateurs
 
@@ -293,8 +299,8 @@ n'en connaît rien : tout est sous les nuages, comme sur l'île.
   les mêmes numéros et aux mêmes places, leurs villages et leurs pionniers aussi. Leur ancienne
   carte était visible en entier : toute la région du foyer est donc connue, et les terres
   lointaines attendent sous les nuages.
-- **Mesuré sans LLM** (`pnpm pacing:long`) : rien de connu avant l'écriture, 12 % du monde vers
-  3 h, un tiers vers 5 h, 62 % vers 10 h ; tous les sites sont habités vers 20 h. Le brouillard ne
+- **Mesuré sans LLM** (`pnpm pacing:long`) : 30 % du monde connu vers 4 h, 56 % vers 8 h, 95 %
+  vers 12 h ; tous les sites sont habités entre 16 et 20 h. Le brouillard ne
   retarde pas les rangs : à chaque heure, il y a bien plus de terres connues que de villages.
 
 ![Le monde sous les nuages](monde-brouillard.png)
@@ -325,7 +331,7 @@ Le monde n'est plus seulement doux : un peuple peut **s'effondrer et s'éteindre
 - Deux égards demeurent : rien ne tue pendant les deux premiers jours, et rien ne frappe ni ne tue
   pendant ton absence.
 - Mesure sans LLM, avec un créateur attentif : un peuple bien tenu traverse dix heures de jeu et
-  atteint encore le rang de cité (vers 9 h 55), les pillards étant alors la première cause de mort.
+  atteint encore le rang de cité (vers 9 h 50), les pillards étant alors la première cause de mort.
 
 ![La fin d'un peuple](fin.png)
 
@@ -353,7 +359,7 @@ lui donne, il en garde un souvenir, le journal le dit et son humeur monte (`src/
 ## Du campement à la mégalopole
 
 Les colons que l'on voit sont un **échantillon** : tant que le lieu est petit, ils sont tout le
-monde ; dès qu'ils écrivent, une population bien plus nombreuse grandit derrière eux (jusqu'à
+monde ; dès qu'ils forment un village, une population bien plus nombreuse grandit derrière eux (jusqu'à
 quarante visages à l'écran, des millions d'habitants dans le compteur). Elle croît au rythme de ce
 que le village visible réussit vraiment : réserves, place pour les garder, humeur, toits, santé,
 saison, et tout ce qu'ils ont inventé pour mieux manger, garder et travailler. Les malheurs la
@@ -371,7 +377,7 @@ manque. Le village s'étoffe à l'écran à chaque marche (sentiers, rues pavée
 | 🔥 tribu | 6 | le feu | le « nombre de Dunbar » (150), hypothèse débattue ([Lindenfors et al. 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230/)) |
 | 🛖 hameau | 10 | les abris | hameaux natoufiens d'Eynan, 50 à 80 personnes ([Bar-Yosef 1986](http://nrs.harvard.edu/urn-3:HUL.InstRepos:12211567)) |
 | 🏡 village | 16 | agriculture, greniers | Çatalhöyük : 2 800 à 10 000 habitants, ou 600 à 800 selon une étude de 2024 ([Archaeology Magazine](https://archaeology.org/news/2024/05/21/240522-turkey-catalhoeyuek-population/)) |
-| 🧺 bourg | 150 | écriture, un marché | Tell Brak, 50 ha, 5 500 à 8 250 habitants ([Oates et al. 2007](http://nrs.harvard.edu/urn-3:HUL.InstRepos:4269009), [McMahon 2020](https://link.springer.com/article/10.1007/s10814-019-09136-7)) |
+| 🧺 bourg | 150 | un marché | Tell Brak, 50 ha, 5 500 à 8 250 habitants ([Oates et al. 2007](http://nrs.harvard.edu/urn-3:HUL.InstRepos:4269009), [McMahon 2020](https://link.springer.com/article/10.1007/s10814-019-09136-7)) |
 | 🏘️ ville | 2 500 | un puits, 2 villages-filles | le mur et la tour de Jéricho, vers 8000 av. J.-C. ([Bar-Yosef 1986](http://nrs.harvard.edu/urn-3:HUL.InstRepos:12211567)) |
 | 🏛️ cité | 40 000 | une grande halle, 4 filles dont un bourg | Uruk, 250 ha, quelque 50 000 habitants ([McMahon 2020](https://link.springer.com/article/10.1007/s10814-019-09136-7), [LWL-Museum](https://www.lwl.org/uruk/start_html/html/3xx/uruk-ausstellung/die-ausstellung/stadt-und-buerokratie-lang=en.html)) |
 | 🌆 métropole | 1 000 000 | une maison des écrits, 7 filles dont 2 villes | la « cité-mère » ; Rome, un million ou 450 000 ([Storey 1997](https://doi.org/10.1017/S0003598X00085859)) ; Chang'an ([Univ. of Washington](https://depts.washington.edu/silkroad/exhibit/tang/essay2.html)) |
@@ -414,18 +420,18 @@ De proche en proche, l'agriculture a traversé l'Europe à 0,6–1,3 km par an
 ([Pinhasi, Fort & Ammerman 2005](https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.0030410)).
 
 **Le long jeu, mesuré** (`pnpm pacing:long`, sans LLM, plusieurs graines) :
-le bourg vient vers 2 h 45 de jeu, la ville vers 4 h 40, la cité vers 9 h 30, la métropole vers
-19 h et la mégalopole vers 35 h (médianes sur quatre graines, à une demi-heure près) ; la première
-fille est fondée vers 2 h, la cinquième vers 4 h 30, et tous les sites sont habités vers 20 h. Ce
+le bourg vient vers 2 h 35 de jeu, la ville vers 4 h 25, la cité vers 9 h 50, la métropole vers
+20 h et la mégalopole vers 40 h 30 (médianes sur trois graines, à une demi-heure près) ; la première
+fille est fondée vers 2 h, la cinquième vers 4 h 20, et tous les sites sont habités entre 16 et 20 h. Ce
 sont des heures de jeu simulé : le rattrapage hors ligne en rend deux au plus par absence, si bien
-que les derniers rangs se gagnent sur des jours. Un peuple laissé seul après l'écriture avance au
-même pas : passé l'écriture, le créateur guide et bénit, il ne presse plus.
+que les derniers rangs se gagnent sur des jours. Un peuple laissé seul avance au
+même pas : le créateur guide et bénit, il ne presse pas.
 
 ## Architecture
 
 | Dossier | Rôle |
 | --- | --- |
-| `src/sim/` | Simulation pure et déterministe (aucun DOM) : monde, colons (`people.ts`), saisons et aléas (`seasons.ts`, `life.ts`), histoire après l'écriture (`history.ts`), sauvegarde. Tout l'état est un objet JSON. |
+| `src/sim/` | Simulation pure et déterministe (aucun DOM) : monde, colons (`people.ts`), saisons et aléas (`seasons.ts`, `life.ts`), histoire du peuple (`history.ts`), sauvegarde. Tout l'état est un objet JSON. |
 | `src/sim/catalog.ts` | Savoirs et outils, en données, avec dates, faits et coûts. |
 | `src/sim/ranks.ts`, `src/sim/realm.ts` | Rangs et population au-delà des colons visibles ; carte du monde, villages-filles, pionniers, commerce. |
 | `src/llm/` | Détection, client, esprit (`Mind`), répliques par lots (`chatter.ts`), chronique (`scribe.ts`), consommation (`usage.ts`). |
@@ -474,5 +480,5 @@ déjà acquises dans `requires`. Une fondation inconnue ou une auto-dépendance
 fait refuser la proposition. Les liens sont conservés dans les étapes de
 civilisation et les sauvegardes. Les anciennes créations sans liens restent des
 racines indépendantes : aucune filiation n'est inventée rétroactivement.
-L'arbre n'annonce pas de technologies futures prédéfinies. Sans LLM, les
-découvertes du jeu continuent d'y apparaître.
+L'arbre n'annonce pas de technologies futures prédéfinies. Quand le jeu choisit
+à la place d'un LLM silencieux, ses découvertes y apparaissent aussi.

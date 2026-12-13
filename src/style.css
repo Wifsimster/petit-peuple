@@ -366,3 +366,13 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent);
   #atlas[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 58%) minmax(0, 1fr); }
   #atlas-side { border-left: 0; border-top: 1.5px solid var(--line); }
 }
+
+/* The world stands still without its mind: said in the middle of the screen, for as long as it lasts. */
+#mind-wait {
+  position: fixed; z-index: 4; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 32px));
+  background: var(--paper); border: 1.5px solid #e6c27a; border-radius: 16px; padding: 14px 18px 15px; text-align: center;
+  font-size: 0.88rem; line-height: 1.4; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.14); pointer-events: none;
+}
+#mind-wait[hidden] { display: none; }
+#mind-wait strong { display: block; font-size: 1.02rem; margin-bottom: 4px; }
+#mind-wait span { color: var(--ink-soft); font-weight: 600; }
