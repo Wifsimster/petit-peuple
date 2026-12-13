@@ -14,7 +14,6 @@ import { LAST_RANK, PIONEER_FACT, RANKS, formatPop, missingNeeds, needLabel, pop
 import { DAY_LENGTH, SEASONS, seasonOf } from '../sim/seasons';
 import {
   ADULT_AGE,
-  MIND_STAGES,
   averageMood,
   dayNumber,
   hasTool,
@@ -95,7 +94,6 @@ export class Hud {
   private readonly resources = el('resources');
   private readonly clock = el('clock');
   private readonly speedBox = el('speed');
-  private readonly badge = el('llm-badge');
   private readonly prayers = el('prayers');
   private readonly research = el('research');
   private readonly teachable = el('teachable');
@@ -965,19 +963,6 @@ export class Hud {
   private updateMind(mind: Mind): void {
     this.mind = mind;
     const conn = mind.conn;
-    this.badge.classList.toggle('ok', mind.status === 'connected' && !mind.capped);
-    this.badge.classList.toggle('warn', (mind.status === 'absent' && mind.choice !== null) || mind.capped);
-    this.badge.title = conn && mind.model ? `${conn.providerName} · modèle ${mind.model}, effort ${mind.effort.label} : réglés par le jeu selon l’âge de ta civilisation.` : (this.badge.textContent ?? '');
-    this.set(
-      this.badge,
-      conn && mind.capped
-        ? `⏸ Limite du jour atteinte`
-        : conn
-        ? `🧠 ${escapeHtml(conn.providerName)} · ${mind.model ? MIND_STAGES[mind.stage] : 'l’esprit s’éveille…'}${mind.busy ? ' …' : ''}`
-        : mind.choice === null || mind.status === 'searching'
-          ? '🔎 Recherche d’un esprit…'
-          : `⏸ ${escapeHtml(providerName(mind.choice))} ne répond pas`,
-    );
     // In play, a world without its mind stands still, and says why.
     const stalled = this.homeDialog.open || (mind.model && !mind.capped)
       ? ''
