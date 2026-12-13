@@ -4,8 +4,8 @@ Tout ce que le [README](../README.md) résume, en entier : règles, chiffres mes
 
 ## Télécharger (Windows)
 
-**[Télécharger l'installeur Windows](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.msi)**
-(`PetitPeuple-x64.msi`, pour presque tous les PC : processeur Intel ou AMD). Les fichiers `arm64` de la
+**[Télécharger l'application Windows native](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64-setup.exe)**
+(`PetitPeuple-x64-setup.exe`, pour presque tous les PC : processeur Intel ou AMD). Les fichiers `arm64` de la
 [page des versions](https://github.com/Wifsimster/petit-peuple/releases/latest) ne concernent que les PC à
 processeur Snapdragon : sur un autre PC, Windows les refuse (« pas pris en charge par ce type de
 processeur »). Double-clique sur l'installeur, puis lance « Petit Peuple »
@@ -15,8 +15,9 @@ paramètres de Windows. Une version portable sans installation existe aussi
 
 **Mise à jour automatique.** À chaque lancement, le jeu demande à GitHub quelle est la dernière
 version. S'il en existe une plus récente, il la télécharge, vérifie son empreinte SHA-256 publiée
-par GitHub, l'installe et se relance tout seul. La version installée par le MSI demande alors les
-droits administrateur ; la version portable se remplace sans rien demander. Sans réseau, ou si
+par GitHub, l'installe et se relance tout seul. L'application native utilise son installeur NSIS
+sans droits administrateur ; les anciens paquets MSI et portables gardent leur comportement.
+Sans réseau, ou si
 l'installation est refusée, le jeu démarre tel qu'il est et ne réessaie pas cette version de
 lui-même. Pour s'en passer : variable d'environnement `NO_UPDATE=1`. Le village enregistré n'est
 jamais touché.
@@ -64,7 +65,9 @@ reste en filet de sécurité.
 ```sh
 pnpm install
 pnpm start      # construit le jeu, le sert avec son relais LLM et ouvre le navigateur
-pnpm dev        # développement, http://localhost:5173
+pnpm tauri:dev  # fenêtre Tauri native en développement
+pnpm tauri:build # construit les installeurs Windows natifs
+pnpm dev        # développement web, http://localhost:5173
 pnpm test       # simulation, couche LLM (faux serveur local), son, rythme
 pnpm pacing     # frise mesurée d'une partie, par profil de joueur
 pnpm pacing:long  # le long jeu : heures simulées pour atteindre chaque rang
@@ -371,6 +374,7 @@ même pas : passé l'écriture, le créateur guide et bénit, il ne presse plus.
 | `src/sim/ranks.ts`, `src/sim/realm.ts` | Rangs et population au-delà des colons visibles ; carte du monde, villages-filles, pionniers, commerce. |
 | `src/llm/` | Détection, client, esprit (`Mind`), répliques par lots (`chatter.ts`), chronique (`scribe.ts`), consommation (`usage.ts`). |
 | `server/` | Relais LLM (`relay.ts`), outils en ligne de commande (`cli-agents.ts`), serveur autonome (`standalone.ts`). |
+| `src-tauri/` | Coque native Rust/Tauri, fenêtre autonome, serveur local embarqué et mise à jour automatique Windows. |
 | `src/render/` | Rendu isométrique Canvas 2D, entièrement dessiné en code ; la carte du monde (`worldmap.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/ui/` | Interface DOM autour du canvas. |

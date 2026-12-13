@@ -78,6 +78,14 @@ jobs:
         with:
           name: windows-packages
           path: release
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
       - name: Build the MSI installers
         shell: pwsh
         run: |
@@ -90,6 +98,24 @@ jobs:
               -d "Source=$(Resolve-Path "pkg/PetitPeuple-win-$arch")" -o "release/PetitPeuple-$arch.msi"
             if ($LASTEXITCODE -ne 0) { throw "wix build failed for $arch" }
           }
+      - name: Prepare the Rust desktop app
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ needs.version.outputs.version }}
+          TAURI_CONFIG: '{"version":"${{ needs.version.outputs.version }}"}'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cargo = Get-Content src-tauri/Cargo.toml -Raw
+          $cargo = $cargo.Replace('version = "0.1.0"', 'version = "${{ needs.version.outputs.version }}"')
+          Set-Content src-tauri/Cargo.toml $cargo
+          pnpm install --frozen-lockfile
+          pnpm tauri build --bundles nsis,msi
+          $nsis = Get-ChildItem src-tauri\target\release\bundle\nsis -Filter *.exe | Select-Object -First 1
+          $msi = Get-ChildItem src-tauri\target\release\bundle\msi -Filter *.msi | Select-Object -First 1
+          if (-not $nsis) { throw 'Tauri NSIS installer was not produced.' }
+          if (-not $msi) { throw 'Tauri MSI installer was not produced.' }
+          Copy-Item $nsis.FullName release/PetitPeuple-x64-setup.exe
+          Copy-Item $msi.FullName release/PetitPeuple-x64-Tauri.msi
       - name: Try the portable package, its installer, then the MSI
         shell: pwsh
         run: |
@@ -225,7 +251,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: windows-installers
-          path: release/*.msi
+          path: |
+            release/*.msi
+            release/*-setup.exe
           if-no-files-found: error
 
   release:

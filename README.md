@@ -10,9 +10,9 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 [![Dernière version](https://img.shields.io/github/v/release/Wifsimster/petit-peuple?label=version&color=e0a322)](https://github.com/Wifsimster/petit-peuple/releases/latest)
 [![Tests et publication](https://img.shields.io/github/actions/workflow/status/Wifsimster/petit-peuple/release.yml?branch=main&label=tests)](https://github.com/Wifsimster/petit-peuple/actions)
 
-### [⬇️ Télécharger PetitPeuple.exe](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.exe)
+### [⬇️ Télécharger Petit Peuple pour Windows](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64-setup.exe)
 
-<sub>Windows, PC Intel ou AMD · un seul fichier à double-cliquer · rien à installer · se met à jour tout seul</sub>
+<sub>Application native Windows · PC Intel ou AMD · mise à jour automatique</sub>
 
 ![Une ville de Petit Peuple](docs/ville.png)
 
@@ -61,11 +61,11 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 
 | | |
 | --- | --- |
-| **Jouer tout de suite** | [`PetitPeuple-x64.exe`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.exe) : un seul fichier, double-clique dessus. |
-| **Avec raccourcis Bureau et menu Démarrer** | [`PetitPeuple-x64.msi`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.msi) : l'installeur Windows. |
+| **Application native** | [`PetitPeuple-x64-setup.exe`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64-setup.exe) : installe l'application Windows avec ses raccourcis et ses mises à jour. |
+| **Ancien installeur MSI** | [`PetitPeuple-x64.msi`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.msi) : l'installeur historique. |
 | **PC Snapdragon (ARM64)** | Les fichiers `arm64` de la [page des versions](https://github.com/Wifsimster/petit-peuple/releases/latest). Sur un autre PC, Windows les refuse. |
 
-Le jeu s'ouvre dans ton navigateur ; une petite fenêtre noire reste ouverte pendant la partie. Rien n'est signé : au premier lancement, Windows peut afficher un avertissement (« Informations complémentaires », puis « Exécuter quand même »). À chaque lancement, le jeu vérifie s'il existe une version plus récente et s'installe tout seul.
+Petit Peuple s'ouvre dans sa propre fenêtre native, sans onglet ni navigateur. À chaque lancement, il vérifie la dernière version publiée et propose son installation automatique. Rien n'est signé : au premier lancement, Windows peut afficher un avertissement (« Informations complémentaires », puis « Exécuter quand même »).
 
 ## Pour aller plus loin
 

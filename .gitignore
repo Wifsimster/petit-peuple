@@ -2,3 +2,5 @@ node_modules
 dist
 *.log
 release
+src-tauri/target
+src-tauri/resources
