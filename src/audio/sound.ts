@@ -35,6 +35,7 @@ const MIN_GAP: Record<GameEvent['type'], number> = {
   happening: 1.0,
   farewell: 1.0,
   colony: 1.5,
+  merge: 1.5,
   trade: 1.0,
   rank: 2.0,
   departure: 1.5,
@@ -770,7 +771,8 @@ export class Sound {
         [67, 64, 60].forEach((note, i) => this.pipe(g, bus, t + i * 0.55, midi(note), 0.05, i === 2 ? 2.4 : 0.9));
         return true;
       case 'colony':
-        // They set off: a little march of mallets, up a fifth and away, over one warm low note.
+      case 'merge':
+        // They set off, or two places become one: a little march of mallets, up a fifth and away, over one warm low note.
         if (!this.room(11)) return false;
         this.tone(g, bus, t, { freq: midi(55), peak: 0.05, attack: 0.03, decay: 1.6 });
         [67, 67, 72, 74, 79].forEach((note, i) => this.mallet(g, bus, t + i * 0.15, midi(note), 0.07, i === 4 ? 1.3 : 0.3, 0.9));

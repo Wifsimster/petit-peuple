@@ -413,6 +413,15 @@ fragile. Les filles grandissent, gravissent les mêmes rangs un pas derrière le
   nombreux). Ils prient pour cela : « Où devons-nous aller ? », « La terre est dure ici… ».
 - Les villages **commercent** avec le foyer par caravane ou par barque ; toutes routes
   confondues, jamais plus de trois caravanes pleines par jour, et jamais au-delà des réserves.
+- Les tout premiers pionniers s'installent à l'autre bout de l'île : leur **hameau** se voit comme
+  un vrai petit village (un toit pour trois ou quatre têtes, un champ pour quatre, un feu, des
+  habitants qui vont et viennent, 16 âmes au plus), sur un terrain de trois cases autour de son
+  feu que le village lui laisse.
+- Quand le village a grandi jusqu'à sa porte (un bâtiment à sept cases ou moins de son feu), que
+  le hameau a au moins huit jours et que ce voisinage dure trois jours, les deux **fusionnent** :
+  le hameau devient un quartier, ses toits et ses champs sont désormais ceux du village, ses
+  habitants aussi, et son nom reste sur le lieu. Il compte toujours parmi les villages-filles
+  fondés ; les pionniers suivants traversent l'eau.
 - Leurs **noms** sont demandés au LLM en une seule requête pour tous les lieux en attente,
   pendant le voyage ; sans réponse, le jeu puise dans ses propres listes.
 - La **« Carte du monde »** (bouton 🗺️) montre terres et mers, sites connus, villages avec leur

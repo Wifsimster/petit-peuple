@@ -27,6 +27,7 @@ const LATER: GameEvent[] = [
   { type: 'happening', kind: 'rainbow' },
   { type: 'farewell', name: 'Mamie Lune' },
   { type: 'colony', name: 'Port-Lilas' },
+  { type: 'merge', name: 'Port-Lilas' },
   { type: 'trade', x: 3, y: 3 },
   { type: 'rank', rank: 4, name: 'bourg' },
   { type: 'rank', rank: 8, name: 'mégalopole' },

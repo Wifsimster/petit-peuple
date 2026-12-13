@@ -38,7 +38,7 @@ import {
 } from './people';
 import { MONUMENT_WEIGHT, achieve, announce, chronicle, fallbackIdeas, historyWeight, inaugurate, monumentCost, monumentSite, nameTaken, planDirection, provision, tickHistory } from './history';
 import { RANK_PEOPLE_NAMES, VILLAGE, extraBeds, popCap, population, rankPrayer, tickRanks } from './ranks';
-import { localDaughter, makeRealm, pioneerPrayers } from './realm';
+import { HAMLET_RADIUS, localDaughter, makeRealm, pioneerPrayers } from './realm';
 import { doomPrayers, emptyDoom, tickDoom, waryChoice, type Toll } from './doom';
 import { CUDDLE_CURE, ELDER_EARSHOT, ELDER_TEACHING, ELDER_WISDOM, MANNA_CURE, eldersHelp, firstHappening, happeningPrayer, tickLife } from './life';
 import { DAY_LENGTH, NIGHT_START, SEASONS, SEASON_LENGTH, climate, seasonProgress, type Climate } from './seasons';
@@ -888,9 +888,9 @@ export function addIdeas(state: GameState, amount: number, events: GameEvent[]):
 function isFree(state: GameState, x: number, y: number): boolean {
   const tile = tileAt(state, x, y);
   if (!tile || tile.terrain !== 'grass' || tile.node || tile.building !== null) return false;
-  // The daughter village keeps its clearing.
+  // The daughter village keeps its own ground: its roofs and fields stand there.
   const hamlet = localDaughter(state)?.local;
-  if (hamlet && Math.abs(x - hamlet.x) <= 1 && Math.abs(y - hamlet.y) <= 1) return false;
+  if (hamlet && Math.abs(x - hamlet.x) <= HAMLET_RADIUS && Math.abs(y - hamlet.y) <= HAMLET_RADIUS) return false;
   return !(x === state.camp.x && y === state.camp.y);
 }
 
