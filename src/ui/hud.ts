@@ -4,7 +4,7 @@ import { INSTINCT, TALKING, describeTask, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type SkillId, type ToolId } from '../sim/catalog';
-import { knowledgeHtml } from './knowledge';
+import { knowledgeHtml, syncKnowledgeMap } from './knowledge';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, harbour, monumentCost, monuments } from '../sim/history';
 import { ELDER_WISDOM } from '../sim/life';
 import { CRAFTS, DREAMS, TRAITS, childrenOf, of, parentsOf, partnerOf, siblingsOf } from '../sim/people';
@@ -736,10 +736,8 @@ export class Hud {
     );
 
     this.set(this.teachable, this.teachableHtml(state));
-    const treeScroll = this.known.querySelector('.knowledge-scroll');
-    const treePosition = { left: treeScroll?.scrollLeft ?? 0, top: treeScroll?.scrollTop ?? 0 };
     this.set(this.known, knowledgeHtml(state));
-    this.known.querySelector('.knowledge-scroll')?.scrollTo(treePosition);
+    syncKnowledgeMap(state);
 
     this.set(
       this.journal,

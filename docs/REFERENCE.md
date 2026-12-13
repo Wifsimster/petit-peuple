@@ -338,8 +338,13 @@ fiches : l'âge de Kebara 2, les détails des maisons de Jéricho, les harpons d
 
 ## Arbre des savoirs dynamique
 
-Le panneau « Arbre des savoirs » relie les connaissances acquises et affiche la
-progression de la recherche courante. Les savoirs archéologiques conservent leurs
+Le panneau « Arbre des savoirs » montre les connaissances acquises en arborescence
+verticale : chaque découverte pend sous sa fondation la plus profonde, les autres
+sont nommées à côté (« avec … »), et la recherche courante porte sa barre de
+progression. « Agrandir » ouvre la carte complète, une colonne par profondeur,
+où chaque fondation est un lien ; survoler une découverte éclaire sa lignée,
+cliquer ouvre sa fiche. La teinte dit la nature : savoir, outil, invention,
+coutume, édifice, voie. Les savoirs archéologiques conservent leurs
 prérequis ; pour ses créations libres, le LLM choisit les noms des fondations
 déjà acquises dans `requires`. Une fondation inconnue ou une auto-dépendance
 fait refuser la proposition. Les liens sont conservés dans les étapes de

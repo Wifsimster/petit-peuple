@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { parseDirection } from '../src/llm/mind';
 import { knowledgeTree } from '../src/sim/knowledge';
-import { knowledgeHtml } from '../src/ui/knowledge';
+import { knowledgeHtml, knowledgeMapHtml } from '../src/ui/knowledge';
 import { addIdeas, createGame, proposeQuest } from '../src/sim/sim';
 import { syncAxes } from '../src/sim/civ';
 import { deserialize, serialize } from '../src/sim/save';
@@ -32,4 +32,6 @@ it('shows old ideas as independent roots and escapes model text', () => {
   expect(knowledgeTree(state)[0]).toMatchObject({ depth: 0, parents: [] });
   expect(knowledgeHtml(state)).toContain('&lt;script&gt;');
   expect(knowledgeHtml(state)).not.toContain('<script>');
+  expect(knowledgeMapHtml(state)).toContain('&lt;script&gt;');
+  expect(knowledgeMapHtml(state)).not.toContain('<script>');
 });
