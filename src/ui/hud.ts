@@ -4,6 +4,7 @@ import { INSTINCT, TALKING, describeTask, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type SkillId, type ToolId } from '../sim/catalog';
+import { knowledgeCount, knowledgeTree } from '../sim/knowledge';
 import { syncKnowledgeMap } from './knowledge';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, harbour, monumentCost, monuments } from '../sim/history';
 import { ELDER_WISDOM } from '../sim/life';
@@ -124,6 +125,9 @@ export class Hud {
   private readonly map = new WorldMap(this.atlasCanvas);
   /** Counts the openings of the map, so that a frame asked for by an earlier one stops by itself. */
   private mapRun = 0;
+  private readonly toKnowledge = el<HTMLButtonElement>('to-knowledge');
+  /** What the tree's chip last counted, and for which world: only a discovery made while watching makes it glow. */
+  private counted: { of: GameState; done: number } | null = null;
   private readonly toShrine = el<HTMLButtonElement>('to-shrine');
   private readonly shrine = el<HTMLDialogElement>('shrine');
   private readonly shrineTitle = el('shrine-title');
@@ -624,6 +628,26 @@ export class Hud {
     speechSynthesis.speak(utterance);
   }
 
+  /** The way to the tree is offered once it has a first leaf, and counts what is theirs. */
+  private updateKnowledge(state: GameState): void {
+    const { done, going } = knowledgeCount(knowledgeTree(state));
+    const chip = this.toKnowledge;
+    chip.hidden = !(done + going);
+    this.set(chip, `🌳<span class="wide"> Savoirs</span> <small>${done}</small>`);
+    // The label is cut on a narrow screen: the name read aloud and the hover say all of it.
+    const about = `Arbre des savoirs : ${done} acquis${going ? ` · ${going} en cours` : ''}`;
+    if (chip.getAttribute('aria-label') !== about) {
+      chip.setAttribute('aria-label', about);
+      chip.title = `${about} (touche S)`;
+    }
+    if (this.counted?.of === state && done > this.counted.done) {
+      chip.classList.remove('glow');
+      void chip.offsetWidth;
+      chip.classList.add('glow');
+    }
+    this.counted = { of: state, done };
+  }
+
   private updateShrine(state: GameState): void {
     const open = !!sanctuary(state);
     this.toShrine.hidden = !open;
@@ -759,6 +783,7 @@ export class Hud {
       if (this.toMap.hidden) this.atlas.close();
       else this.updateAtlas(state);
     }
+    this.updateKnowledge(state);
     this.set(this.brand, escapeHtml(state.people?.name ?? 'Petit Peuple'));
     // A long name is cut with an ellipsis: the whole of it stays one hover away.
     const title = state.people ? `${state.people.name} : le nom que ton peuple s’est donné` : 'Petit Peuple';
@@ -781,25 +806,37 @@ export class Hud {
     const current = state.research.id;
     const quest = state.quest;
     const bar = (done: number, cost: number): string =>
-      `<div class="bar"><i style="width:${Math.min(100, (done / cost) * 100).toFixed(0)}%"></i></div>`;
+      `<span class="bar"><i style="width:${Math.min(100, (done / cost) * 100).toFixed(0)}%"></i></span>`;
+    // What they seek leads to its place in the tree: a real button, and only while there is something to find there.
+    const seek = (name: string, html: string): string =>
+      `<button type="button" class="link" data-know-open="${escapeHtml(name)}" title="Voir cette recherche dans l’arbre des savoirs">${html}</button>`;
+    // This block is rewritten as they progress: the keyboard must not lose its place for that.
+    const held = this.research.contains(document.activeElement) && !!document.activeElement?.hasAttribute('data-know-open');
     this.set(
       this.research,
       (current
-        ? `💡 ${state.research.by === 'llm' ? 'Ils ont choisi de chercher' : 'Ils réfléchissent à'} : <strong>${SKILLS[current].emoji} ${SKILLS[current].name}</strong>${
-            state.research.why ? `<br><small>${escapeHtml(state.research.why)}</small>` : ''
-          }${bar(state.research.progress, SKILLS[current].ideaCost)}`
+        ? seek(
+            SKILLS[current].name,
+            `💡 ${state.research.by === 'llm' ? 'Ils ont choisi de chercher' : 'Ils réfléchissent à'} : <strong>${SKILLS[current].emoji} ${SKILLS[current].name}</strong>${
+              state.research.why ? `<br><small>${escapeHtml(state.research.why)}</small>` : ''
+            }${bar(state.research.progress, SKILLS[current].ideaCost)}`,
+          )
         : needsResearch(state)
           ? '💭 Ils se demandent quoi faire maintenant…'
         : quest
-          ? `${QUEST_LEADS[quest.kind ?? 'invention']} <strong>${escapeHtml(quest.name)}</strong><br><small>${escapeHtml(quest.desc)}${
-              quest.kind === 'colony' ? '' : ` · ${EFFECT_LABELS[quest.effect]}`
-            }</small>${bar(quest.progress, quest.cost)}`
+          ? seek(
+              quest.name,
+              `${QUEST_LEADS[quest.kind ?? 'invention']} <strong>${escapeHtml(quest.name)}</strong><br><small>${escapeHtml(quest.desc)}${
+                quest.kind === 'colony' ? '' : ` · ${EFFECT_LABELS[quest.effect]}`
+              }</small>${bar(quest.progress, quest.cost)}`,
+            )
           : knows(state, 'writing')
             ? '🧭 L’Histoire a commencé : ils choisissent leur prochaine voie…'
             : state.led
               ? '💭 Ils cherchent leur propre voie…'
               : '💡 Ils n’ont plus d’idées à creuser seuls. À toi de les guider !') + historyHtml(state),
     );
+    if (held) this.research.querySelector<HTMLElement>('[data-know-open]')?.focus();
 
     this.set(this.teachable, this.teachableHtml(state));
     syncKnowledgeMap(state);

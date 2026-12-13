@@ -4,8 +4,8 @@ import { showTopic, topicOf } from './explain';
 import './knowledge.css';
 
 /**
- * Their knowledge, drawn twice from the same nodes: a narrow outline that
- * fits the side panel, and a wide map, opened on request, where every
+ * Their knowledge as a wide map, opened from the top bar, from what they are
+ * seeking in the panel or with a key: one column per depth, where every
  * foundation is a link.
  */
 
@@ -16,36 +16,13 @@ const KINDS: Record<KnowledgeKind, string> = { skill: 'Savoir', tool: 'Outil', i
 const percent = (n: KnowledgeNode): number => Math.round(Math.max(0, Math.min(1, n.progress ?? 0)) * 100);
 const meter = (n: KnowledgeNode): string => (n.status === 'researching' ? `<span class="k-bar" role="img" aria-label="En cours : ${percent(n)} %"><i style="width:${percent(n)}%"></i></span>` : '');
 
-/** The outline of the panel: each discovery hangs under its deepest foundation, the others are named beside it. */
-export function knowledgeHtml(state: GameState): string {
-  const nodes = knowledgeTree(state);
-  if (!nodes.length) return '<p class="empty">Rien encore. Leur arbre grandira avec leurs découvertes.</p>';
-  const depth = new Map(nodes.map((n) => [n.name, n.depth]));
-  const trunk = (n: KnowledgeNode): string | undefined => n.parents.reduce<string | undefined>((best, p) => (best === undefined || depth.get(p)! > depth.get(best)! ? p : best), undefined);
-  const branch = (parent: string | undefined): string => {
-    const kids = nodes.filter((n) => trunk(n) === parent);
-    if (!kids.length) return '';
-    return `<ul>${kids
-      .map((n) => {
-        const others = n.parents.filter((p) => p !== parent);
-        const now = n.status === 'researching' ? `<small class="k-now">${percent(n)} %</small>` : '';
-        const also = others.length ? `<small class="k-also">avec ${escape(others.join(', '))}</small>` : '';
-        return `<li><button type="button" class="k-node k-${n.kind} ${n.status}" data-know="${escape(n.name)}" title="${escape(`${KINDS[n.kind]} · ${n.desc}`)}"><span class="k-name"><span aria-hidden="true">${n.emoji}</span> ${escape(n.name)}${now}</span>${also}${meter(n)}</button>${branch(n.name)}</li>`;
-      })
-      .join('')}</ul>`;
-  };
-  const done = nodes.filter((n) => n.status === 'acquired').length;
-  const going = nodes.length - done;
-  return `<div class="k-head"><span>${done} acquis${going ? ` · ${going} en cours` : ''}</span><button type="button" data-know-open title="Voir tout l’arbre, avec chaque lien">⤢ Agrandir</button></div><div class="k-outline">${branch(undefined)}</div>`;
-}
-
 const W = 196;
 const H = 50;
 const COL = 232;
 const ROW = 64;
 
-/** The wide map: one column per depth, each discovery level with its foundations. */
-export function knowledgeMapHtml(state: GameState): string {
+/** The wide map: one column per depth, each discovery level with its foundations. `seek` names the one the player came for. */
+export function knowledgeMapHtml(state: GameState, seek = ''): string {
   const nodes = knowledgeTree(state);
   if (!nodes.length) return '<p class="empty">Rien encore. Leur arbre grandira avec leurs découvertes.</p>';
   const index = new Map(nodes.map((n, i) => [n.name, i]));
@@ -82,7 +59,7 @@ export function knowledgeMapHtml(state: GameState): string {
     .map((n, i) => {
       const p = at(n.name);
       const sub = n.status === 'researching' ? `En cours · ${percent(n)} %` : KINDS[n.kind];
-      return `<li><button type="button" class="k-node k-${n.kind} ${n.status}" style="left:${p.x}px;top:${p.y}px" data-i="${i}" data-line="${[...line.get(n.name)!].join(' ')}" data-know="${escape(n.name)}" title="${escape(n.desc)}"><span class="k-name"><span aria-hidden="true">${n.emoji}</span> ${escape(n.name)}</span><small>${sub}</small>${meter(n)}</button></li>`;
+      return `<li><button type="button" class="k-node k-${n.kind} ${n.status}${n.name === seek ? ' seek' : ''}" style="left:${p.x}px;top:${p.y}px" data-i="${i}" data-line="${[...line.get(n.name)!].join(' ')}" data-know="${escape(n.name)}" title="${escape(n.desc)}"><span class="k-name"><span aria-hidden="true">${n.emoji}</span> ${escape(n.name)}</span><small>${sub}</small>${meter(n)}</button></li>`;
     })
     .join('');
   return `<div class="k-map" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}" aria-hidden="true">${edges}</svg><ol>${cards}</ol></div>`;
@@ -92,15 +69,67 @@ const LEGEND = (Object.keys(KINDS) as KnowledgeKind[]).map((k) => `<span class="
 
 let dialog: HTMLDialogElement | null = null;
 let shown = '';
+let sought = '';
 
 /** Redraws the open map when their knowledge changed; costs nothing while it is closed. */
 export function syncKnowledgeMap(state: GameState): void {
   const scroll = dialog?.querySelector<HTMLElement>('.k-scroll');
   if (!scroll) return;
-  const html = knowledgeMapHtml(state);
+  const html = knowledgeMapHtml(state, sought);
   if (html === shown) return;
   shown = html;
+  // The cards are new ones: the one that had the keyboard keeps it.
+  const held = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.k-map .k-node')?.dataset.know;
   scroll.innerHTML = html;
+  if (held) [...scroll.querySelectorAll<HTMLElement>('.k-node')].find((n) => n.dataset.know === held)?.focus({ preventScroll: true });
+}
+
+/** True when a key press asks for the tree: a bare S, never Ctrl+S (which saves) and never a letter being typed. */
+export function wantsTree(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>, typing: boolean): boolean {
+  return !typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's';
+}
+
+/** A press that moves drags the map; the click that would follow it opens nothing. */
+function pan(scroll: HTMLElement): void {
+  let grip: { x: number; y: number; left: number; top: number } | null = null;
+  let dragged = false;
+  const drop = (): void => {
+    grip = null;
+    scroll.classList.remove('dragging');
+  };
+  scroll.addEventListener('pointerdown', (e) => {
+    dragged = false;
+    const box = scroll.getBoundingClientRect();
+    // Fingers scroll by themselves, and so do the scrollbars.
+    const inside = e.clientX - box.left < scroll.clientLeft + scroll.clientWidth && e.clientY - box.top < scroll.clientTop + scroll.clientHeight;
+    grip = e.button === 0 && e.pointerType !== 'touch' && inside ? { x: e.clientX, y: e.clientY, left: scroll.scrollLeft, top: scroll.scrollTop } : null;
+  });
+  scroll.addEventListener('pointermove', (e) => {
+    if (!grip) return;
+    if (!(e.buttons & 1)) return drop();
+    const dx = e.clientX - grip.x;
+    const dy = e.clientY - grip.y;
+    if (!dragged) {
+      if (Math.hypot(dx, dy) < 5) return;
+      dragged = true;
+      scroll.setPointerCapture(e.pointerId);
+      scroll.classList.add('dragging');
+    }
+    scroll.scrollLeft = grip.left - dx;
+    scroll.scrollTop = grip.top - dy;
+  });
+  scroll.addEventListener('pointerup', drop);
+  scroll.addEventListener('pointercancel', drop);
+  scroll.addEventListener(
+    'click',
+    (e) => {
+      if (!dragged) return;
+      dragged = false;
+      e.stopPropagation();
+      e.preventDefault();
+    },
+    true,
+  );
 }
 
 function light(map: HTMLElement | null, node: HTMLElement | null): void {
@@ -111,17 +140,21 @@ function light(map: HTMLElement | null, node: HTMLElement | null): void {
   for (const el of map.querySelectorAll<SVGPathElement>('path')) el.classList.toggle('lit', line.has(el.dataset.a!) && line.has(el.dataset.b!));
 }
 
-function openMap(state: GameState): void {
+/** Opens the map; `seek` is the discovery to bring into view and point out. */
+function openMap(state: GameState, seek = ''): void {
+  if (dialog?.open) return;
   dialog?.remove();
+  sought = seek;
   dialog = Object.assign(document.createElement('dialog'), { id: 'knowledge-map' });
   dialog.setAttribute('aria-labelledby', 'knowledge-title');
-  dialog.innerHTML = `<header><div><h1 id="knowledge-title">🌳 Arbre des savoirs</h1><p class="note">De gauche à droite, chaque lien mène d’une fondation à ce qu’elle a permis. Survole une découverte pour suivre sa lignée, clique pour en savoir plus.</p></div><button type="button" class="k-close" title="Revenir au village (Échap)">✕</button></header><div class="k-legend">${LEGEND}</div><div class="k-scroll" tabindex="0" aria-label="Arbre des savoirs"></div>`;
+  dialog.innerHTML = `<header><div><h1 id="knowledge-title">🌳 Arbre des savoirs</h1><p class="note">De gauche à droite, chaque lien mène d’une fondation à ce qu’elle a permis. Survole une découverte pour suivre sa lignée, clique pour en savoir plus, fais glisser la carte pour t’y promener.</p></div><button type="button" class="k-close" title="Revenir au village (Échap ou S)">✕</button></header><div class="k-legend">${LEGEND}</div><div class="k-scroll" tabindex="0" aria-label="Arbre des savoirs"></div>`;
   const self = dialog;
   const scroll = self.querySelector<HTMLElement>('.k-scroll')!;
   const point = (e: Event): void => light(scroll.querySelector<HTMLElement>('.k-map'), (e.target as HTMLElement).closest<HTMLElement>('.k-map .k-node'));
   scroll.addEventListener('pointerover', point);
   scroll.addEventListener('focusin', point);
   scroll.addEventListener('pointerleave', () => light(scroll.querySelector<HTMLElement>('.k-map'), null));
+  pan(scroll);
   self.addEventListener('click', (e) => {
     if (e.target === self || (e.target as HTMLElement).closest('.k-close')) self.close();
   });
@@ -133,17 +166,33 @@ function openMap(state: GameState): void {
   shown = '';
   syncKnowledgeMap(state);
   self.showModal();
-  // What is being sought is the newest branch: start there.
-  scroll.querySelector('.researching')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // What is being sought is the newest branch: start there. Asked for by name, it comes to the middle and its lineage lights up.
+  const node = scroll.querySelector<HTMLElement>(seek ? '.seek' : '.researching');
+  node?.scrollIntoView(seek ? { block: 'center', inline: 'center' } : { block: 'nearest', inline: 'nearest' });
+  if (seek) node?.focus({ preventScroll: true });
 }
 
-/** The panel is redrawn often, so one listener on the page serves both the outline and the map. */
+/** One listener on the page serves every way in: the button of the top bar, what they seek in the panel, the S key. */
 export function initKnowledge(state: () => GameState): void {
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
-    if (target.closest('[data-know-open]')) return openMap(state());
+    const opener = target.closest<HTMLElement>('[data-know-open]');
+    if (opener) return openMap(state(), opener.dataset.knowOpen);
     const name = target.closest<HTMLElement>('[data-know]')?.dataset.know;
     const topic = name && topicOf(state(), name);
     if (topic) showTopic(topic);
+  });
+  // The panel is rewritten often: a press may begin on one button and end on its successor, which is no click, so the release counts too.
+  document.addEventListener('pointerup', (e) => {
+    const opener = (e.target as HTMLElement).closest?.<HTMLElement>('#research [data-know-open]');
+    if (opener && e.button === 0) openMap(state(), opener.dataset.knowOpen);
+  });
+  document.addEventListener('keydown', (e) => {
+    const on = e.target as HTMLElement | null;
+    if (e.repeat || !wantsTree(e, !!on?.matches?.('input, textarea, select, [contenteditable]'))) return;
+    // Never over another dialog or the guided tour, nor before the tree has a first leaf.
+    if (document.querySelector('dialog[open]:not(#knowledge-map)') || document.getElementById('tour')) return;
+    if (dialog?.open) dialog.close();
+    else if (knowledgeTree(state()).length) openMap(state());
   });
 }

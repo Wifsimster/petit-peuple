@@ -65,6 +65,8 @@ interface Stop {
   target: string;
   title: string;
   text: string;
+  /** Where to point and what to say while the target itself is not on screen yet. */
+  soon?: readonly [target: string, text: string];
 }
 
 const STOPS: readonly Stop[] = [
@@ -72,6 +74,12 @@ const STOPS: readonly Stop[] = [
   { target: '#teachable', title: 'Ce que tu peux transmettre', text: 'Chaque carte est un savoir, un outil ou un miracle, avec son prix en inspiration et le fait historique qui l’inspire. Commence par la cueillette : elle est offerte.' },
   { target: '#resources', title: 'Leurs réserves et ton inspiration', text: 'Nourriture, bois, pierre, humeur, et l’inspiration ✨ que tu dépenses. Passe la souris sur un chiffre pour le détail.' },
   { target: '#research', title: 'Ce qu’ils cherchent seuls', text: 'Ils réfléchissent aussi par eux-mêmes, lentement. Ce que tu n’enseignes pas, ils finiront souvent par le trouver.' },
+  {
+    target: '#to-knowledge',
+    title: 'L’arbre des savoirs',
+    text: 'Tout ce qu’ils savent, relié à ce qui l’a permis. Le chiffre compte leurs acquis ; clique, ou appuie sur la touche S, pour voir l’arbre entier.',
+    soon: ['#top .top-group.end', 'Dès leur premier savoir, un bouton 🌳 Savoirs apparaîtra ici. Il ouvre l’arbre de tout ce qu’ils savent, relié à ce qui l’a permis ; la touche S aussi.'],
+  },
   { target: '#pop', title: 'Combien ils sont', text: 'Du campement à la mégalopole : clique pour voir ce qu’il leur manque pour franchir le prochain palier.' },
   { target: '#speed', title: 'Le temps', text: 'Pause, vitesse normale, ou accélérée. La barre d’espace met en pause. Quand tu quittes, la vie continue un peu sans toi.' },
   { target: '#say', title: 'Leur parler', text: 'Écris-leur en français, comme tu veux : « cueillez les baies », « comment ça va ? ». Plus tard, un sanctuaire permettra de vraies conversations.' },
@@ -80,11 +88,17 @@ const STOPS: readonly Stop[] = [
   { target: '#to-home', title: 'Le menu', text: 'La touche Échap ouvre le menu : sauvegarder, charger, paramètres, quitter. La partie s’enregistre aussi toute seule, et Ctrl+S pose une sauvegarde à tout moment. Bon jeu !' },
 ];
 
-/** Shows the screen around, one stop at a time. Stops whose element is not on screen are skipped. */
+/** Shows the screen around, one stop at a time. Stops whose element is not on screen are skipped, unless they say where it will be. */
 export function startTour(): void {
-  const visible = (s: Stop): HTMLElement | null => {
-    const node = document.querySelector<HTMLElement>(s.target);
+  const on = (target: string): HTMLElement | null => {
+    const node = document.querySelector<HTMLElement>(target);
     return node && node.getClientRects().length > 0 ? node : null;
+  };
+  const visible = (s: Stop): readonly [HTMLElement, string] | null => {
+    const node = on(s.target);
+    if (node) return [node, s.text];
+    const place = s.soon && on(s.soon[0]);
+    return place ? [place, s.soon![1]] : null;
   };
   const stops = STOPS.filter(visible);
   if (!stops.length) return;
@@ -104,13 +118,13 @@ export function startTour(): void {
 
   const place = (): void => {
     const stop = stops[at] as Stop;
-    const node = visible(stop);
-    if (!node) return;
-    const r = node.getBoundingClientRect();
+    const found = visible(stop);
+    if (!found) return;
+    const r = found[0].getBoundingClientRect();
     const pad = 6;
     Object.assign(ring.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
     title.textContent = stop.title;
-    text.textContent = stop.text;
+    text.textContent = found[1];
     count.textContent = `${at + 1} / ${stops.length}`;
     back.disabled = at === 0;
     next.textContent = at === stops.length - 1 ? 'Terminer' : 'Suivant';
@@ -126,7 +140,10 @@ export function startTour(): void {
     // A tall panel on one side: the card goes next to it rather than on top of it.
     Object.assign(card.style, side ? { left: `${r.left > innerWidth / 2 ? Math.max(12, r.left - w - 16) : Math.min(innerWidth - w - 12, r.right + 16)}px`, top: `${Math.max(12, Math.min(innerHeight - h - 12, r.top + 20))}px` } : { left: `${left}px`, top: `${top}px` });
   };
+  // The game goes on behind the tour: what a stop points at may appear, move or grow.
+  const watch = setInterval(place, 400);
   const end = (): void => {
+    clearInterval(watch);
     removeEventListener('resize', place);
     removeEventListener('keydown', keys, true);
     layer.remove();

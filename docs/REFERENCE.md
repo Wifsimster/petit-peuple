@@ -456,12 +456,18 @@ fiches : l'âge de Kebara 2, les détails des maisons de Jéricho, les harpons d
 
 ## Arbre des savoirs dynamique
 
-Le panneau « Arbre des savoirs » montre les connaissances acquises en arborescence
-verticale : chaque découverte pend sous sa fondation la plus profonde, les autres
-sont nommées à côté (« avec … »), et la recherche courante porte sa barre de
-progression. « Agrandir » ouvre la carte complète, une colonne par profondeur,
-où chaque fondation est un lien ; survoler une découverte éclaire sa lignée,
-cliquer ouvre sa fiche. La teinte dit la nature : savoir, outil, invention,
+L'arbre s'ouvre par le bouton « 🌳 Savoirs » de la barre du haut, ou par la touche `S`
+(qui le referme aussi ; sans effet pendant qu'on écrit, sous un autre dialogue ou pendant
+la visite guidée). Le bouton reste caché tant que l'arbre est vide ; il porte le nombre
+de savoirs acquis, son infobulle le détail (« 12 acquis · 1 en cours »), et il luit un
+instant à chaque nouvelle acquisition. Dans le panneau de droite, la recherche en cours
+est elle-même un bouton : il ouvre l'arbre centré sur ce nœud, cerclé d'or, sa lignée
+éclairée.
+
+L'arbre est une carte, une colonne par profondeur, où chaque fondation est un lien et
+où la recherche courante porte sa barre de progression ; survoler une découverte (ou
+l'atteindre au clavier) éclaire sa lignée, cliquer ouvre sa fiche, faire glisser déplace
+la carte. La teinte dit la nature : savoir, outil, invention,
 coutume, édifice, voie. Les savoirs archéologiques conservent leurs
 prérequis ; pour ses créations libres, le LLM choisit les noms des fondations
 déjà acquises dans `requires`. Une fondation inconnue ou une auto-dépendance

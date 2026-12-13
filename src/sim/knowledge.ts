@@ -14,6 +14,12 @@ export interface KnowledgeNode {
   progress?: number;
 }
 
+/** How much of the tree is theirs already, and how much is still being sought. */
+export function knowledgeCount(nodes: readonly KnowledgeNode[]): { done: number; going: number } {
+  const done = nodes.filter((n) => n.status === 'acquired').length;
+  return { done, going: nodes.length - done };
+}
+
 const EMOJI: Record<KnowledgeKind, string> = { skill: '🌱', tool: '🛠️', invention: '💡', custom: '🌿', monument: '🏛️', step: '🧭' };
 
 /** Only realised foundations form edges; old saves never invent a lineage. */
