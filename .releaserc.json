@@ -8,10 +8,10 @@
       "@semantic-release/github",
       {
         "assets": [
-          { "path": "release/PetitPeuple-x64.msi", "label": "Installeur Windows (MSI, x64)" },
-          { "path": "release/PetitPeuple-arm64.msi", "label": "Installeur Windows (MSI, ARM64)" },
-          { "path": "release/PetitPeuple-win-x64.zip", "label": "Version portable Windows (zip, x64)" },
-          { "path": "release/PetitPeuple-win-arm64.zip", "label": "Version portable Windows (zip, ARM64)" }
+          { "path": "release/PetitPeuple-x64.msi", "label": "1. Installeur Windows pour presque tous les PC (Intel ou AMD) - PetitPeuple-x64.msi" },
+          { "path": "release/PetitPeuple-arm64.msi", "label": "3. Installeur Windows ARM64, seulement pour les PC Snapdragon - PetitPeuple-arm64.msi" },
+          { "path": "release/PetitPeuple-win-x64.zip", "label": "2. Version portable sans installation (Intel ou AMD) - PetitPeuple-win-x64.zip" },
+          { "path": "release/PetitPeuple-win-arm64.zip", "label": "4. Version portable ARM64, seulement pour les PC Snapdragon - PetitPeuple-win-arm64.zip" }
         ]
       }
     ]
