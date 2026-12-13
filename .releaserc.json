@@ -1,0 +1,17 @@
+{
+  "branches": ["main"],
+  "tagFormat": "v${version}",
+  "plugins": [
+    "@semantic-release/commit-analyzer",
+    "@semantic-release/release-notes-generator",
+    [
+      "@semantic-release/github",
+      {
+        "assets": [
+          { "path": "release/PetitPeuple-win-x64.zip", "label": "Petit Peuple pour Windows (x64)" },
+          { "path": "release/PetitPeuple-win-arm64.zip", "label": "Petit Peuple pour Windows (ARM64)" }
+        ]
+      }
+    ]
+  ]
+}

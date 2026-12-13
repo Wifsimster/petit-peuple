@@ -1,0 +1,117 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests and Windows packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - uses: actions/setup-node@v7
+        with:
+          # The Windows package ships the Node runtime of the same version as the one used here.
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm package:win x64
+      - run: pnpm package:win arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-packages
+          path: release/*.zip
+          if-no-files-found: error
+
+  windows:
+    name: Try the package on Windows
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-packages
+          path: release
+      - name: Start the packaged game and install it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive release/PetitPeuple-win-x64.zip -DestinationPath pkg
+          $game = Join-Path (Resolve-Path pkg) 'PetitPeuple-win-x64'
+
+          # A command-line tool installed the npm way: a .cmd wrapper around a script.
+          # The game must find it and run it without a shell.
+          $tools = Join-Path $env:RUNNER_TEMP 'tools'
+          New-Item -ItemType Directory -Force -Path (Join-Path $tools 'node_modules\fake') | Out-Null
+          Set-Content -Path (Join-Path $tools 'node_modules\fake\cli.js') -Value 'console.log(JSON.stringify({ loggedIn: true, subscriptionType: "max" }));'
+          Set-Content -Path (Join-Path $tools 'claude.cmd') -Value "@ECHO off`r`nIF EXIST `"%dp0%\node.exe`" (SET `"_prog=%dp0%\node.exe`") ELSE (SET `"_prog=node`")`r`n`"%_prog%`"  `"%dp0%\node_modules\fake\cli.js`" %*"
+          $env:PATH = "$tools;$env:PATH"
+
+          $env:NO_OPEN = '1'
+          $server = Start-Process -FilePath (Join-Path $game 'node.exe') `
+            -ArgumentList '--disable-warning=ExperimentalWarning', 'server/standalone.ts' `
+            -WorkingDirectory $game -PassThru -NoNewWindow `
+            -RedirectStandardOutput out.log -RedirectStandardError err.log
+          try {
+            $page = $null
+            foreach ($try in 1..30) {
+              try { $page = Invoke-WebRequest http://localhost:4173/ -UseBasicParsing; break } catch { Start-Sleep -Milliseconds 500 }
+            }
+            if (-not $page -or $page.StatusCode -ne 200 -or $page.Content -notmatch 'Petit Peuple') { throw 'The game page is not served.' }
+            $models = Invoke-RestMethod http://localhost:4173/llm/claude/v1/models
+            if ($models.account -notmatch 'Max') { throw "The signed-in tool was not detected: $($models | ConvertTo-Json -Compress)" }
+            $foreign = Invoke-WebRequest http://127.0.0.1:4173/ -Headers @{ Host = 'evil.example.com' } -SkipHttpErrorCheck -UseBasicParsing
+            if ($foreign.StatusCode -ne 403) { throw "A foreign host got $($foreign.StatusCode) instead of 403." }
+          } finally {
+            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+            Get-Content out.log, err.log -ErrorAction SilentlyContinue
+          }
+
+          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $game 'installer.ps1')
+          if ($LASTEXITCODE -ne 0) { throw 'The installer failed.' }
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs\PetitPeuple'
+          foreach ($file in 'node.exe', 'Petit Peuple.cmd', 'dist\index.html', 'server\standalone.ts') {
+            if (-not (Test-Path (Join-Path $installed $file))) { throw "Missing after install: $file" }
+          }
+          foreach ($folder in 'Desktop', 'Programs') {
+            $link = Join-Path ([Environment]::GetFolderPath($folder)) 'Petit Peuple.lnk'
+            if (-not (Test-Path $link)) { throw "Missing shortcut: $link" }
+          }
+
+  release:
+    name: Release
+    needs: [test, windows]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-packages
+          path: release
+      # The packages attached to the release are the very ones that were tried on Windows above.
+      - run: npx --yes semantic-release@26
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

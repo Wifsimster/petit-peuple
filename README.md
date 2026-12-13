@@ -7,6 +7,18 @@ sont bloqués. Leur esprit est un LLM détecté sur ta machine.
 
 ![Le village en hiver](docs/hiver.png)
 
+## Télécharger (Windows)
+
+La [dernière version](https://github.com/Wifsimster/petit-peuple/releases/latest) fournit un
+paquet prêt à installer : dézippe `PetitPeuple-win-x64.zip`, double-clique sur `Installer.cmd`,
+puis lance « Petit Peuple » depuis le Bureau. Rien d'autre à installer. Le paquet n'est pas
+signé : Windows peut afficher un avertissement au premier lancement.
+
+Chaque push sur `main` passe les tests, construit les paquets Windows, les essaie sur une vraie
+machine Windows, puis publie une version avec semantic-release si les commits le demandent
+(`feat:` pour une nouveauté, `fix:` pour une correction, selon les
+[Conventional Commits](https://www.conventionalcommits.org/fr/)).
+
 ## Lancer
 
 ```sh
