@@ -4,7 +4,7 @@ import { INSTINCT, TALKING, describeTask, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type SkillId, type ToolId } from '../sim/catalog';
-import { knowledgeHtml, syncKnowledgeMap } from './knowledge';
+import { syncKnowledgeMap } from './knowledge';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, harbour, monumentCost, monuments } from '../sim/history';
 import { ELDER_WISDOM } from '../sim/life';
 import { CRAFTS, DREAMS, TRAITS, childrenOf, of, parentsOf, partnerOf, siblingsOf } from '../sim/people';
@@ -97,7 +97,6 @@ export class Hud {
   private readonly prayers = el('prayers');
   private readonly research = el('research');
   private readonly teachable = el('teachable');
-  private readonly known = el('known');
   private readonly journal = el('journal');
   private readonly input = el<HTMLInputElement>('say-input');
   private readonly homeDialog = el<HTMLDialogElement>('home');
@@ -803,7 +802,6 @@ export class Hud {
     );
 
     this.set(this.teachable, this.teachableHtml(state));
-    this.set(this.known, knowledgeHtml(state));
     syncKnowledgeMap(state);
 
     this.set(
