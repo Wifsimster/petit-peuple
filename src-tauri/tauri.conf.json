@@ -1,7 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Petit Peuple",
-  "version": "0.1.0",
   "identifier": "fr.wifsimster.petit-peuple",
   "build": {
     "beforeDevCommand": "pnpm dev -- --host 127.0.0.1",
@@ -18,7 +17,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": ["nsis"],
     "icon": [
       "../public/favicon.ico",
       "../public/icon-192.png",
@@ -31,9 +30,10 @@
       "resources/src"
     ],
     "windows": {
-      "certificateThumbprint": null,
-      "digestAlgorithm": "sha256",
-      "timestampUrl": ""
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["French"]
+      }
     }
   }
 }

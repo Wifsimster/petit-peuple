@@ -98,24 +98,70 @@ jobs:
               -d "Source=$(Resolve-Path "pkg/PetitPeuple-win-$arch")" -o "release/PetitPeuple-$arch.msi"
             if ($LASTEXITCODE -ne 0) { throw "wix build failed for $arch" }
           }
-      - name: Prepare the Rust desktop app
+      - name: Build the native application
         shell: pwsh
-        env:
-          APP_VERSION: ${{ needs.version.outputs.version }}
-          TAURI_CONFIG: '{"version":"${{ needs.version.outputs.version }}"}'
         run: |
           $ErrorActionPreference = 'Stop'
+          # The window and its installer take their version from Cargo.toml.
           $cargo = Get-Content src-tauri/Cargo.toml -Raw
-          $cargo = $cargo.Replace('version = "0.1.0"', 'version = "${{ needs.version.outputs.version }}"')
-          Set-Content src-tauri/Cargo.toml $cargo
+          Set-Content src-tauri/Cargo.toml $cargo.Replace('version = "0.1.0"', 'version = "${{ needs.version.outputs.version }}"')
           pnpm install --frozen-lockfile
-          pnpm tauri build --bundles nsis,msi
-          $nsis = Get-ChildItem src-tauri\target\release\bundle\nsis -Filter *.exe | Select-Object -First 1
-          $msi = Get-ChildItem src-tauri\target\release\bundle\msi -Filter *.msi | Select-Object -First 1
-          if (-not $nsis) { throw 'Tauri NSIS installer was not produced.' }
-          if (-not $msi) { throw 'Tauri MSI installer was not produced.' }
-          Copy-Item $nsis.FullName release/PetitPeuple-x64-setup.exe
-          Copy-Item $msi.FullName release/PetitPeuple-x64-Tauri.msi
+          pnpm tauri build --bundles nsis
+          if ($LASTEXITCODE -ne 0) { throw 'tauri build failed' }
+          $setup = Get-ChildItem src-tauri\target\release\bundle\nsis -Filter *.exe | Select-Object -First 1
+          if (-not $setup) { throw 'The native installer was not produced.' }
+          Copy-Item $setup.FullName release/PetitPeuple-x64-setup.exe
+      - name: Try the native application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The application under test must not fetch the published release.
+          $env:NO_UPDATE = '1'
+          $setup = Start-Process release/PetitPeuple-x64-setup.exe -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The native installer returned $($setup.ExitCode)" }
+          $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'Petit Peuple' }
+          if (@($entry).Count -ne 1) { throw 'Windows does not list the native application.' }
+          if ($entry.DisplayVersion -ne '${{ needs.version.outputs.version }}') { throw "The native application says version $($entry.DisplayVersion)." }
+          $folder = "$($entry.InstallLocation)".Trim('"')
+          if (-not $folder) { $folder = Join-Path $env:LOCALAPPDATA 'Petit Peuple' }
+          Get-ChildItem $folder | Format-Table Name, Length
+          foreach ($file in 'resources\node.exe', 'resources\dist\index.html', 'resources\server\standalone.ts', 'resources\src\llm\providers.ts') {
+            if (-not (Test-Path (Join-Path $folder $file))) { throw "Missing after the native install: $file" }
+          }
+          $exe = Get-ChildItem $folder -Filter *.exe | Where-Object { $_.Name -ne 'uninstall.exe' } | Select-Object -First 1
+          if (-not $exe) { throw 'The native application has no program.' }
+
+          # Its own window, fed by its own server: the server is the child process listening on a port of its choosing.
+          $app = Start-Process $exe.FullName -PassThru
+          $node = $null
+          try {
+            $page = $null
+            foreach ($try in 1..80) {
+              if ($app.HasExited) { throw "The native application stopped by itself (code $($app.ExitCode))." }
+              $node = Get-CimInstance Win32_Process -Filter "Name = 'node.exe' AND ParentProcessId = $($app.Id)"
+              $port = if ($node) { (Get-NetTCPConnection -OwningProcess $node.ProcessId -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1).LocalPort }
+              if ($port) { try { $page = Invoke-WebRequest "http://127.0.0.1:$port/" -UseBasicParsing; break } catch { } }
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not $page -or $page.StatusCode -ne 200 -or $page.Content -notmatch 'Petit Peuple') { throw 'The native application does not serve the game.' }
+            $saves = Invoke-RestMethod "http://127.0.0.1:$port/save/"
+            if ($saves.dir -ne (Join-Path $env:APPDATA 'PetitPeuple') -or -not $saves.canQuit) { throw "Saves are not where they should be: $($saves | ConvertTo-Json -Compress)" }
+            Start-Sleep -Seconds 5
+            $app.Refresh()
+            if ($app.HasExited) { throw "The native application did not stay open (code $($app.ExitCode))." }
+            Write-Host "Window: '$($app.MainWindowTitle)'"
+
+            # « Enregistrer et quitter » stops the server: the window must close with it.
+            Stop-Process -Id $node.ProcessId -Force
+            if (-not $app.WaitForExit(15000)) { throw 'The window stayed open after its server stopped.' }
+          } finally {
+            Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+            if ($node) { Stop-Process -Id $node.ProcessId -Force -ErrorAction SilentlyContinue }
+          }
+
+          Start-Process (Join-Path $folder 'uninstall.exe') -ArgumentList '/S' -Wait
+          foreach ($try in 1..30) { if (-not (Test-Path $exe.FullName)) { break }; Start-Sleep -Milliseconds 500 }
+          if (Test-Path $exe.FullName) { throw 'The native application is still there after uninstalling.' }
       - name: Try the portable package, its installer, then the MSI
         shell: pwsh
         run: |

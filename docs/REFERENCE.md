@@ -14,12 +14,13 @@ paramètres de Windows. Une version portable sans installation existe aussi
 (`PetitPeuple-win-x64.zip`). Rien n'est signé : Windows peut afficher un avertissement.
 
 **Mise à jour automatique.** À chaque lancement, le jeu demande à GitHub quelle est la dernière
-version. S'il en existe une plus récente, il la télécharge, vérifie son empreinte SHA-256 publiée
-par GitHub, l'installe et se relance tout seul. L'application native utilise son installeur NSIS
-sans droits administrateur ; les anciens paquets MSI et portables gardent leur comportement.
-Sans réseau, ou si
-l'installation est refusée, le jeu démarre tel qu'il est et ne réessaie pas cette version de
-lui-même. Pour s'en passer : variable d'environnement `NO_UPDATE=1`. Le village enregistré n'est
+version. S'il en existe une plus récente, il la télécharge et vérifie son empreinte SHA-256 publiée
+par GitHub. L'application à fenêtre fait cela pendant que tu joues, puis lance son installeur en
+silence à la fermeture, sans droits administrateur : la nouvelle version est là au lancement
+suivant. Les paquets qui s'ouvrent dans le navigateur (fichier unique, MSI, zip) s'installent et se
+relancent avant de démarrer ; le MSI demande alors les droits administrateur. Sans réseau, ou si
+l'installation est refusée, le jeu démarre tel qu'il est. Pour s'en passer : variable
+d'environnement `NO_UPDATE=1`. Le village enregistré n'est
 jamais touché.
 
 Chaque push sur `main` passe les tests, construit les paquets et l'installeur MSI, les essaie sur une vraie
@@ -66,7 +67,7 @@ reste en filet de sécurité.
 pnpm install
 pnpm start      # construit le jeu, le sert avec son relais LLM et ouvre le navigateur
 pnpm tauri:dev  # fenêtre Tauri native en développement
-pnpm tauri:build # construit les installeurs Windows natifs
+pnpm tauri:build # construit l'installeur Windows (à lancer sous Windows)
 pnpm dev        # développement web, http://localhost:5173
 pnpm test       # simulation, couche LLM (faux serveur local), son, rythme
 pnpm pacing     # frise mesurée d'une partie, par profil de joueur
@@ -374,7 +375,7 @@ même pas : passé l'écriture, le créateur guide et bénit, il ne presse plus.
 | `src/sim/ranks.ts`, `src/sim/realm.ts` | Rangs et population au-delà des colons visibles ; carte du monde, villages-filles, pionniers, commerce. |
 | `src/llm/` | Détection, client, esprit (`Mind`), répliques par lots (`chatter.ts`), chronique (`scribe.ts`), consommation (`usage.ts`). |
 | `server/` | Relais LLM (`relay.ts`), outils en ligne de commande (`cli-agents.ts`), serveur autonome (`standalone.ts`). |
-| `src-tauri/` | Coque native Rust/Tauri, fenêtre autonome, serveur local embarqué et mise à jour automatique Windows. |
+| `src-tauri/` | L'application à fenêtre (Rust, Tauri) : elle lance le serveur de `server/` avec le Node embarqué, ouvre la fenêtre dessus, et se met à jour (`src/main.rs`). |
 | `src/render/` | Rendu isométrique Canvas 2D, entièrement dessiné en code ; la carte du monde (`worldmap.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/ui/` | Interface DOM autour du canvas. |

@@ -1,5 +1,6 @@
 [package]
 name = "petit-peuple"
+# The release pipeline writes the published version here before building.
 version = "0.1.0"
 description = "Petit Peuple"
 authors = ["Wifsimster"]
@@ -10,9 +11,11 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+
+# The updater only exists where there is an installer to run.
+[target.'cfg(windows)'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 sha2 = "0.10"
 
 [profile.release]
