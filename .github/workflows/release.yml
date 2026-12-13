@@ -44,6 +44,7 @@ jobs:
 
   test:
     name: Tests and Windows packages
+    needs: version
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -57,8 +58,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
-      - run: pnpm package:win x64
-      - run: pnpm package:win arm64
+      - run: pnpm package:win x64 ${{ needs.version.outputs.version }}
+      - run: pnpm package:win arm64 ${{ needs.version.outputs.version }}
       - uses: actions/upload-artifact@v7
         with:
           name: windows-packages
@@ -100,6 +101,8 @@ jobs:
           Set-Content -Path (Join-Path $tools 'claude.cmd') -Value "@ECHO off`r`nIF EXIST `"%dp0%\node.exe`" (SET `"_prog=%dp0%\node.exe`") ELSE (SET `"_prog=node`")`r`n`"%_prog%`"  `"%dp0%\node_modules\fake\cli.js`" %*"
           $env:PATH = "$tools;$env:PATH"
           $env:NO_OPEN = '1'
+          # The packages under test must not replace themselves with the published release.
+          $env:NO_UPDATE = '1'
 
           function Test-Game([string] $game) {
             Write-Host "Trying the game in $game"
@@ -115,6 +118,8 @@ jobs:
               if (-not $page -or $page.StatusCode -ne 200 -or $page.Content -notmatch 'Petit Peuple') { throw 'The game page is not served.' }
               $models = Invoke-RestMethod http://localhost:4173/llm/claude/v1/models
               if ($models.account -notmatch 'Max') { throw "The signed-in tool was not detected: $($models | ConvertTo-Json -Compress)" }
+              $saves = Invoke-RestMethod http://localhost:4173/save/
+              if ($saves.dir -ne (Join-Path $env:APPDATA 'PetitPeuple') -or -not $saves.canQuit) { throw "Saves are not where they should be: $($saves | ConvertTo-Json -Compress)" }
               $foreign = Invoke-WebRequest http://127.0.0.1:4173/ -Headers @{ Host = 'evil.example.com' } -SkipHttpErrorCheck -UseBasicParsing
               if ($foreign.StatusCode -ne 403) { throw "A foreign host got $($foreign.StatusCode) instead of 403." }
             } finally {
@@ -155,6 +160,37 @@ jobs:
             if (-not (Test-Path $link)) { throw "Missing MSI shortcut: $link" }
           }
           Test-Game $installed
+
+          # 4. The self-update, second half (server/update.ps1), in both of its forms.
+          $version = [version]'${{ needs.version.outputs.version }}'
+          $next = "$($version.Major).$($version.Minor).$($version.Build + 1)"
+          $stamp = Get-Content (Join-Path $portable 'version.json') -Raw | ConvertFrom-Json
+          if ($stamp.version -ne '${{ needs.version.outputs.version }}') { throw "The package says version $($stamp.version)." }
+          #    a. A folder the player can write to is replaced by the zip.
+          $old = Join-Path $env:RUNNER_TEMP 'old-game'
+          Copy-Item -Recurse $portable $old
+          Set-Content (Join-Path $old 'version.json') '{"version":"0.0.1","arch":"x64"}'
+          Set-Content (Join-Path $old 'dist\stale.js') 'old'
+          $work = Join-Path $env:RUNNER_TEMP 'update-work'
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          Copy-Item release/PetitPeuple-win-x64.zip $work
+          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $portable 'server\update.ps1') `
+            -Kind zip -Package (Join-Path $work 'PetitPeuple-win-x64.zip') -Target $old -Arch x64 -NoStart
+          if ($LASTEXITCODE -ne 0) { throw "The zip update returned $LASTEXITCODE" }
+          if ((Get-Content (Join-Path $old 'version.json') -Raw | ConvertFrom-Json).version -ne $stamp.version) { throw 'The zip update did not replace the game.' }
+          if (Test-Path (Join-Path $old 'dist\stale.js')) { throw 'The zip update left old files behind.' }
+          Test-Game $old
+          #    b. The MSI install is replaced by a newer MSI.
+          $newer = Join-Path $env:RUNNER_TEMP 'PetitPeuple-next.msi'
+          wix build installer/petit-peuple.wxs -arch x64 -d "Version=$next" -d "Source=$portable" -o $newer
+          if ($LASTEXITCODE -ne 0) { throw 'wix build failed for the newer MSI' }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $portable 'server\update.ps1') `
+            -Kind msi -Package $newer -Target $installed -NoStart
+          if ($LASTEXITCODE -ne 0) { throw "The MSI update returned $LASTEXITCODE" }
+          $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'Petit Peuple' }
+          if (@($entry).Count -ne 1 -or $entry.DisplayVersion -ne $next) { throw "After the MSI update, Windows lists: $(@($entry).DisplayVersion -join ', ')" }
+          Test-Game $installed
+          $msi = $newer
           $remove = Start-Process msiexec -ArgumentList '/x', "`"$msi`"", '/qn', '/norestart' -Wait -PassThru
           if ($remove.ExitCode -ne 0) { throw "msiexec /x returned $($remove.ExitCode)" }
           if (Test-Path (Join-Path $installed 'node.exe')) { throw 'The game is still there after uninstalling.' }

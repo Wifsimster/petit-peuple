@@ -11,6 +11,8 @@ import { crc32, deflateRawSync } from 'node:zlib';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const arch = process.argv[2] === 'arm64' ? 'arm64' : 'x64';
 const version = process.version; // the runtime the game was tested with
+// The game's own version, given by the release pipeline. Without it the package never updates itself.
+const release = /^\d+\.\d+\.\d+$/.test(process.argv[3] ?? '') ? process.argv[3] : null;
 const name = `PetitPeuple-win-${arch}`;
 const out = join(root, 'release', name);
 const crlf = (text) => text.replace(/\r?\n/g, '\r\n');
@@ -32,6 +34,8 @@ writeFileSync(join(out, 'node.exe'), node);
 cpSync(join(root, 'dist'), join(out, 'dist'), { recursive: true });
 cpSync(join(root, 'server'), join(out, 'server'), { recursive: true });
 cpSync(join(root, 'src', 'llm', 'providers.ts'), join(out, 'src', 'llm', 'providers.ts'));
+
+if (release) writeFileSync(join(out, 'version.json'), `${JSON.stringify({ version: release, arch })}\n`);
 
 // A fixed port keeps the same browser storage, hence the saved village, from one launch to the next.
 writeFileSync(
@@ -127,8 +131,15 @@ connecte sur cet ordinateur par son outil en ligne de commande (Claude Code,
 Codex, GitHub Copilot CLI) ou un serveur local (Ollama, LM Studio...).
 Sans rien de tout cela, le jeu fonctionne "a l'instinct".
 
-Votre village est enregistre dans le navigateur : gardez le meme navigateur
-pour le retrouver.
+Mises a jour : a chaque lancement, le jeu regarde sur GitHub si une version
+plus recente existe, la telecharge, l'installe et se relance. La version
+installee par le MSI demande alors les droits administrateur.
+
+Vos parties sont enregistrees sur cet ordinateur, dans
+%APPDATA%\\PetitPeuple\\saves : la partie en cours toutes les quelques
+secondes, trois sauvegardes automatiques tournantes, et celles que vous posez
+vous-meme (bouton disquette, ou Ctrl+S). Elles survivent a un changement de
+navigateur, a une mise a jour et a une reinstallation.
 `),
 );
 

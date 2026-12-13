@@ -5,7 +5,7 @@ import { DAY_LENGTH } from './seasons';
 import { pushLog, step } from './sim';
 import type { GameEvent, GameState } from './types';
 
-const KEY = 'petit-peuple-save-v1';
+export const KEY = 'petit-peuple-save-v1';
 /** Offline progress is capped: the world waits for its creator, but not forever. */
 export const MAX_OFFLINE_SECONDS = 2 * 3600;
 const OFFLINE_STEP = 0.2;

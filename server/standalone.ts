@@ -6,6 +6,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isLocalRequest, relay } from './relay.ts';
+import { onQuit, saves } from './saves.ts';
+import { autoUpdate } from './update.ts';
 
 /**
  * Plays the built game without Vite: serves `dist/` and mounts the LLM relay
@@ -95,6 +97,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       res.end(JSON.stringify({ error: 'not found' }));
     });
   }
+  if (pathname === '/save' || pathname.startsWith('/save/')) {
+    req.url = url.slice('/save'.length) || '/';
+    return saves(req, res, () => plain(res, 404, 'Introuvable'));
+  }
   return serveFile(req, res, pathname);
 }
 
@@ -120,12 +126,18 @@ if (!(await stat(resolve(ROOT, 'index.html')).catch(() => null))?.isFile()) {
   process.exit(1);
 }
 
+// An installed package first brings itself up to date; the updater starts the game again.
+if (await autoUpdate()) process.exit(0);
+
 const server = createServer((req, res) => {
   handle(req, res).catch(() => {
     if (!res.headersSent) plain(res, 500, 'Erreur interne');
     else res.destroy();
   });
 });
+
+// « Enregistrer et quitter » : the page asks, once its game is on disk.
+onQuit(() => process.exit(0));
 
 let port = FIRST_PORT;
 server.on('error', (err: NodeJS.ErrnoException) => {

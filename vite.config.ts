@@ -1,12 +1,13 @@
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { hasCustomTarget, relay } from './server/relay.ts';
+import { saves } from './server/saves.ts';
 
 // The same relay is mounted by `server/standalone.ts` when the built game is played without Vite.
 const llmRelay: Plugin = {
   name: 'llm-relay',
-  configureServer: (server) => void server.middlewares.use('/llm', relay),
-  configurePreviewServer: (server) => void server.middlewares.use('/llm', relay),
+  configureServer: (server) => void server.middlewares.use('/llm', relay).use('/save', saves),
+  configurePreviewServer: (server) => void server.middlewares.use('/llm', relay).use('/save', saves),
 };
 
 export default defineConfig({
