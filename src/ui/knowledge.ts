@@ -147,16 +147,45 @@ function openMap(state: GameState, seek = ''): void {
   sought = seek;
   dialog = Object.assign(document.createElement('dialog'), { id: 'knowledge-map' });
   dialog.setAttribute('aria-labelledby', 'knowledge-title');
-  dialog.innerHTML = `<header><div><h1 id="knowledge-title">🌳 Arbre des savoirs</h1><p class="note">De gauche à droite, chaque lien mène d’une fondation à ce qu’elle a permis. Survole une découverte pour suivre sa lignée, clique pour en savoir plus, fais glisser la carte pour t’y promener.</p></div><button type="button" class="k-close" title="Revenir au village (Échap ou S)">✕</button></header><div class="k-legend">${LEGEND}</div><div class="k-scroll" tabindex="0" aria-label="Arbre des savoirs"></div>`;
+  dialog.innerHTML = `<header><div><h1 id="knowledge-title">🌳 Arbre des savoirs</h1><p class="note">De gauche à droite, chaque lien mène d’une fondation à ce qu’elle a permis. Survole une découverte pour suivre sa lignée, clique pour en savoir plus, fais glisser la carte pour t’y promener.</p></div><div class="k-actions"><button type="button" class="k-fullscreen-toggle" title="Afficher en plein écran" aria-label="Afficher en plein écran">⛶</button><button type="button" class="k-close" title="Revenir au village (Échap ou S)">✕</button></div></header><div class="k-legend">${LEGEND}</div><div class="k-scroll" tabindex="0" aria-label="Arbre des savoirs"></div>`;
   const self = dialog;
   const scroll = self.querySelector<HTMLElement>('.k-scroll')!;
+  const fullscreen = self.querySelector<HTMLButtonElement>('.k-fullscreen-toggle')!;
+  const syncFullscreen = (): void => {
+    const active = document.fullscreenElement === self || self.classList.contains('k-fullscreen');
+    fullscreen.textContent = active ? '×' : '⛶';
+    const label = active ? 'Quitter le plein écran' : 'Afficher en plein écran';
+    fullscreen.title = label;
+    fullscreen.setAttribute('aria-label', label);
+  };
+  fullscreen.addEventListener('click', async () => {
+    if (self.classList.contains('k-fullscreen')) {
+      self.classList.remove('k-fullscreen');
+    } else if (document.fullscreenElement === self) {
+      await document.exitFullscreen().catch(() => {});
+    } else if (self.requestFullscreen) {
+      try {
+        await self.requestFullscreen();
+      } catch {
+        self.classList.toggle('k-fullscreen');
+      }
+    } else {
+      self.classList.toggle('k-fullscreen');
+    }
+    syncFullscreen();
+  });
+  document.addEventListener('fullscreenchange', syncFullscreen);
   const point = (e: Event): void => light(scroll.querySelector<HTMLElement>('.k-map'), (e.target as HTMLElement).closest<HTMLElement>('.k-map .k-node'));
   scroll.addEventListener('pointerover', point);
   scroll.addEventListener('focusin', point);
   scroll.addEventListener('pointerleave', () => light(scroll.querySelector<HTMLElement>('.k-map'), null));
   pan(scroll);
   self.addEventListener('click', (e) => {
-    if (e.target === self || (e.target as HTMLElement).closest('.k-close')) self.close();
+    if (e.target === self || (e.target as HTMLElement).closest('.k-close')) {
+      if (document.fullscreenElement === self) void document.exitFullscreen().catch(() => {});
+      self.classList.remove('k-fullscreen');
+      self.close();
+    }
   });
   self.addEventListener('close', () => {
     self.remove();

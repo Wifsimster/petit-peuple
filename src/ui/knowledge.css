@@ -23,7 +23,17 @@ button.k-node:focus-visible { box-shadow: 0 0 0 2px var(--gold); }
 #knowledge-map header { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
 #knowledge-map h1 { font-size: 1.35rem; }
 #knowledge-map header .note { margin: 4px 0 0; }
-#knowledge-map .k-close { flex: none; width: 30px; height: 30px; padding: 0; }
+#knowledge-map .k-actions { display: flex; flex: none; gap: 6px; }
+#knowledge-map .k-actions button { width: 30px; height: 30px; padding: 0; }
+#knowledge-map .k-fullscreen-toggle { font-size: 1.1rem; line-height: 1; }
+#knowledge-map.k-fullscreen {
+  position: fixed; inset: 10px; width: calc(100vw - 20px); height: calc(100vh - 20px);
+  max-width: none; max-height: none; margin: 0;
+}
+#knowledge-map:fullscreen {
+  inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;
+  margin: 0; border: 0; border-radius: 0;
+}
 .k-legend { display: flex; flex-wrap: wrap; gap: 5px; }
 .k-legend .k-node { width: auto; cursor: default; padding: 1px 9px; border-radius: 99px; font-size: 0.7rem; font-weight: 700; }
 .k-scroll { flex: 1; min-height: 120px; overflow: auto; background: #fffdf6; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px; cursor: grab; }
