@@ -1,4 +1,6 @@
+import type { AxisId } from './axes';
 import type { EffectKind, SkillId, ToolId } from './catalog';
+import type { Civ } from './civ';
 
 export type Terrain = 'grass' | 'sand' | 'water';
 export type ResourceKind = 'food' | 'wood' | 'stone';
@@ -122,6 +124,8 @@ export interface Invention {
   effect: EffectKind;
   /** Who came up with it: the LLM that thinks for them, the game's own list, or the creator's whisper. */
   by: 'llm' | 'game' | 'creator';
+  /** The axis of their civilisation it takes one step further (see civ.ts). */
+  axis?: AxisId;
 }
 
 /** A building of their own: free words, a drawn shape and an effect both taken from closed lists. */
@@ -406,6 +410,8 @@ export interface GameState {
   away: boolean;
   /** Buildings of their own that are decided and wait for wood, stone and a site. */
   works: Monument[];
+  /** Where they stand on each axis of a civilisation. */
+  civ: Civ;
   /** Their annals, oldest first; empty until they write. */
   chronicle: Annal[];
   /** A departure of pioneers decided upon, not yet set off. */

@@ -1,3 +1,8 @@
+import { openIntro, startTour, takeTourWish } from './ui/guide';
+import { initMenu } from './ui/menu';
+import { AXIS_DEFS } from './sim/axes';
+import { ENCOURAGE_COST, encourage } from './sim/civ';
+import { initCivPanel } from './ui/civ';
 import { Sound } from './audio/sound';
 import { Chatter, canSpeak } from './llm/chatter';
 import { Mind, murmurPlan } from './llm/mind';
@@ -98,7 +103,16 @@ const hud = new Hud({
       chatter.clear();
       namer.clear();
     }
-    started = true;
+    // A world that has not begun yet opens on a short introduction, and a tour for whoever wants one.
+    const tour = takeTourWish();
+    if (tour || state.time > 0) {
+      started = true;
+      if (tour) startTour();
+    } else
+      openIntro((tour) => {
+        started = true;
+        if (tour) startTour();
+      });
   },
   home: () => {
     saveToStorage(state);
@@ -256,6 +270,8 @@ mind.onModel = (model, previous) => {
 setInterval(() => started && saveToStorage(state), 10_000);
 addEventListener('pagehide', () => saveToStorage(state));
 startSaves({ state: () => state, started: () => started });
+initMenu();
+initCivPanel({ state: () => state, encourage: (axis) => report(encourage(state, axis), `Encourager ${AXIS_DEFS[axis].name}`, ENCOURAGE_COST) });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) saveToStorage(state);
 });

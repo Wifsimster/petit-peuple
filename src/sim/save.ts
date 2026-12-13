@@ -1,4 +1,5 @@
 import { SKILL_IDS, TOOL_IDS, type SkillId, type ToolId } from './catalog';
+import { backfillCiv } from './civ';
 import { backfillHistory } from './history';
 import { backfillSettler } from './people';
 import { DAY_LENGTH } from './seasons';
@@ -55,6 +56,7 @@ export function deserialize(json: string): GameState | null {
   for (const settler of state.settlers) backfillSettler(settler);
   // History: their own buildings, their annals, the daughter village.
   backfillHistory(state);
+  backfillCiv(state);
   // A save from a build with other content must not carry unknown ids around.
   state.known = state.known.filter((id): id is SkillId => (SKILL_IDS as readonly string[]).includes(id));
   state.tools = state.tools.filter((id): id is ToolId => (TOOL_IDS as readonly string[]).includes(id));

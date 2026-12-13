@@ -1,0 +1,91 @@
+#civ {
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+}
+.civ-list details {
+  border-top: 1px solid rgb(0 0 0 / 10%);
+  padding: 6px 0;
+}
+.civ-list summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.civ-list summary::-webkit-details-marker {
+  display: none;
+}
+.civ-emoji {
+  font-size: 1.4rem;
+  width: 1.6em;
+  text-align: center;
+}
+.civ-name {
+  flex: 0 0 38%;
+  min-width: 0;
+  font-weight: 700;
+}
+.civ-name small {
+  display: block;
+  font-weight: 400;
+  opacity: 0.75;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.civ-bar {
+  flex: 1;
+  height: 10px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 10%);
+  overflow: hidden;
+}
+.civ-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d9a441, #c9772b);
+  transition: width 0.4s;
+}
+.civ-level {
+  flex: none;
+  width: 4.2em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.civ-road {
+  margin: 6px 0 4px;
+  padding-left: 2.6em;
+  list-style: none;
+  border-left: 2px solid rgb(0 0 0 / 12%);
+  margin-left: 1.1em;
+}
+.civ-road li {
+  padding: 4px 0 4px 12px;
+  font-size: 0.9rem;
+}
+.civ-road li p {
+  margin: 2px 0 0;
+}
+.civ-road li.own strong {
+  color: #9a4a12;
+}
+.civ-road .echo {
+  opacity: 0.75;
+  font-size: 0.85rem;
+}
+.civ-road em {
+  opacity: 0.7;
+}
+.civ-next {
+  margin: 6px 0 2px 2.6em;
+  font-size: 0.9rem;
+}
+.civ-worry {
+  margin: 4px 0 0 2.6em;
+  font-style: italic;
+  color: #a03a2a;
+}

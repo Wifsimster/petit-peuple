@@ -658,12 +658,10 @@ export const FALLBACK_NAMES: ReadonlyArray<ReadonlyArray<string>> = [
 export const FALLBACK_DIRECTIONS: ReadonlyArray<{ name: string; desc: string; effect: EffectKind }> = [
   { name: 'Irrigation', desc: 'Des canaux mènent l’eau du fleuve jusqu’aux champs.', effect: 'food' },
   { name: 'Araire', desc: 'Un soc de bois tiré par des bœufs ouvre la terre.', effect: 'food' },
-  { name: 'Cuivre', desc: 'Certaines pierres vertes fondent au feu et donnent un métal.', effect: 'work' },
   { name: 'Calendrier', desc: 'Compter les lunes dit quand semer.', effect: 'ideas' },
   { name: 'Bronze', desc: 'Cuivre et étain mêlés font des outils qui ne plient pas.', effect: 'work' },
   { name: 'Voile', desc: 'Le vent pousse les barques chargées.', effect: 'carry' },
   { name: 'Poids et mesures', desc: 'Des pierres étalons pour peser juste.', effect: 'storage' },
-  { name: 'Musique', desc: 'Flûtes et lyres accompagnent les fêtes.', effect: 'mood' },
   { name: 'Routes', desc: 'Des chemins empierrés relient les villages.', effect: 'carry' },
   { name: 'Arithmétique', desc: 'Additionner, partager, prévoir.', effect: 'ideas' },
   { name: 'Remèdes', desc: 'Les plantes qui soignent sont notées et transmises.', effect: 'mood' },

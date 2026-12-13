@@ -1,4 +1,5 @@
 import { EFFECTS, EFFECT_LABELS, FALLBACK_DIRECTIONS, type EffectKind } from './catalog';
+import { advanceAxis, backboneIdea, isAxis } from './civ';
 import { troubled } from './life';
 import { childrenOf, keeper, of, parentsOf, partnerOf, remember, siblingsOf } from './people';
 import { TOWN, deservedRank, formatPop, population, wantedShapes } from './ranks';
@@ -222,13 +223,14 @@ export function achieve(state: GameState, quest: Quest, events: GameEvent[]): vo
   const speaker = state.settlers[Math.floor(state.settlers.length / 2)] as Settler;
   if (quest.kind === 'building') {
     const shape = isShape(quest.shape) ? quest.shape : DEFAULT_SHAPE[quest.effect];
-    state.works.push({ name: quest.name, desc: quest.desc, effect: quest.effect, by: quest.by, shape });
+    state.works.push({ name: quest.name, desc: quest.desc, effect: quest.effect, by: quest.by, shape, ...(quest.axis ? { axis: quest.axis } : {}) });
     pushLog(state, 'learn', `Les plans sont prêts : ${quest.name}. Reste à réunir le bois et la pierre, puis à bâtir.`);
     say(speaker, `${quest.name} ! Au travail, tout le monde !`, 6);
   } else if (quest.kind === 'custom') {
     state.customs.push({ name: quest.name, desc: quest.desc, effect: quest.effect, by: quest.by });
     pushLog(state, 'learn', `Une coutume est née parmi eux : ${quest.name} (${EFFECT_LABELS[quest.effect]}).`);
     chronicle(state, 'custom', `Le village adopte une coutume : ${quest.name}. ${quest.desc}`);
+    advanceAxis(state, quest);
     remember(speaker, `A vu naître la coutume « ${quest.name} »`);
     say(speaker, `${quest.name} : désormais, c’est notre coutume !`, 6);
     for (const s of state.settlers) s.mood = Math.min(100, s.mood + 5);
@@ -253,6 +255,7 @@ export function inaugurate(state: GameState, b: Building, builder: Settler): voi
   const def = MONUMENTS[m.shape];
   pushLog(state, 'build', `${def.emoji} Le village inaugure ${m.name} (${def.label.toLowerCase()}) : ${EFFECT_LABELS[m.effect]}.`);
   chronicle(state, 'monument', `Le village a bâti de ses mains ${m.name}. ${m.desc}`);
+  advanceAxis(state, m);
   remember(builder, `A posé la dernière pierre : ${m.name}`);
   for (const s of state.settlers) s.mood = Math.min(100, s.mood + 6);
 }
@@ -336,6 +339,9 @@ export function fallbackIdeas(state: GameState): Direction[] {
   } else if (kind === 'custom') {
     add(fresh(FALLBACK_CUSTOMS), 'custom');
   }
+  // Left to themselves they follow the record, one axis after the other; the old list is what remains once it is exhausted.
+  const stage = backboneIdea(state);
+  if (stage) add(taken(stage.name) ? null : stage, 'invention');
   add(fresh(FALLBACK_DIRECTIONS), 'invention');
   // Whatever names are in the way, there is always something left to look for.
   add({ name: `Voie nouvelle n° ${state.nextId}`, desc: 'Ils cherchent, sans trop savoir quoi encore.', effect: 'ideas' }, 'invention');
@@ -969,7 +975,7 @@ export function backfillHistory(state: GameState): void {
     !!v && typeof v === 'object' && typeof (v as Monument).name === 'string' && typeof (v as Monument).desc === 'string';
   const mend = (m: Monument): Monument => {
     const effect: EffectKind = (EFFECTS as readonly unknown[]).includes(m.effect) ? m.effect : 'ideas';
-    return { name: m.name, desc: m.desc, effect, by: m.by === 'llm' || m.by === 'creator' ? m.by : 'game', shape: isShape(m.shape) ? m.shape : DEFAULT_SHAPE[effect] };
+    return { name: m.name, desc: m.desc, effect, by: m.by === 'llm' || m.by === 'creator' ? m.by : 'game', shape: isShape(m.shape) ? m.shape : DEFAULT_SHAPE[effect], ...(isAxis(m.axis) ? { axis: m.axis } : {}) };
   };
   state.works = Array.isArray(state.works) ? state.works.filter(idea).map(mend) : [];
   for (const b of state.buildings) {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AXIS_STAGES } from '../src/sim/axes';
 import { ERAS, FALLBACK_DIRECTIONS, SKILLS, SKILL_IDS, TOOL_IDS, TOOLS } from '../src/sim/catalog';
 import { applyCommunion, applyIntent, sanctuaryListener } from '../src/sim/creator';
 import {
@@ -315,7 +316,11 @@ describe('a long game with a generous creator', () => {
   it('then goes its own way, even with nobody to lead', () => {
     expect(seen.has('invent')).toBe(true);
     expect(state.inventions.length).toBeGreaterThan(0);
-    expect(state.inventions[0]).toMatchObject({ name: FALLBACK_DIRECTIONS[0]!.name, by: 'game' });
+    // Left to itself, the game follows the record: the first invention is a stage of one of the eight axes.
+    const first = state.inventions[0]!;
+    expect(first.by).toBe('game');
+    expect(first.axis && AXIS_STAGES[first.axis].some((s) => s.name === first.name && !s.marks.length)).toBe(true);
+    expect(FALLBACK_DIRECTIONS.some((d) => d.name === first.name)).toBe(false);
   });
 
   it('builds what it planned, keeps customs and annals, all without an LLM', () => {

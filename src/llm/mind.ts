@@ -1,3 +1,5 @@
+import { AXES, AXIS_DEFS, type AxisId } from '../sim/axes';
+import { civLines } from '../sim/civ';
 import { EFFECTS, EFFECT_LABELS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type EffectKind, type SkillId, type ToolId } from '../sim/catalog';
 import type { Communion, Intent, Target } from '../sim/creator';
 import { CRAFTS, TRAITS, childrenOf, parentsOf, partnerOf, siblingsOf } from '../sim/people';
@@ -325,6 +327,7 @@ export function crossroads(state: GameState): string {
         ? 'Envoyer des pionniers fonder un nouveau village : possible dès maintenant ("colony"), ils sont assez nombreux et leurs réserves sont pleines.'
         : 'Envoyer des pionniers : pas encore possible (ils ne sont pas assez nombreux, leurs réserves sont trop maigres, ou les derniers viennent de partir), pas de "colony".',
     rankLine(state),
+    civLines(state),
   ];
   return lines.join('\n');
 }
@@ -593,10 +596,13 @@ ${MONUMENT_SHAPES.map((id) => `  - ${id} : ${MONUMENTS[id].hint}`).join('\n')}
 ${SPECIALITY_IDS.map((id) => `  - ${id} : ${SPECIALITIES[id].label}`).join('\n')}
 
 Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
-{"kind": "<invention, building, custom ou colony>", "name": "<nom, 4 mots au plus>", "desc": "<une phrase de 20 mots au plus : ce que c'est>", "effect": "<un identifiant d'effet>", "building": "<une forme, pour un édifice seulement>", "speciality": "<pour un second village seulement>"}
+{"kind": "<invention, building, custom ou colony>", "name": "<nom, 4 mots au plus>", "desc": "<une phrase de 20 mots au plus : ce que c'est>", "effect": "<un identifiant d'effet>", "building": "<une forme, pour un édifice seulement>", "speciality": "<pour un second village seulement>", "axis": "<un axe>"}
 
 "effect" dit ce que cela change dans le jeu, à choisir parmi :
-${EFFECTS.map((e) => `- ${e} : ${EFFECT_LABELS[e]}`).join('\n')}`;
+${EFFECTS.map((e) => `- ${e} : ${EFFECT_LABELS[e]}`).join('\n')}
+
+"axis" dit à quel axe de leur civilisation cette voie appartient (sauf pour "colony"). Une civilisation complète avance sur tous, à sa manière : ne laisse aucun axe loin derrière les autres. À choisir parmi :
+${AXES.map((a) => `- ${a} : ${AXIS_DEFS[a].name}. ${AXIS_DEFS[a].desc}`).join('\n')}`;
 
 function readObject(raw: string): Record<string, unknown> | null {
   const start = raw.indexOf('{');
@@ -628,6 +634,16 @@ const SHAPE_WORDS: Record<MonumentShape, readonly string[]> = {
   statue: ['statue', 'stele', 'obelisque', 'memorial', 'monument'],
   garden: ['garden', 'jardin', 'verger', 'parc', 'potager'],
 };
+const AXIS_WORDS: Record<AxisId, readonly string[]> = {
+  religion: ['religion', 'croyance', 'culte', 'rite', 'sacre'],
+  politics: ['politics', 'politique', 'pouvoir', 'gouvern'],
+  demography: ['demography', 'demographie', 'population', 'peuplement'],
+  technology: ['technology', 'technique', 'technologie', 'outil'],
+  science: ['science', 'savoir', 'mathemati', 'astronom'],
+  economy: ['economy', 'economie', 'commerce', 'echange'],
+  culture: ['culture', 'art', 'lettres', 'litterature'],
+  society: ['society', 'societe', 'droit', 'education', 'enseignement', 'sante'],
+};
 const SPECIALITY_WORDS: Record<Speciality, readonly string[]> = {
   fishers: ['fishers', 'peche', 'pecheur', 'poisson'],
   farmers: ['farmers', 'moisson', 'champ', 'laboureur', 'paysan', 'agricult'],
@@ -658,6 +674,8 @@ export function parseDirection(raw: string): Direction | null {
   const obj = readObject(raw);
   const idea: Direction | null = obj ? readIdea(obj, 'llm') : null;
   if (!obj || !idea) return null;
+  const axis = closest(firstOf(obj, ['axis', 'axe']), AXIS_WORDS);
+  if (axis) idea.axis = axis;
   const shape = closest(firstOf(obj, ['building', 'shape', 'forme', 'batiment', 'bâtiment', 'archetype']), SHAPE_WORDS);
   // A model that gives a shape and no kind meant a building.
   const kind = closest(firstOf(obj, ['kind', 'type', 'genre']), KIND_WORDS) ?? (shape ? 'building' : undefined);

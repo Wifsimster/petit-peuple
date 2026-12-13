@@ -1,3 +1,5 @@
+<img src="public/logo.svg" alt="" width="96" align="right" />
+
 # Petit Peuple
 
 Un jeu de civilisation isométrique, mignon et de plus en plus *idle*. Deux petits êtres ouvrent
@@ -27,6 +29,17 @@ Chaque push sur `main` passe les tests, construit les paquets et l'installeur MS
 machine Windows (installation, lancement, désinstallation), puis publie une version avec semantic-release si les commits le demandent
 (`feat:` pour une nouveauté, `fix:` pour une correction, selon les
 [Conventional Commits](https://www.conventionalcommits.org/fr/)).
+
+## Menu, introduction et visite guidée
+
+Le jeu s'ouvre sur un menu : **Continuer**, **Nouvelle partie**, **Charger une partie**, **Paramètres**
+(esprit du peuple, abonnement et consommation, limite, bavardage, son), **Comment jouer** et **Quitter**.
+Une nouvelle partie commence par une introduction en quatre points, puis, si on le souhaite, par une
+visite guidée de l'écran en onze étapes (flèches du clavier, Échap pour passer). Les deux se rouvrent
+depuis « Comment jouer ».
+
+Le logo est dessiné dans `public/logo.svg` ; `pnpm icons` en tire le favicon, l'icône Windows des
+raccourcis (`favicon.ico`, 16 à 256 px) et les PNG.
 
 ## Sauvegardes
 
@@ -195,6 +208,25 @@ d'un **village-fille** : le départ de quelques **pionniers**. Noms et descripti
 forme, spécialité et effet viennent de listes fermées. Sans LLM, le jeu suit ses propres listes.
 
 ![Le village-fille et sa caravane](docs/village-fille.png)
+
+## Une civilisation complète, sur huit axes
+
+Religion, politique, démographie, techniques, sciences, économie, arts et lettres, société et droit :
+chaque axe a sa colonne vertébrale historique de douze étapes, de la préhistoire à aujourd'hui
+(`src/sim/axes.ts`, 96 étapes datées et sourcées, où les désaccords entre spécialistes sont dits).
+
+- **Jusqu'à l'écriture**, un axe avance avec les savoirs acquis : rites → sanctuaires de pierre → temples
+  pour la religion, bandes → villages → chefferies → cités-États → royaumes pour la politique…
+- **Après l'écriture**, le peuple mène : chaque invention, coutume ou édifice qu'il entreprend appartient
+  à un axe (choisi par le LLM dans une liste fermée) et le fait avancer d'un pas, sous le nom qu'il lui a
+  donné. L'étape historique du même rang reste affichée en écho : « dans notre histoire, à ce point :
+  Monnaie frappée (VIIe s. av. J.-C.) ».
+- **Sans LLM**, le peuple suit la colonne historique, en commençant par l'axe le plus en retard.
+- **Le créateur** peut encourager un axe (20 ✨) : la prochaine entreprise ira de ce côté.
+- **Un axe négligé** (quatre pas de retard) inquiète le peuple, qui le dit au journal et au sanctuaire.
+
+Le panneau 🌍 « Civilisation » montre les huit axes, la route parcourue et la preuve de chaque étape.
+Religions et régimes y sont décrits comme des institutions et des pratiques, sans classement.
 
 ## Du campement à la mégalopole
 

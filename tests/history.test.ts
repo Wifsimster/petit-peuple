@@ -99,7 +99,7 @@ describe('buildings of their own', () => {
     const events: GameEvent[] = [];
     addIdeas(state, 1e6, events);
     expect(events.some((e) => e.type === 'invent')).toBe(true);
-    expect(state.works).toEqual([{ name: 'Tour du guet', desc: 'On y voit venir les nuages.', effect: 'ideas', by: 'llm', shape: 'tower' }]);
+    expect(state.works).toMatchObject([{ name: 'Tour du guet', desc: 'On y voit venir les nuages.', effect: 'ideas', by: 'llm', shape: 'tower' }]);
     // Plans are not yet a building: nothing is gained before the last stone.
     expect(inventionCount(state, 'ideas')).toBe(0);
     expect(monuments(state)).toEqual([]);

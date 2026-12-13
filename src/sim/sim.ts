@@ -1,3 +1,4 @@
+import { advanceAxis, emptyCiv, resolveAxis, tickCiv } from './civ';
 import { EFFECT_LABELS, FALLBACK_BELIEFS, FALLBACK_NAMES, MANNA, SKILLS, SKILL_IDS, TOOLS, type EffectKind, type SkillId, type ToolId } from './catalog';
 import type {
   Belief,
@@ -338,6 +339,8 @@ export function proposeQuest(state: GameState, idea: Direction): boolean {
   if (plan.kind !== 'invention') state.quest.kind = plan.kind;
   if (plan.shape) state.quest.shape = plan.shape;
   if (plan.speciality) state.quest.speciality = plan.speciality;
+  // Whatever they undertake belongs to an axis of their civilisation; pioneers leaving do not.
+  if (plan.kind !== 'colony') state.quest.axis = resolveAxis(state, idea.axis, plan.shape);
   state.ideas = 0;
   state.questWait = 0;
   pushLog(state, 'story', announce(plan, name, desc, state.realm.settlements.length > 0));
@@ -406,6 +409,7 @@ export function createGame(seed: number): GameState {
     lastPassing: 0,
     away: false,
     works: [],
+    civ: emptyCiv(),
     chronicle: [],
     expedition: null,
     crowd: 0,
@@ -497,7 +501,7 @@ export type ActionResult =
   | { ok: false; reason: 'locked'; missing: SkillId[] }
   | { ok: false; reason: 'inspiration'; lacking: number };
 
-function spend(state: GameState, cost: number): ActionResult {
+export function spend(state: GameState, cost: number): ActionResult {
   if (state.inspiration + 1e-9 < cost) return { ok: false, reason: 'inspiration', lacking: Math.ceil(cost - state.inspiration) };
   state.inspiration -= cost;
   return { ok: true };
@@ -707,6 +711,7 @@ function slowTick(state: GameState, events: GameEvent[]): void {
   tickRanks(state, events);
   tickLife(state, events);
   tickHistory(state, events);
+  tickCiv(state);
   state.prayers = computePrayers(state);
 }
 
@@ -724,7 +729,8 @@ export function addIdeas(state: GameState, amount: number, events: GameEvent[]):
       state.quest = null;
       // Anything but an invention is not finished by thinking alone: a building is still to be built, a village to be founded.
       if (quest.kind && quest.kind !== 'invention') return achieve(state, quest, events);
-      state.inventions.push({ name: quest.name, desc: quest.desc, effect: quest.effect, by: quest.by });
+      state.inventions.push({ name: quest.name, desc: quest.desc, effect: quest.effect, by: quest.by, ...(quest.axis ? { axis: quest.axis } : {}) });
+      advanceAxis(state, quest);
       pushLog(state, 'learn', `Ils ont inventé : ${quest.name} !`);
       chronicle(state, 'invention', `Le peuple a inventé seul : ${quest.name}. ${quest.desc}`);
       const speaker = pick(state, state.settlers);
