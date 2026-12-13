@@ -57,22 +57,8 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 | **Windows (presque tous les PC)** | [`PetitPeuple-x64.msi`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64.msi) : double-clique, puis lance « Petit Peuple » depuis le Bureau. |
 | **Sans installation** | [`PetitPeuple-win-x64.zip`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-win-x64.zip) : dézippe et lance `Petit Peuple.cmd`. |
 | **PC Snapdragon (ARM64)** | Les fichiers `arm64` de la [page des versions](https://github.com/Wifsimster/petit-peuple/releases/latest). Sur un autre PC, Windows les refuse. |
-| **Linux, macOS** | Depuis les sources, voir ci-dessous. |
 
 Le jeu s'ouvre dans ton navigateur ; une petite fenêtre noire reste ouverte pendant la partie. Rien n'est signé : au premier lancement, Windows peut afficher un avertissement (« Informations complémentaires », puis « Exécuter quand même »). À chaque lancement, le jeu vérifie s'il existe une version plus récente et s'installe tout seul.
-
-## Depuis les sources
-
-Il faut seulement Node 24 et pnpm.
-
-```sh
-pnpm install
-pnpm start   # construit le jeu et l'ouvre sur http://localhost:4173
-pnpm dev     # développement
-pnpm test    # tous les tests
-```
-
-TypeScript strict, Vite, Vitest. Aucune dépendance à l'exécution ; images et sons sont dessinés et synthétisés par le code.
 
 ## Pour aller plus loin
 
