@@ -13,6 +13,35 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    name: Next version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # An MSI carries its version inside: it has to be known before anything is built.
+      # When no release is due (or on a pull request), a throwaway version is used instead.
+      - id: next
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=""
+          if [ "${{ github.event_name }}" = "push" ]; then
+            npx --yes semantic-release@26 --dry-run | tee dry-run.log
+            version=$(grep -oP 'next release version is \K[0-9]+\.[0-9]+\.[0-9]+' dry-run.log | head -1 || true)
+          fi
+          echo "version=${version:-0.0.${{ github.run_number }}}" >> "$GITHUB_OUTPUT"
+
   test:
     name: Tests and Windows packages
     runs-on: ubuntu-latest
@@ -37,20 +66,31 @@ jobs:
           if-no-files-found: error
 
   windows:
-    name: Try the package on Windows
-    needs: test
+    name: Build the MSI and try everything on Windows
+    needs: [version, test]
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: windows-packages
           path: release
-      - name: Start the packaged game and install it
+      - name: Build the MSI installers
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Expand-Archive release/PetitPeuple-win-x64.zip -DestinationPath pkg
-          $game = Join-Path (Resolve-Path pkg) 'PetitPeuple-win-x64'
+          # WiX 5 is the last major version usable without accepting a maintenance-fee agreement.
+          dotnet tool install --global wix --version 5.0.2
+          foreach ($arch in 'x64', 'arm64') {
+            Expand-Archive "release/PetitPeuple-win-$arch.zip" -DestinationPath pkg
+            wix build installer/petit-peuple.wxs -arch $arch -d "Version=${{ needs.version.outputs.version }}" `
+              -d "Source=$(Resolve-Path "pkg/PetitPeuple-win-$arch")" -o "release/PetitPeuple-$arch.msi"
+            if ($LASTEXITCODE -ne 0) { throw "wix build failed for $arch" }
+          }
+      - name: Try the portable package, its installer, then the MSI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
 
           # A command-line tool installed the npm way: a .cmd wrapper around a script.
           # The game must find it and run it without a shell.
@@ -59,37 +99,70 @@ jobs:
           Set-Content -Path (Join-Path $tools 'node_modules\fake\cli.js') -Value 'console.log(JSON.stringify({ loggedIn: true, subscriptionType: "max" }));'
           Set-Content -Path (Join-Path $tools 'claude.cmd') -Value "@ECHO off`r`nIF EXIST `"%dp0%\node.exe`" (SET `"_prog=%dp0%\node.exe`") ELSE (SET `"_prog=node`")`r`n`"%_prog%`"  `"%dp0%\node_modules\fake\cli.js`" %*"
           $env:PATH = "$tools;$env:PATH"
-
           $env:NO_OPEN = '1'
-          $server = Start-Process -FilePath (Join-Path $game 'node.exe') `
-            -ArgumentList '--disable-warning=ExperimentalWarning', 'server/standalone.ts' `
-            -WorkingDirectory $game -PassThru -NoNewWindow `
-            -RedirectStandardOutput out.log -RedirectStandardError err.log
-          try {
-            $page = $null
-            foreach ($try in 1..30) {
-              try { $page = Invoke-WebRequest http://localhost:4173/ -UseBasicParsing; break } catch { Start-Sleep -Milliseconds 500 }
+
+          function Test-Game([string] $game) {
+            Write-Host "Trying the game in $game"
+            $server = Start-Process -FilePath (Join-Path $game 'node.exe') `
+              -ArgumentList '--disable-warning=ExperimentalWarning', 'server/standalone.ts' `
+              -WorkingDirectory $game -PassThru -NoNewWindow `
+              -RedirectStandardOutput out.log -RedirectStandardError err.log
+            try {
+              $page = $null
+              foreach ($try in 1..30) {
+                try { $page = Invoke-WebRequest http://localhost:4173/ -UseBasicParsing; break } catch { Start-Sleep -Milliseconds 500 }
+              }
+              if (-not $page -or $page.StatusCode -ne 200 -or $page.Content -notmatch 'Petit Peuple') { throw 'The game page is not served.' }
+              $models = Invoke-RestMethod http://localhost:4173/llm/claude/v1/models
+              if ($models.account -notmatch 'Max') { throw "The signed-in tool was not detected: $($models | ConvertTo-Json -Compress)" }
+              $foreign = Invoke-WebRequest http://127.0.0.1:4173/ -Headers @{ Host = 'evil.example.com' } -SkipHttpErrorCheck -UseBasicParsing
+              if ($foreign.StatusCode -ne 403) { throw "A foreign host got $($foreign.StatusCode) instead of 403." }
+            } finally {
+              Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+              Start-Sleep -Seconds 1
+              Get-Content out.log, err.log -ErrorAction SilentlyContinue
             }
-            if (-not $page -or $page.StatusCode -ne 200 -or $page.Content -notmatch 'Petit Peuple') { throw 'The game page is not served.' }
-            $models = Invoke-RestMethod http://localhost:4173/llm/claude/v1/models
-            if ($models.account -notmatch 'Max') { throw "The signed-in tool was not detected: $($models | ConvertTo-Json -Compress)" }
-            $foreign = Invoke-WebRequest http://127.0.0.1:4173/ -Headers @{ Host = 'evil.example.com' } -SkipHttpErrorCheck -UseBasicParsing
-            if ($foreign.StatusCode -ne 403) { throw "A foreign host got $($foreign.StatusCode) instead of 403." }
-          } finally {
-            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
-            Get-Content out.log, err.log -ErrorAction SilentlyContinue
           }
 
-          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $game 'installer.ps1')
-          if ($LASTEXITCODE -ne 0) { throw 'The installer failed.' }
-          $installed = Join-Path $env:LOCALAPPDATA 'Programs\PetitPeuple'
+          # 1. The portable folder, as unzipped.
+          $portable = Join-Path (Resolve-Path pkg) 'PetitPeuple-win-x64'
+          Test-Game $portable
+
+          # 2. Its script-based installer.
+          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $portable 'installer.ps1')
+          if ($LASTEXITCODE -ne 0) { throw 'The script installer failed.' }
+          $copied = Join-Path $env:LOCALAPPDATA 'Programs\PetitPeuple'
           foreach ($file in 'node.exe', 'Petit Peuple.cmd', 'dist\index.html', 'server\standalone.ts') {
-            if (-not (Test-Path (Join-Path $installed $file))) { throw "Missing after install: $file" }
+            if (-not (Test-Path (Join-Path $copied $file))) { throw "Missing after the script install: $file" }
           }
           foreach ($folder in 'Desktop', 'Programs') {
             $link = Join-Path ([Environment]::GetFolderPath($folder)) 'Petit Peuple.lnk'
             if (-not (Test-Path $link)) { throw "Missing shortcut: $link" }
+            Remove-Item $link
           }
+
+          # 3. The MSI: install, play, uninstall.
+          $msi = (Resolve-Path release/PetitPeuple-x64.msi).Path
+          $setup = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart', '/l*v', 'install.log' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { Get-Content install.log -Tail 60; throw "msiexec /i returned $($setup.ExitCode)" }
+          $installed = Join-Path $env:ProgramFiles 'Petit Peuple'
+          foreach ($file in 'node.exe', 'Petit Peuple.cmd', 'LISEZMOI.txt', 'dist\index.html', 'server\standalone.ts', 'src\llm\providers.ts') {
+            if (-not (Test-Path (Join-Path $installed $file))) { throw "Missing after the MSI install: $file" }
+          }
+          if (Test-Path (Join-Path $installed 'installer.ps1')) { throw 'The script installer was shipped inside the MSI.' }
+          foreach ($folder in 'CommonDesktopDirectory', 'CommonPrograms') {
+            $link = Join-Path ([Environment]::GetFolderPath($folder)) 'Petit Peuple.lnk'
+            if (-not (Test-Path $link)) { throw "Missing MSI shortcut: $link" }
+          }
+          Test-Game $installed
+          $remove = Start-Process msiexec -ArgumentList '/x', "`"$msi`"", '/qn', '/norestart' -Wait -PassThru
+          if ($remove.ExitCode -ne 0) { throw "msiexec /x returned $($remove.ExitCode)" }
+          if (Test-Path (Join-Path $installed 'node.exe')) { throw 'The game is still there after uninstalling.' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installers
+          path: release/*.msi
+          if-no-files-found: error
 
   release:
     name: Release
@@ -112,7 +185,11 @@ jobs:
         with:
           name: windows-packages
           path: release
-      # The packages attached to the release are the very ones that were tried on Windows above.
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-installers
+          path: release
+      # What is attached to the release is exactly what was tried on Windows above.
       - run: npx --yes semantic-release@26
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

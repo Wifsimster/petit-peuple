@@ -10,12 +10,13 @@ sont bloqués. Leur esprit est un LLM détecté sur ta machine.
 ## Télécharger (Windows)
 
 La [dernière version](https://github.com/Wifsimster/petit-peuple/releases/latest) fournit un
-paquet prêt à installer : dézippe `PetitPeuple-win-x64.zip`, double-clique sur `Installer.cmd`,
-puis lance « Petit Peuple » depuis le Bureau. Rien d'autre à installer. Le paquet n'est pas
-signé : Windows peut afficher un avertissement au premier lancement.
+installeur : télécharge `PetitPeuple-x64.msi`, double-clique dessus, puis lance « Petit Peuple »
+depuis le Bureau ou le menu Démarrer. Rien d'autre à installer ; il se désinstalle depuis les
+paramètres de Windows. Une version portable sans installation existe aussi
+(`PetitPeuple-win-x64.zip`). Rien n'est signé : Windows peut afficher un avertissement.
 
-Chaque push sur `main` passe les tests, construit les paquets Windows, les essaie sur une vraie
-machine Windows, puis publie une version avec semantic-release si les commits le demandent
+Chaque push sur `main` passe les tests, construit les paquets et l'installeur MSI, les essaie sur une vraie
+machine Windows (installation, lancement, désinstallation), puis publie une version avec semantic-release si les commits le demandent
 (`feat:` pour une nouveauté, `fix:` pour une correction, selon les
 [Conventional Commits](https://www.conventionalcommits.org/fr/)).
 

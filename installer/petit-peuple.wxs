@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The MSI installer. It wraps the folder built by scripts/package-windows.mjs:
+    wix build installer/petit-peuple.wxs -arch x64 -d Version=1.2.3 -d Source=release\PetitPeuple-win-x64 -o PetitPeuple-x64.msi
+  UpgradeCode must never change: it is how Windows knows a new version replaces the old one.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Petit Peuple" Manufacturer="Wifsimster" Version="$(Version)" UpgradeCode="EA86BBAB-CE05-4054-82DB-4B8049D4022F"
+           Language="1036" Codepage="1252" Scope="perMachine">
+    <SummaryInformation Description="Petit Peuple, un jeu de civilisation mignon et de plus en plus idle" />
+    <MajorUpgrade DowngradeErrorMessage="Une version plus récente de Petit Peuple est déjà installée." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="Petit Peuple" />
+    </StandardDirectory>
+
+    <Feature Id="Game" Title="Petit Peuple">
+      <ComponentGroupRef Id="GameFiles" />
+      <ComponentRef Id="MenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+
+    <ComponentGroup Id="GameFiles" Directory="INSTALLFOLDER">
+      <!-- The script-based installer of the zip has no place in an MSI. -->
+      <Files Include="$(Source)\**">
+        <Exclude Files="$(Source)\Installer.cmd" />
+        <Exclude Files="$(Source)\installer.ps1" />
+        <Exclude Files="$(Source)\Desinstaller.cmd" />
+      </Files>
+    </ComponentGroup>
+
+    <!-- A shortcut is not a file Windows Installer can count: each one is kept by a registry value. -->
+    <Component Id="MenuShortcut" Directory="ProgramMenuFolder">
+      <Shortcut Id="MenuLink" Name="Petit Peuple" Target="[INSTALLFOLDER]Petit Peuple.cmd" WorkingDirectory="INSTALLFOLDER"
+                Description="Petit Peuple" Show="minimized" />
+      <RegistryValue Root="HKCU" Key="Software\Wifsimster\PetitPeuple" Name="MenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+    <Component Id="DesktopShortcut" Directory="DesktopFolder">
+      <Shortcut Id="DesktopLink" Name="Petit Peuple" Target="[INSTALLFOLDER]Petit Peuple.cmd" WorkingDirectory="INSTALLFOLDER"
+                Description="Petit Peuple" Show="minimized" />
+      <RegistryValue Root="HKCU" Key="Software\Wifsimster\PetitPeuple" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Package>
+</Wix>

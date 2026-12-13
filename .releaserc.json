@@ -8,8 +8,10 @@
       "@semantic-release/github",
       {
         "assets": [
-          { "path": "release/PetitPeuple-win-x64.zip", "label": "Petit Peuple pour Windows (x64)" },
-          { "path": "release/PetitPeuple-win-arm64.zip", "label": "Petit Peuple pour Windows (ARM64)" }
+          { "path": "release/PetitPeuple-x64.msi", "label": "Installeur Windows (MSI, x64)" },
+          { "path": "release/PetitPeuple-arm64.msi", "label": "Installeur Windows (MSI, ARM64)" },
+          { "path": "release/PetitPeuple-win-x64.zip", "label": "Version portable Windows (zip, x64)" },
+          { "path": "release/PetitPeuple-win-arm64.zip", "label": "Version portable Windows (zip, ARM64)" }
         ]
       }
     ]
