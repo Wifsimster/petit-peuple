@@ -62,6 +62,7 @@
     </div>
 
     <div id="tip" role="tooltip" hidden></div>
+    <div id="mind-wait" role="status" aria-live="polite" hidden></div>
 
     <dialog id="home" aria-labelledby="menu-title">
       <form method="dialog">
@@ -72,6 +73,7 @@
             <p class="lead" id="home-lead"></p>
           </div>
           <button type="submit" id="home-play" class="menu-play">Commencer</button>
+          <p id="home-need" class="menu-need" role="status" hidden></p>
           <div class="menu-tiles">
             <button type="button" id="home-new"><span class="menu-ico" aria-hidden="true">🌱</span>Nouvelle partie</button>
             <button type="button" id="home-saves"><span class="menu-ico" aria-hidden="true">💾</span>Sauvegardes</button>
@@ -107,7 +109,7 @@
           <section id="settings-usage" class="settings-pane" role="tabpanel" aria-labelledby="settings-tab-usage" hidden>
             <div id="home-usage" class="mind-info"></div>
             <label class="setting">
-              <span class="setting-text"><b>Limite par jour</b><small>Une fois la limite atteinte, ton peuple continue à l’instinct jusqu’au lendemain.</small></span>
+              <span class="setting-text"><b>Limite par jour</b><small>Une fois la limite atteinte, le monde se met en pause jusqu’au lendemain.</small></span>
               <select id="home-limit"></select>
             </label>
           </section>

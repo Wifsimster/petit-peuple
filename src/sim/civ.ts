@@ -36,8 +36,6 @@ export interface Civ {
   steps: CivStep[];
   /** The axis the creator encouraged: their next undertaking goes there. */
   wish: AxisId | null;
-  /** How much they had undertaken by themselves the day they learnt to write. */
-  dawn?: number;
 }
 
 /** What encouraging an axis costs the creator. */
@@ -100,7 +98,6 @@ export function backfillCiv(state: GameState): void {
       civ.steps.push({ ...rest, desc: typeof s.desc === 'string' ? s.desc : '', time: typeof s.time === 'number' ? s.time : 0, index: civ.levels[s.axis]++, ...(skill ? { skill } : {}) });
     }
     civ.wish = isAxis(raw.wish) ? raw.wish : null;
-    if (typeof raw.dawn === 'number' && Number.isFinite(raw.dawn)) civ.dawn = raw.dawn;
   }
   state.civ = civ;
   syncAxes(state);

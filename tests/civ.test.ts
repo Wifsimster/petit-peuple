@@ -208,15 +208,22 @@ describe('choosing what to look for', () => {
     expect(parsePath('rien du tout', options)).toBeNull();
   });
 
-  it('keeps the price of history where it was, whatever they did before writing', async () => {
-    const { undertakingPrice, step } = await import('../src/sim/sim');
+  it('prices what they undertake by one rule, with or without writing', async () => {
+    const { KNOWLEDGE_PER_UNDERTAKING, undertakingPrice } = await import('../src/sim/sim');
     const state = createGame(9);
+    // On the first day, a thing of their own costs about what the knowledge within reach costs.
+    expect(undertakingPrice(state)).toBe(15);
     state.known = SKILL_IDS.filter((id) => id !== 'writing');
     for (let i = 0; i < 5; i++) state.inventions.push({ name: `Avant ${i}`, desc: 'x', effect: 'mood', by: 'llm' });
+    const before = undertakingPrice(state);
     state.known.push('writing');
-    for (let i = 0; i < 20; i++) step(state, 0.1, []);
-    expect(state.civ.dawn).toBe(5);
-    expect(Math.round(undertakingPrice(state))).toBe(350);
+    // Learning to write is one more piece of knowledge, not a new price list.
+    expect(undertakingPrice(state)).toBeLessThanOrEqual(before);
+    expect(undertakingPrice(state)).toBe(350);
+    // Beyond one undertaking for three pieces of knowledge, each costs a fifth more than the last.
+    const carried = SKILL_IDS.length / KNOWLEDGE_PER_UNDERTAKING;
+    for (let i = 5; i < 14; i++) state.inventions.push({ name: `Après ${i}`, desc: 'x', effect: 'mood', by: 'llm' });
+    expect(undertakingPrice(state)).toBeCloseTo(350 * 1.2 ** (14 - carried));
   });
 
   it('never loads a save as led by a mind', () => {

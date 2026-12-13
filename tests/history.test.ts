@@ -37,7 +37,7 @@ import {
 import { localDaughter } from '../src/sim/realm';
 import { deserialize, serialize } from '../src/sim/save';
 import { DAY_LENGTH, SEASON_LENGTH } from '../src/sim/seasons';
-import { ADULT_AGE, addIdeas, createGame, inventionCount, namePeople, proposeFallback, proposeQuest, step, stockCap } from '../src/sim/sim';
+import { ADULT_AGE, KNOWLEDGE_PER_UNDERTAKING, addIdeas, createGame, inventionCount, namePeople, proposeFallback, proposeQuest, step, stockCap, undertakingPrice } from '../src/sim/sim';
 import type { Direction, GameEvent, GameState, Settler, Speciality } from '../src/sim/types';
 
 /** Coarse steps, like the catch-up after an absence: these tests are about rules, not about smooth walking. */
@@ -93,10 +93,15 @@ describe('buildings of their own', () => {
 
   it('turns a building direction into plans, then into a building that serves', () => {
     const state = createGame(5);
-    state.known.push('writing');
+    // Whoever cannot raise a hut does not raise a tower: the idea is kept as something they work out.
+    expect(planDirection(state, TOWER)).toMatchObject({ kind: 'invention' });
+    state.known.push('shelter');
+    const price = undertakingPrice(state);
     expect(proposeQuest(state, TOWER)).toBe(true);
     // A building asks for fewer ideas than an invention: the rest is paid in wood, stone and work.
-    expect(state.quest).toMatchObject({ kind: 'building', shape: 'tower', effect: 'ideas', cost: 210 });
+    expect(state.quest).toMatchObject({ kind: 'building', shape: 'tower', effect: 'ideas', cost: Math.round(price * 0.6) });
+    // (Forgotten again here, so that the hut they would plan first does not get in the way of what is measured.)
+    state.known.pop();
     const events: GameEvent[] = [];
     addIdeas(state, 1e6, events);
     expect(events.some((e) => e.type === 'invent')).toBe(true);
@@ -133,7 +138,7 @@ describe('buildings of their own', () => {
 
   it('keeps the name and picks from its own lists whatever else is asked', () => {
     const state = createGame(5);
-    state.known.push('writing');
+    state.known.push(...SKILL_IDS);
     const odd = { kind: 'building', name: 'Pyramide', desc: 'Très haute.', effect: 'gold', shape: 'pyramid', by: 'llm' } as unknown as Direction;
     expect(planDirection(state, odd)).toMatchObject({ kind: 'building', effect: 'ideas', shape: DEFAULT_SHAPE.ideas });
     // A known effect with no drawing gets the drawing that fits it.
@@ -149,11 +154,14 @@ describe('buildings of their own', () => {
 
   it('never gives two things the same name, and asks more each time', () => {
     const state = createGame(5);
-    state.known.push('writing');
+    state.known.push(...SKILL_IDS);
     conclude(state, TOWER);
     expect(proposeQuest(state, { ...TOWER, name: 'tour du guet', kind: 'custom' })).toBe(false);
+    // What they know carries their first undertakings: the price only climbs beyond one for three pieces of knowledge.
+    expect(undertakingPrice(state)).toBe(350);
+    for (let i = 0; i < 12; i++) state.inventions.push({ name: `Trouvaille ${i}`, desc: 'x', effect: 'mood', by: 'llm' });
     expect(proposeQuest(state, { name: 'Cerf-volant', desc: 'Il porte les messages.', effect: 'carry', by: 'llm' })).toBe(true);
-    expect(state.quest!.cost).toBe(Math.round(350 * 1.2 ** historyWeight(state)));
+    expect(state.quest!.cost).toBe(Math.round(350 * 1.2 ** (historyWeight(state) - SKILL_IDS.length / KNOWLEDGE_PER_UNDERTAKING)));
     expect(state.quest!.cost).toBeGreaterThan(350);
     // Each building standing makes the next one dearer, within what the stores can hold.
     const before = monumentCost(state, 'hall');
@@ -177,8 +185,10 @@ describe('the chronicle', () => {
     const state = createGame(5);
     chronicle(state, 'invention', 'Rien ne s’écrit encore.');
     expect(state.chronicle).toEqual([]);
+    // Their history runs all the same: only the annals wait for someone to write them.
     play(state, 3);
-    expect(state.era).toBe(-1);
+    expect(state.era).toBe(0);
+    expect(state.chronicle).toEqual([]);
   });
 
   it('opens with writing and notes what matters', () => {
@@ -281,15 +291,16 @@ describe('the chronicle', () => {
 });
 
 describe('a daughter village', () => {
-  it('is only thought of by a large, well-fed people who write', () => {
+  it('is only thought of by a large, well-fed people', () => {
     expect(colonyReady(town(COLONY_MIN_POP - 1))).toBe(false);
     expect(colonyReady(town(COLONY_MIN_POP))).toBe(true);
     const hungry = town();
     hungry.stock.food = 30;
     expect(colonyReady(hungry)).toBe(false);
-    const young = town();
-    young.known.length = 0;
-    expect(colonyReady(young)).toBe(false);
+    // Writing has nothing to do with it.
+    const unlettered = town();
+    unlettered.known = unlettered.known.filter((id) => id !== 'writing');
+    expect(colonyReady(unlettered)).toBe(true);
     // Asked for too early, it is refused, and the game's own choice takes over.
     const small = town(10);
     expect(planDirection(small, COLONY)).toBeNull();

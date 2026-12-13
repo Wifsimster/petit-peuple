@@ -36,7 +36,7 @@ import {
   dreamOf,
   fulfil,
 } from './people';
-import { MONUMENT_WEIGHT, achieve, announce, chronicle, fallbackIdeas, historyWeight, inaugurate, sinceDawn, monumentCost, monumentSite, nameTaken, planDirection, provision, tickHistory } from './history';
+import { MONUMENT_WEIGHT, achieve, announce, chronicle, fallbackIdeas, historyWeight, inaugurate, monumentCost, monumentSite, nameTaken, planDirection, provision, tickHistory } from './history';
 import { RANK_PEOPLE_NAMES, VILLAGE, extraBeds, popCap, population, rankPrayer, tickRanks } from './ranks';
 import { localDaughter, makeRealm, pioneerPrayers } from './realm';
 import { doomPrayers, emptyDoom, tickDoom, waryChoice, type Toll } from './doom';
@@ -146,7 +146,7 @@ export function ideaMultiplier(state: GameState): number {
   return m;
 }
 
-export const MIND_STAGES = ['Paléolithique ancien', 'Paléolithique', 'Néolithique', 'Histoire'] as const;
+export const MIND_STAGES = ['Paléolithique ancien', 'Paléolithique', 'Néolithique', 'Âge des villages'] as const;
 export type MindStage = 0 | 1 | 2 | 3;
 
 /**
@@ -154,7 +154,7 @@ export type MindStage = 0 | 1 | 2 | 3;
  * them a heavier model and more time to think at each stage.
  */
 export function mindStage(state: GameState): MindStage {
-  if (knows(state, 'writing')) return 3;
+  if (state.rank >= VILLAGE) return 3;
   if (knows(state, 'farming')) return 2;
   if (knows(state, 'fire')) return 1;
   return 0;
@@ -220,9 +220,9 @@ export function beliefFallback(state: GameState): void {
 
 /** How far they have come, as far as naming themselves goes: 0 means no words yet, so no name. */
 export function nameRank(state: GameState): number {
-  const words = ['protolanguage', 'speech', 'farming', 'writing'].filter((id) => knows(state, id as SkillId)).length;
-  // Once they write, each rank their settlement climbs beyond a village is a reason to find a greater name.
-  return words < 4 ? words : 4 + Math.max(0, state.rank - VILLAGE);
+  const words = ['protolanguage', 'speech', 'farming'].filter((id) => knows(state, id as SkillId)).length;
+  // Once they farm, each rank their settlement reaches, from the village on, is a reason to find a greater name.
+  return words < 3 ? words : 3 + Math.max(0, state.rank - VILLAGE + 1);
 }
 
 /** True when they have outgrown their name, or never had one. */
@@ -324,21 +324,25 @@ export function atCrossroads(state: GameState): boolean {
   return !state.quest && !state.research.id;
 }
 
-/** True once nothing is left for them in the catalogue of the first ages: even a game without an LLM then finds them something. */
+/** True once nothing is left for them in the catalogue of the first ages: the game then finds them something if their mind stays silent. */
 export function needsDirection(state: GameState): boolean {
-  return !state.quest && !state.research.id && knows(state, 'writing') && researchable(state).length === 0;
+  return !state.quest && !state.research.id && researchable(state).length === 0;
 }
 
+/** How many pieces of knowledge carry one undertaking of their own without making the next one dearer. */
+export const KNOWLEDGE_PER_UNDERTAKING = 3;
+
 /**
- * What an invention of their own costs in ideas. Once they write, each one is
- * dearer than the last. Before, it costs about what the knowledge within
- * their reach costs: a thing of their own is neither a shortcut nor a luxury.
+ * What an undertaking of their own costs in ideas, from the first day to the
+ * last: about what the knowledge within their reach costs (a thing of their
+ * own is neither a shortcut nor a luxury), then a fifth more for each one they
+ * undertook beyond what their knowledge carries.
  */
 export function undertakingPrice(state: GameState): number {
-  if (knows(state, 'writing')) return 350 * 1.2 ** sinceDawn(state);
   const near = SKILL_IDS.filter((id) => skillStatus(state, id) === 'available').map((id) => SKILLS[id].ideaCost);
-  const last = state.known.length ? SKILLS[state.known[state.known.length - 1] as SkillId].ideaCost : 10;
-  return Math.min(350, Math.max(15, (near.length ? Math.min(...near) : last) * 1.2) * 1.1 ** historyWeight(state));
+  const best = state.known.reduce((most, id) => Math.max(most, SKILLS[id as SkillId].ideaCost), 10);
+  const base = Math.min(350, Math.max(15, (near.length ? Math.min(...near) : best) * 1.2));
+  return base * 1.2 ** Math.max(0, historyWeight(state) - state.known.length / KNOWLEDGE_PER_UNDERTAKING);
 }
 
 /**
@@ -401,12 +405,9 @@ export function chooseResearch(state: GameState, id: SkillId, by: 'llm' | 'game'
   return true;
 }
 
-/** Skills the settlers could work out without help, in the order history found them. */
+/** Skills the settlers could work out without help, in the order history found them: nothing is kept from them. */
 export function researchable(state: GameState): SkillId[] {
-  const alone = knows(state, 'writing');
-  return SKILL_IDS.filter(
-    (id) => skillStatus(state, id) === 'available' && (alone || !SKILLS[id].revelation),
-  );
+  return SKILL_IDS.filter((id) => skillStatus(state, id) === 'available');
 }
 
 // -------------------------------------------------------------- fog of war
@@ -1032,8 +1033,8 @@ export function winterNeed(state: GameState): number {
 }
 
 /**
- * Each stage of growth needs something only the creator can give:
- * this is where a thriving village stops and asks for help.
+ * Each stage of growth needs a knowledge they do not have yet: this is
+ * where a thriving village stops, and prays for what the creator can teach sooner.
  */
 export function growthBlock(state: GameState): Prayer | null {
   const pop = state.settlers.length;
@@ -1053,13 +1054,6 @@ export function growthBlock(state: GameState): Prayer | null {
       id: 'grow_farming',
       text: 'Les buissons ne suffiront jamais à nourrir plus de monde…',
       hint: hint('farming', 'Apprends-leur l’agriculture.'),
-    };
-  }
-  if (pop >= 24 && !knows(state, 'writing')) {
-    return {
-      id: 'grow_writing',
-      text: 'Nous sommes trop nombreux pour nous souvenir de tout…',
-      hint: hint('writing', 'Apprends-leur l’écriture.'),
     };
   }
   return null;
@@ -1123,16 +1117,6 @@ function computePrayers(state: GameState): Prayer[] {
   const rank = rankPrayer(state);
   if (rank) prayers.push(rank);
   for (const p of pioneerPrayers(state)) prayers.push(p);
-  if (!state.research.id && researchable(state).length === 0) {
-    const ready = SKILL_IDS.filter((id) => id !== 'forage' && skillStatus(state, id) === 'available');
-    if (ready.length) {
-      prayers.push({
-        id: 'stuck',
-        text: 'Nous ne trouvons plus d’idées nouvelles…',
-        hint: `Ils sont prêts à recevoir : ${names(ready)}.`,
-      });
-    }
-  }
   return prayers;
 }
 

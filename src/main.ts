@@ -65,10 +65,13 @@ const storedChoice = ((): string | null => {
     return null;
   }
 })();
-const mind = new Mind(undefined, storedChoice, loadBook());
+// A choice from the days when the game could be played without a mind is forgotten: one has to be picked.
+const mind = new Mind(undefined, storedChoice === 'instinct' ? null : storedChoice, loadBook());
 mind.onSpend = () => saveBook(mind.book);
 /** The world waits behind the home screen, where the mind is chosen. */
 let started = false;
+/** The game is not played without a mind: the world only moves while the chosen one answers, within the day's limit. */
+const minded = (): boolean => !!mind.model && !mind.capped;
 /** What the home screen offers to continue, or null for a world that has not begun. */
 const resume = (): string | null =>
   saved || state.time > 0 ? `${state.people ? `${state.people.name} · ` : ''}Jour ${dayNumber(state)} · ${state.settlers.length} habitants` : null;
@@ -194,12 +197,24 @@ const hud = new Hud({
   // From the world map: the creator's hand over the pioneers. The realm says in the journal what came of it.
   steer: (kind) => sound.ui(steer(state, kind, true) ? 'click' : 'deny'),
   bless: () => sound.ui(bless(state, events).ok ? 'click' : 'deny'),
+  viewSettlement: (id) => {
+    const settlement = state.realm.settlements.find((d) => d.id === id);
+    if (!settlement) return;
+    if (settlement.local) {
+      hud.closeMap();
+      renderer.centerOn(settlement.local.x, settlement.local.y);
+    } else {
+      hud.focusSettlement(id);
+    }
+    sound.ui('open');
+  },
   ui: (kind) => sound.ui(kind),
 }, sound);
 
 /** The creator speaks: a settler listens, a mind interprets, the rules decide. */
 async function speak(text: string): Promise<void> {
   const world = state;
+  if (!minded()) return sound.ui('deny');
   sound.ui('send');
   pushLog(world, 'creator', `Toi : ${text}`);
   const listener = pick(world, awake(world));
@@ -217,6 +232,7 @@ async function commune(text: string, asIdea: boolean): Promise<void> {
   const world = state;
   const listener = sanctuaryListener(world);
   if (!listener) return;
+  if (!minded()) return sound.ui('deny');
   sound.ui('send');
   pushChat(world, 'creator', text);
   pushLog(world, 'creator', `Toi, au sanctuaire : ${text}`);
@@ -454,21 +470,23 @@ function frame(now: number): void {
   last = now;
   if (elapsed > 0.5) {
     // The tab was in the background: the village lived on meanwhile.
-    if (speed > 0 && started) {
+    if (speed > 0 && started && minded()) {
       fastForward(state, elapsed * speed);
       // What was waiting to be said has aged with the village.
       chatter.tick(elapsed);
     }
     elapsed = 0;
   }
-  if (started) acc += elapsed * speed;
+  // Without its mind, the world stands still.
+  const alive = started && minded();
+  if (alive) acc += elapsed * speed;
   let guard = 0;
   while (acc >= STEP && guard++ < 20) {
     step(state, STEP, events);
     acc -= STEP;
   }
   if (acc >= STEP) acc = 0;
-  const playing = started && speed > 0;
+  const playing = alive && speed > 0;
   sound.update(state, elapsed, playing);
   remember();
   if (events.length) {
@@ -498,9 +516,9 @@ function frame(now: number): void {
     stage = now;
     mind.setStage(stage);
     void chooseSubject();
-    if (started) void chooseDirection();
-    if (started) void findIdentity();
-    if (mind.capped && !wasCapped) pushLog(state, 'system', 'Limite du jour atteinte : ton peuple suit son instinct jusqu’à demain.');
+    if (alive) void chooseDirection();
+    if (alive) void findIdentity();
+    if (mind.capped && !wasCapped) pushLog(state, 'system', 'Limite du jour atteinte : le monde attend jusqu’à demain.');
     wasCapped = mind.capped;
     hud.update(state, mind, speed);
   }

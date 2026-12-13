@@ -51,7 +51,7 @@ function candidates(state: GameState): Array<[string, () => Topic]> {
         kind: 'Savoir',
         lines: [
           s.desc,
-          knows(state, id) ? 'Ton peuple le maîtrise.' : s.revelation ? 'C’est une révélation : ils ne peuvent pas la trouver seuls, c’est à toi de la leur enseigner.' : 'Ils ne le savent pas encore.',
+          knows(state, id) ? 'Ton peuple le maîtrise.' : 'Ils ne le savent pas encore.',
           ...(s.requires.length ? [`Il fallait d’abord : ${s.requires.map((r) => SKILLS[r].name).join(', ')}.`] : []),
         ],
         fact: { when: `${ERAS[s.era]} · ${s.date}`, text: s.fact, source: SOURCES[id] },

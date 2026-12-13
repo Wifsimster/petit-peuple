@@ -14,6 +14,8 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 
 <sub>Windows, PC Intel ou AMD · sa propre fenêtre, sans navigateur · se met à jour depuis le jeu</sub>
 
+<sub>🧠 **Il faut un assistant (LLM)** : Claude, ChatGPT, GitHub Copilot, Ollama, LM Studio… Le jeu le trouve tout seul.</sub>
+
 ![Une ville de Petit Peuple](docs/ville.png)
 
 </div>
@@ -22,10 +24,10 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 
 | | |
 | :-: | --- |
-| 🌱 | **Tu es leur créatrice, ou leur créateur.** Deux petits êtres naissent sans rien savoir : tu leur transmets leurs premiers savoirs. |
+| 🌱 | **Tu es leur créatrice, ou leur créateur.** Deux petits êtres naissent sans rien savoir. Tu les guides : ce que tu leur enseignes, ils n'ont plus à le chercher. |
 | ✨ | **Ta seule monnaie est l'inspiration.** Elle monte seule ; tu la dépenses pour enseigner, offrir un outil ou faire un petit miracle. |
 | 🏡 | **Ils vivent leur vie sans toi.** Ils cueillent, bâtissent, ont des enfants, cherchent par eux-mêmes. Plus ils en savent, moins tu as à faire. |
-| 📜 | **Leur histoire est la leur.** Dès le premier jour, ils choisissent quoi apprendre et quoi inventer. Aucun peuple ne ressemble au précédent. |
+| 📜 | **Leur histoire est la leur.** Dès le premier jour, ils choisissent seuls quoi apprendre et quoi inventer. Aucun peuple ne ressemble au précédent. |
 
 ## En images
 
@@ -46,11 +48,11 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 - 🌫️ **Une île à découvrir** : tout est sous les nuages au premier jour, et certains colons ne rêvent que d'aller voir plus loin.
 - 🕯️ **Un peuple peut mourir** : faim, froid, épidémie, famine, incendie, pillards, guerre… Et **le jeu s'en souvient** : chaque peuple disparu laisse ses leçons au suivant.
 - 💭 **Des colons qui ont chacun leur caractère et leur rêve** : voir l'horizon, bâtir, comprendre, fonder une famille…
-- 🧠 **Un peuple qui te répond.** Le jeu détecte tout seul un assistant déjà connecté sur ta machine (Claude, Codex, GitHub Copilot, Ollama, LM Studio…), sans clé d'API. Sans assistant, il joue « à l'instinct ».
+- 🧠 **Un peuple qui pense par lui-même.** C'est un assistant (LLM) qui lui prête son esprit : le jeu détecte tout seul celui qui est déjà connecté sur ta machine (Claude, Codex, GitHub Copilot, Ollama, LM Studio…), sans clé d'API. Sans assistant, le jeu ne démarre pas ; s'il ne répond plus, le monde attend son retour.
 - 🌱 **Un arbre de savoirs vivant** : découvertes reliées, recherches en cours et branches inventées par leur esprit, sans suite imposée.
 
 - 🙏 **Une croyance et un nom qu'ils se donnent**, et qu'ils changent à chaque grande étape.
-- 🌍 **Une civilisation complète** : religion, politique, démographie, techniques, sciences, économie, arts, société. Après l'écriture, c'est eux qui inventent la suite.
+- 🌍 **Une civilisation complète** : religion, politique, démographie, techniques, sciences, économie, arts, société. Ils inventent la suite dès le premier jour, sans attendre aucun savoir en particulier.
 - 🏙️ **Du campement à la mégalopole** : neuf rangs, des pionniers qui partent fonder des villages, une carte du monde.
 - 🧭 **Un monde immense sous les nuages** : 150 terres à découvrir, des explorateurs qui partent voir plus loin, une carte que l'on parcourt et que l'on zoome.
 - 💾 **Rien ne se perd** : la partie s'enregistre sur ton ordinateur toutes les 5 secondes, avec trois sauvegardes automatiques et autant de manuelles que tu veux (`Ctrl+S`).
@@ -60,7 +62,9 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 
 ## Installer
 
-Un seul fichier : [`PetitPeuple-x64-setup.exe`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64-setup.exe). Il s'installe en quelques secondes, avec ses raccourcis, et marche aussi sur les PC Snapdragon (ARM64) grâce à l'émulation de Windows 11.
+**Avant de jouer**, il te faut un assistant (LLM) sur ta machine : un abonnement Claude, ChatGPT ou GitHub Copilot connecté par son outil en ligne de commande (`claude`, `codex`, `copilot`), ou un serveur local comme Ollama ou LM Studio. Le jeu le détecte tout seul.
+
+Ensuite, un seul fichier : [`PetitPeuple-x64-setup.exe`](https://github.com/Wifsimster/petit-peuple/releases/latest/download/PetitPeuple-x64-setup.exe). Il s'installe en quelques secondes, avec ses raccourcis, et marche aussi sur les PC Snapdragon (ARM64) grâce à l'émulation de Windows 11.
 
 Petit Peuple s'ouvre dans sa propre fenêtre, sans onglet ni navigateur. Il se met à jour depuis le jeu : une nouvelle version se télécharge pendant que tu joues, le menu l'annonce avec ce qui change, et un clic sur **Installer et relancer** suffit. Si le jeu est ouvert quand tu lances l'installeur, celui-ci le ferme d'abord. Rien n'est signé : au premier lancement, Windows peut afficher un avertissement (« Informations complémentaires », puis « Exécuter quand même »).
 

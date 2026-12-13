@@ -26,11 +26,19 @@ const run = (state: GameState, seconds: number, events: GameEvent[] = []): GameE
 describe('dying', () => {
   it('spares a people that has only just opened its eyes, then lets hunger kill', () => {
     const state = createGame(8);
-    run(state, GRACE - 5);
+    // Not one idea comes to them: they never find how to feed themselves.
+    const blank = (seconds: number, events: GameEvent[] = []): GameEvent[] => {
+      for (let i = 0; i < seconds * 10; i++) {
+        state.ideas = 0;
+        state.research.progress = 0;
+        step(state, 0.1, events);
+      }
+      return events;
+    };
+    blank(GRACE - 5);
     expect(state.settlers).toHaveLength(2);
     expect(state.settlers.every((s) => s.health === 100)).toBe(true);
-    // Nobody ever taught them to feed themselves.
-    const events = run(state, 4 * DAY_LENGTH);
+    const events = blank(4 * DAY_LENGTH);
     expect(events.filter((e) => e.type === 'death').length).toBe(2);
     expect(events.some((e) => e.type === 'fallen')).toBe(true);
     expect(state.doom.fallen).toMatchObject({ cause: 'hunger', peak: 2 });

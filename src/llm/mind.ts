@@ -24,8 +24,9 @@ export function normalize(text: string): string {
 }
 
 /**
- * Understanding without an LLM: plain keyword matching. It is what the game
- * falls back on when no model is running, or when a model answers nonsense.
+ * Understanding without an LLM: plain keyword matching. The game is not
+ * played on it: it only catches the creator's words when the model answers
+ * nonsense, or drops while they are being read.
  */
 export function instinct(text: string, state?: GameState): Intent {
   const t = normalize(text);
@@ -321,7 +322,7 @@ export function crossroads(state: GameState): string {
   const shapes = new Set([...monuments(state).map((b) => b.monument?.shape), ...state.works.map((w) => w.shape)]);
   const never = MONUMENT_SHAPES.filter((id) => !shapes.has(id) && id !== 'pier');
   const lines = [
-    state.era < 0 ? 'Leur âge : les tout premiers temps, avant l’écriture.' : `Leur âge : ${(HISTORY_AGES[state.era] as { name: string }).name}.`,
+    `Leur âge : ${(HISTORY_AGES[Math.max(0, state.era)] as { name: string }).name}.`,
     knows(state, 'shelter') ? '' : 'Bâtir un édifice : pas encore possible (ils ne savent pas s’abriter), pas de "building".',
     `Ce qu'ils ont déjà inventé seuls : ${list(state.inventions.slice(-12).map((i) => `${i.name} (${EFFECT_LABELS[i.effect]})`))}.`,
     `Leurs coutumes : ${list(own.slice(-8))}.`,
@@ -922,30 +923,27 @@ const NAME_SYSTEM = `Tu es l'esprit collectif d'un petit peuple dans un jeu de c
 Trouve le nom qu'ils se donnent maintenant, d'après ce qu'ils savent, leur île, leur croyance et leur façon de parler. Il doit différer de leurs anciens noms et montrer le chemin parcouru.
 - Protolangage (mots isolés) : un ou deux mots très simples, presque des syllabes.
 - Langage articulé : un nom de clan imagé.
-- Agriculteurs : un nom de village ou de peuple.
-- Avec l'écriture : un nom de cité, de royaume ou de civilisation.
-- Devenus bourg, ville, cité, métropole ou mégalopole : un nom à la mesure de ce qu'ils sont devenus.
+- Agriculteurs : un nom de peuple.
+- Devenus village, bourg, ville, cité, métropole ou mégalopole : un nom à la mesure de ce qu'ils sont devenus.
+Ce qu'ils savent ou non (écrire, par exemple) ne décide de rien : seul compte le chemin parcouru.
 
 Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
 {"name": "<le nom, 5 mots au plus>"}`;
 
-const NAME_STEPS = ['', 'protolangage (mots isolés)', 'langage articulé', 'agriculteurs', 'peuple de l’écriture'];
-
-/** The choice "no LLM": the settlers get by on keywords. */
-export const INSTINCT = 'instinct';
+const NAME_STEPS = ['', 'protolangage (mots isolés)', 'langage articulé', 'agriculteurs'];
 
 /**
  * searching: first look around the machine. connected: the chosen server answers.
- * absent: a server was chosen (or none yet) but does not answer. instinct: the player chose to do without.
+ * absent: a server was chosen (or none yet) but does not answer: the game waits for it, it is not played without a mind.
  */
-export type MindStatus = 'searching' | 'connected' | 'absent' | 'instinct';
+export type MindStatus = 'searching' | 'connected' | 'absent';
 
 const isTimeout = (e: unknown): boolean => e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * The settlers' understanding: an LLM when the machine runs one, instinct
- * otherwise. The player only chooses the server; which model thinks, and how
+ * The settlers' understanding: an LLM running on the machine, without which
+ * the game does not go on. The player only chooses the server; which model thinks, and how
  * hard, follows the civilisation's stage.
  */
 export class Mind {
@@ -970,7 +968,7 @@ export class Mind {
   private turn: Promise<void> = Promise.resolve();
 
   /**
-   * `choice` is a provider id, INSTINCT, or null while the player has not chosen yet.
+   * `choice` is a provider id, or null while the player has not chosen yet.
    * `book` counts what the game spends, and holds the player's daily limit.
    */
   constructor(
@@ -979,7 +977,7 @@ export class Mind {
     readonly book: UsageBook = emptyBook(),
   ) {}
 
-  /** True when the chosen mind answered as much today as the player allows: instinct takes over until tomorrow. */
+  /** True when the chosen mind answered as much today as the player allows: the world waits until tomorrow. */
   get capped(): boolean {
     return !!this.conn && overLimit(this.book, this.conn.providerId);
   }
@@ -1002,7 +1000,7 @@ export class Mind {
     this.attach();
   }
 
-  /** The player picks a server (or INSTINCT). */
+  /** The player picks a server. */
   choose(choice: string): void {
     this.choice = choice;
     this.attach();
@@ -1017,10 +1015,10 @@ export class Mind {
   }
 
   private attach(): void {
-    const conn = this.choice && this.choice !== INSTINCT ? (this.found.find((c) => c.providerId === this.choice) ?? null) : null;
+    const conn = this.choice ? (this.found.find((c) => c.providerId === this.choice) ?? null) : null;
     if (conn?.providerId !== this.conn?.providerId) this.model = null;
     this.conn = conn;
-    this.status = this.choice === INSTINCT ? 'instinct' : conn ? 'connected' : 'absent';
+    this.status = conn ? 'connected' : 'absent';
     this.retarget();
     this.onChange();
   }
@@ -1181,7 +1179,7 @@ export class Mind {
     const former = [...state.formerNames, ...(state.people ? [state.people.name] : [])];
     const raw = await this.ask(
       NAME_SYSTEM,
-      `${situation(state, this.effort)}\nOù ils en sont : ${nameRank(state) > 4 ? `peuple de l’écriture, devenu ${rankDef(state.rank).a} de ${formatPop(population(state))} habitants` : (NAME_STEPS[nameRank(state)] ?? '')}.\nLeurs anciens noms : ${former.length ? former.join(', ') : 'aucun'}.\n\nComment se nomment-ils maintenant ?`,
+      `${situation(state, this.effort)}\nOù ils en sont : ${nameRank(state) > 3 ? `agriculteurs, devenus ${rankDef(state.rank).a} de ${formatPop(population(state))} habitants` : (NAME_STEPS[nameRank(state)] ?? '')}.\nLeurs anciens noms : ${former.length ? former.join(', ') : 'aucun'}.\n\nComment se nomment-ils maintenant ?`,
       this.effort.maxTokens,
       true,
     );

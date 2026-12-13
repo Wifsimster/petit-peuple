@@ -1,6 +1,6 @@
 import { topicOf } from './explain';
 import type { UiSound } from '../audio/sound';
-import { INSTINCT, TALKING, describeTask, type Mind } from '../llm/mind';
+import { TALKING, describeTask, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type SkillId, type ToolId } from '../sim/catalog';
@@ -29,7 +29,7 @@ import {
   stockCap,
   needsResearch,
 } from '../sim/sim';
-import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, localDaughter, realmPopulation, settlementById, siteOf, tellSites } from '../sim/realm';
+import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, localDaughter, realmPopulation, settlementById, siteOf, steerable, tellSites } from '../sim/realm';
 import { SOURCES } from '../sim/sources';
 import type { Building, GameState, Party, Scout, Settlement, Settler, Site, SiteKind } from '../sim/types';
 import { WorldMap, sameTarget, type MapTarget } from '../render/worldmap';
@@ -54,6 +54,8 @@ export interface HudActions {
   steer(kind: SiteKind): void;
   /** The creator blesses the pioneers getting ready, on the road, or just settled. */
   bless(): void;
+  /** Opens a daughter settlement: the local one is shown in the village, a distant one is focused on the map. */
+  viewSettlement(id: number): void;
   /** A little sound for something the player just did in the interface. */
   ui(kind: UiSound): void;
 }
@@ -103,6 +105,8 @@ export class Hud {
   private readonly homeDialog = el<HTMLDialogElement>('home');
   private readonly homeProviders = el('home-providers');
   private readonly homeNote = el('home-note');
+  private readonly homeNeed = el('home-need');
+  private readonly mindWait = el('mind-wait');
   private readonly homeUsage = el('home-usage');
   private readonly homeLimit = el<HTMLSelectElement>('home-limit');
   private readonly homeTalk = el<HTMLSelectElement>('home-talk');
@@ -153,7 +157,7 @@ export class Hud {
   /** What the player ticked on the home screen; null until they touch it. */
   private homeChoice: string | null = null;
   private fresh = false;
-  private firstFound: string = INSTINCT;
+  private firstFound: string | null = null;
   private mind: Mind | null = null;
 
   constructor(
@@ -274,8 +278,14 @@ export class Hud {
     // The home screen is where the game starts: Escape does not skip it.
     this.homeDialog.addEventListener('cancel', (e) => e.preventDefault());
     this.homeDialog.addEventListener('close', () => {
+      const choice = this.selected();
+      // The game is not played without a mind: nothing starts until one answers.
+      if (!choice || !this.mind?.found.some((c) => c.providerId === choice)) {
+        this.homeDialog.showModal();
+        return;
+      }
       actions.ui('open');
-      actions.start(this.selected(), this.fresh);
+      actions.start(choice, this.fresh);
     });
   }
 
@@ -413,6 +423,10 @@ export class Hud {
     const act = (e: Event): void => {
       const button = (e.target as HTMLElement).closest('button');
       if (!button || button.disabled) return;
+      if (button.dataset.settlement) {
+        this.actions.viewSettlement(Number(button.dataset.settlement));
+        return;
+      }
       const kind = button.dataset.steer;
       if (isSiteKind(kind)) this.actions.steer(kind);
       else if (button.dataset.bless) this.actions.bless();
@@ -456,6 +470,12 @@ export class Hud {
 
   closeMap(): void {
     if (this.atlas.open) this.atlas.close();
+  }
+
+  /** Recentre la carte sur une colonie distante, sans quitter sa fiche. */
+  focusSettlement(id: number): void {
+    if (!this.state) return;
+    this.map.focusSettlement(this.state, id);
   }
 
   /** Opens the card of something of the map, or closes it with null. */
@@ -720,7 +740,7 @@ export class Hud {
   }
 
   /** The mind ticked on the home screen: the player's pick, else their last choice, else the first one found. */
-  private selected(): string {
+  private selected(): string | null {
     return this.homeChoice ?? this.mind?.choice ?? this.firstFound;
   }
 
@@ -777,9 +797,9 @@ export class Hud {
     const about = `${formatPop(population(state))} habitants : ${rank.a}`;
     if (this.popChip.getAttribute('aria-label') !== about) this.popChip.setAttribute('aria-label', about);
     this.set(this.rankCard, rankHtml(state));
-    // The map is offered once there is a world to look at: a people that writes will soon send pioneers.
+    // The map is offered once there is a world to look at: something seen beyond their island, or people on the road.
     const realm = state.realm;
-    this.toMap.hidden = !(knows(state, 'writing') || realm.settlements.length > 0 || realm.parties.length > 0 || !!state.expedition);
+    this.toMap.hidden = !(realm.sight > 0 || realm.settlements.length > 0 || realm.parties.length > 0 || !!state.expedition);
     if (this.atlas.open) {
       if (this.toMap.hidden) this.atlas.close();
       else this.updateAtlas(state);
@@ -831,11 +851,7 @@ export class Hud {
                 quest.kind === 'colony' ? '' : ` · ${EFFECT_LABELS[quest.effect]}`
               }</small>${bar(quest.progress, quest.cost)}`,
             )
-          : knows(state, 'writing')
-            ? '🧭 L’Histoire a commencé : ils choisissent leur prochaine voie…'
-            : state.led
-              ? '💭 Ils cherchent leur propre voie…'
-              : '💡 Ils n’ont plus d’idées à creuser seuls. À toi de les guider !') + historyHtml(state),
+          : '💭 Ils cherchent leur propre voie…') + historyHtml(state),
     );
     if (held) this.research.querySelector<HTMLElement>('[data-know-open]')?.focus();
 
@@ -864,16 +880,12 @@ export class Hud {
     const locked: string[] = [];
     let hidden = 0;
 
-    const skills = [...SKILL_IDS].sort((a, b) => Number(SKILLS[b].revelation) - Number(SKILLS[a].revelation));
-    for (const id of skills) {
+    for (const id of SKILL_IDS) {
       const def = SKILLS[id];
       const status = skillStatus(state, id);
       if (status === 'known') continue;
       if (status === 'available') {
-        const alone = !def.revelation || knows(state, 'writing');
-        const tag = alone
-          ? `<span class="tag alone" title="Ils finiront par le trouver seuls. L’enseigner leur fait gagner du temps.">${state.research.id === id ? 'ils cherchent' : 'ils y viendront'}</span>`
-          : '<span class="tag" title="Ils ne le trouveront jamais seuls.">révélation</span>';
+        const tag = `<span class="tag alone" title="Ils finiront par le trouver seuls. L’enseigner leur fait gagner du temps.">${state.research.id === id ? 'ils cherchent' : 'ils y viendront'}</span>`;
         cards.push(
           `<div class="card"><header>${def.emoji} ${def.name}${tag}</header><p>${escapeHtml(def.desc)}</p>
            <p class="fact"><strong>${ERAS[def.era]} · ${escapeHtml(def.date)}</strong><br>${escapeHtml(def.fact)}${sourceLink(id)}</p>
@@ -909,7 +921,7 @@ export class Hud {
     return cards.join('') + locked.join('') + more;
   }
 
-  private providersHtml(mind: Mind, selected: string): string {
+  private providersHtml(mind: Mind, selected: string | null): string {
     const rows = mind.found.map((c) => {
       const first = c.models[0]?.id ?? '';
       const last = c.models[c.models.length - 1]?.id ?? '';
@@ -922,24 +934,19 @@ export class Hud {
         c.providerId === selected ? ' checked' : ''
       }><span><strong>🧠 ${escapeHtml(c.providerName)}</strong><small>${detail}</small></span></label>`;
     });
-    if (selected !== INSTINCT && !mind.found.some((c) => c.providerId === selected)) {
+    if (selected && !mind.found.some((c) => c.providerId === selected)) {
       rows.push(
         `<label class="provider down"><input type="radio" name="mind" value="${escapeHtml(selected)}" checked><span><strong>🧠 ${escapeHtml(
           providerName(selected),
         )}</strong><small>Ne répond pas pour l’instant. Le jeu se reconnectera tout seul à son retour.</small></span></label>`,
       );
     }
-    rows.push(
-      `<label class="provider"><input type="radio" name="mind" value="${INSTINCT}"${
-        selected === INSTINCT ? ' checked' : ''
-      }><span><strong>🌱 Sans LLM, à l’instinct</strong><small>Ils reconnaissent des mots-clés (« feu », « cueillir »…) et répondent par quelques phrases toutes faites.</small></span></label>`,
-    );
     return rows.join('');
   }
 
   /** What the game spent on the ticked mind, and what kind of account pays for it. */
-  private usageHtml(mind: Mind, selected: string): string {
-    if (selected === INSTINCT) return '<p class="note">Sans LLM, ton peuple ne consomme rien.</p>';
+  private usageHtml(mind: Mind, selected: string | null): string {
+    if (!selected) return '<p class="note">Aucun assistant choisi pour l’instant.</p>';
     const conn = mind.found.find((c) => c.providerId === selected);
     const subscription = PROVIDERS.find((p) => p.id === selected)?.kind === 'cli';
     const detail = (t: Tally): string => {
@@ -961,7 +968,7 @@ export class Hud {
       tile('Aujourd’hui', today, limit ? ` sur ${limit}` : ''),
       tile('Depuis le début', all),
       '</div>',
-      reached ? '<p class="warn">Limite du jour atteinte : ton peuple suit son instinct jusqu’à demain.</p>' : '',
+      reached ? '<p class="warn">Limite du jour atteinte : le monde attend jusqu’à demain. Relève la limite ci-dessous pour reprendre tout de suite.</p>' : '',
       subscription
         ? `<p class="note">Seule la part du jeu est comptée${
             all.cost ? ' ; le montant est sa valeur au tarif à l’usage, comprise dans l’abonnement' : ''
@@ -979,17 +986,39 @@ export class Hud {
     this.set(
       this.badge,
       conn && mind.capped
-        ? `🌱 Instinct · limite du jour atteinte`
+        ? `⏸ Limite du jour atteinte`
         : conn
         ? `🧠 ${escapeHtml(conn.providerName)} · ${mind.model ? MIND_STAGES[mind.stage] : 'l’esprit s’éveille…'}${mind.busy ? ' …' : ''}`
-        : mind.status === 'instinct'
-          ? '🌱 Instinct'
-          : mind.choice === null || mind.status === 'searching'
-            ? '🔎 Recherche d’un esprit…'
-            : `🌱 Instinct · ${escapeHtml(providerName(mind.choice))} ne répond pas`,
+        : mind.choice === null || mind.status === 'searching'
+          ? '🔎 Recherche d’un esprit…'
+          : `⏸ ${escapeHtml(providerName(mind.choice))} ne répond pas`,
     );
+    // In play, a world without its mind stands still, and says why.
+    const stalled = this.homeDialog.open || (mind.model && !mind.capped)
+      ? ''
+      : conn && mind.capped
+        ? '<strong>⏸ Limite du jour atteinte</strong><span>Ton peuple a pensé autant que tu le permets aujourd’hui. Le monde attend demain ; pour reprendre tout de suite, relève la limite dans Accueil › Paramètres › Consommation.</span>'
+        : conn
+          ? '<strong>⏸ L’esprit de ton peuple s’éveille…</strong><span>Le monde reprend dès qu’il répond.</span>'
+          : `<strong>⏸ ${mind.choice ? `${escapeHtml(providerName(mind.choice))} ne répond plus` : 'Aucun assistant'}</strong><span>Ton peuple ne vit pas sans son esprit : le monde attend son retour. Tu peux en choisir un autre dans Accueil › Paramètres.</span>`;
+    this.mindWait.hidden = !stalled;
+    this.set(this.mindWait, stalled);
     if (!this.homeDialog.open) return;
-    this.firstFound = mind.found[0]?.providerId ?? INSTINCT;
+    this.firstFound = mind.found[0]?.providerId ?? null;
+    // Nothing starts without a mind that answers.
+    const picked = this.selected();
+    const ready = mind.found.some((c) => c.providerId === picked);
+    el<HTMLButtonElement>('home-play').disabled = !ready;
+    el<HTMLButtonElement>('home-new').disabled = !ready;
+    this.homeNeed.hidden = ready;
+    this.set(
+      this.homeNeed,
+      mind.status === 'searching'
+        ? 'Recherche d’un assistant sur cette machine…'
+        : picked && mind.found.length
+          ? `${escapeHtml(providerName(picked))} ne répond pas. Attends son retour, ou choisis-en un autre dans Paramètres.`
+          : 'Petit Peuple a besoin d’un assistant (LLM) pour jouer : c’est lui qui fait penser ton peuple. Connecte Claude, ChatGPT ou GitHub Copilot par leur outil en ligne de commande, ou lance un serveur local (Ollama, LM Studio…) : le jeu le trouvera tout seul.',
+    );
     // Whatever appears while the player reads is offered at once, unless they already chose.
     this.set(this.homeProviders, this.providersHtml(mind, this.selected()));
     this.set(this.homeUsage, this.usageHtml(mind, this.selected()));
@@ -1001,7 +1030,7 @@ export class Hud {
         ? 'Recherche des abonnements et des serveurs présents sur cette machine…'
         : mind.found.length
           ? 'Détecté tout seul sur cette machine. Le jeu choisit ensuite lui-même le modèle et l’effort de réflexion, selon l’évolution de ta civilisation.'
-          : 'Rien trouvé pour l’instant. Le jeu reconnaît tout seul un abonnement Claude, ChatGPT ou GitHub Copilot déjà connecté par son outil en ligne de commande (<code>claude</code>, <code>codex</code>, <code>copilot</code>), ou un serveur local (Ollama, LM Studio, llama.cpp…). Il apparaîtra ici dès qu’il répond.',
+          : 'Rien trouvé pour l’instant, et le jeu ne se joue pas sans assistant. Il reconnaît tout seul un abonnement Claude, ChatGPT ou GitHub Copilot déjà connecté par son outil en ligne de commande (<code>claude</code>, <code>codex</code>, <code>copilot</code>), ou un serveur local (Ollama, LM Studio, llama.cpp…). Il apparaîtra ici dès qu’il répond.',
     );
   }
 }
@@ -1039,7 +1068,6 @@ export function colonyTip(state: GameState): string | null {
 
 /** What their history is made of right now, under the direction they pursue: their age, their sites, the daughter village. */
 function historyHtml(state: GameState): string {
-  if (!knows(state, 'writing')) return '';
   const parts: string[] = [];
   const stock = (have: number, need: number, glyph: string): string => `${Math.min(Math.floor(have), need)}/${need} ${glyph}`;
   for (const b of monuments(state)) {
@@ -1169,7 +1197,7 @@ function realmSummaryHtml(state: GameState): string {
 /** The creator's hand over the pioneers of the home village: where to go, and a blessing. */
 function steerHtml(state: GameState): string {
   const wish = state.realm.wish;
-  const can = knows(state, 'writing');
+  const can = steerable(state);
   const what = blessable(state);
   const rich = state.inspiration + 1e-9 >= BLESS_COST;
   const chips = SITE_KINDS.map(
@@ -1259,6 +1287,7 @@ function settlementHtml(state: GameState, d: Settlement): string {
     `<dt>Lieu</dt><dd>${d.local ? '🏝️ sur l’île du village' : `${site.emoji} ${escapeHtml(site.label)}`}</dd>`,
     `<dt>Échanges</dt><dd>${d.overseas ? '⛵ Une barque' : '🛒 Une caravane'} en rapporte ${escapeHtml(spec.gift)}, sauf en hiver</dd>`,
     '</dl>',
+    `<button type="button" class="primary" data-settlement="${d.id}">${d.local ? 'Voir le hameau dans le village' : 'Voir ce village sur la carte'}</button>`,
     factHtml(def),
   ].join('');
 }
@@ -1289,7 +1318,7 @@ function partyHtml(state: GameState, p: Party): string {
 function siteHtml(state: GameState, s: Site): string {
   const def = SITES[s.kind];
   const coming = state.realm.parties.find((p) => p.to === s.id && p.join === null);
-  const can = knows(state, 'writing');
+  const can = steerable(state);
   const wished = state.realm.wish === s.kind;
   const boats = s.kind !== 'island' || !!harbour(state);
   return [

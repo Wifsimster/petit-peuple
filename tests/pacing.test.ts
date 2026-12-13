@@ -12,7 +12,7 @@ import { PROFILE_IDS, median, milestones, report, simulateAll, type ProfileId, t
  *
  * Targets, for a player who teaches all they can pay for: fire around minutes 5–8, articulate speech
  * 15–20, the sanctuary 25–35, farming 45–60, writing 100–130. Someone who only answers prayers every few
- * minutes takes about half as long again; someone who only teaches revelations still gets there, later.
+ * minutes takes about twice as long; someone who only teaches the six great steps still gets there, later.
  */
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 const FULL = env.PACING_REPORT === '1';
@@ -80,7 +80,7 @@ describe.skipIf(FULL)('the pace of a game', () => {
   it('makes inspiration count: neither always full nor never enough', () => {
     for (const r of attentive) {
       expect(r.inspiration.cappedSeconds / (r.minutes * 60)).toBeLessThan(0.25);
-      // Every single thing can be paid for, and the dearest is the last revelation.
+      // Every single thing can be paid for, and the dearest is writing.
       expect(r.inspiration.spent).toBeGreaterThan(900);
       expect(r.inspiration.earned).toBeLessThan(3000);
     }
@@ -97,13 +97,13 @@ describe.skipIf(FULL)('the pace of a game', () => {
     }
   });
 
-  it('a casual creator, who only answers prayers every few minutes, takes about half as long again', () => {
+  it('a casual creator, who only answers prayers every few minutes, takes longer', () => {
     const [r] = simulateAll('casual', [1], { minutes: 260, afterWriting: 0 }) as [RunStats];
     expect(r.learnt.writing).toBeDefined();
     expect(r.learnt.writing!).toBeGreaterThan(writing * 1.2);
     expect(r.learnt.writing!).toBeLessThan(writing * 2.2);
-    // The village really does stop at ten, then at twenty-four, and says so; each wait ends within a few visits.
-    for (const id of ['grow_farming', 'grow_writing']) {
+    // The village really does stop at ten, and says so; the wait ends within a few visits.
+    for (const id of ['grow_farming']) {
       expect(r.prayers[id] ?? 0, id).toBeGreaterThan(30);
       expect(r.prayers[id] ?? 0, id).toBeLessThan(20 * 60);
     }
@@ -113,7 +113,7 @@ describe.skipIf(FULL)('the pace of a game', () => {
     expect(r.minMood).toBeGreaterThan(40);
   });
 
-  it('a creator who only teaches revelations still sees them write, later', () => {
+  it('a creator who only teaches the great steps still sees them write, later', () => {
     const runs = simulateAll('revelations', [2], { minutes: 280, afterWriting: 0 });
     for (const r of runs) {
       expect(r.learnt.writing).toBeDefined();

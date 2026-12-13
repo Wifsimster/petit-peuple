@@ -40,9 +40,9 @@ import type {
 import { findPath, idx, inBounds, tileAt, walkable } from './world';
 
 /**
- * History: what the people do once they write and the record of the first
- * ages has nothing left to teach them. They then lead (through the LLM, or the
- * game's own lists): inventions as before, but also buildings of their own
+ * History: what the people undertake of their own, from the first day. They
+ * lead (through the LLM, or the game's own lists when it stays silent):
+ * inventions, but also buildings of their own
  * that are really built, customs, a chronicle they keep themselves, and a
  * daughter village.
  *
@@ -148,18 +148,13 @@ export function monumentSite(state: GameState, shape: MonumentShape): { x: numbe
   return { x: last % state.w, y: Math.floor(last / state.w) };
 }
 
-/** How far they have come since writing: what the price of the next direction and the name of their age follow. */
+/** How much they have undertaken of their own: what the price of the next direction and the name of their age follow. */
 export function historyWeight(state: GameState): number {
   let n = state.inventions.length + state.works.length + monuments(state).length;
   // A custom of their own is a smaller step than an invention; the creator's whispers are paid for otherwise.
   for (const c of state.customs) if (c.by !== 'creator') n += 0.5;
   if (state.realm.settlements.length || state.realm.parties.length || state.expedition) n += 1;
   return n;
-}
-
-/** The same, counted from the day they learnt to write: what they undertook before belongs to their prehistory. */
-export function sinceDawn(state: GameState): number {
-  return Math.max(0, historyWeight(state) - (state.civ.dawn ?? 0));
 }
 
 /** True when something of theirs already bears this name (lower case). */
@@ -196,7 +191,7 @@ export function planDirection(state: GameState, idea: Direction): DirectionPlan 
   const effect: EffectKind = (EFFECTS as readonly unknown[]).includes(idea.effect) ? idea.effect : 'ideas';
   let kind: DirectionKind = DIRECTION_KINDS.includes(idea.kind as DirectionKind) ? (idea.kind as DirectionKind) : 'invention';
   // Whoever cannot raise a hut yet does not raise a tower: the idea is kept, as something they work out.
-  if (kind === 'building' && !knows(state, 'shelter') && !knows(state, 'writing')) kind = 'invention';
+  if (kind === 'building' && !knows(state, 'shelter')) kind = 'invention';
   const share = IDEA_SHARE[kind];
   if (kind === 'building') {
     let shape = isShape(idea.shape) ? idea.shape : DEFAULT_SHAPE[effect];
@@ -327,7 +322,7 @@ export function fallbackIdeas(state: GameState): Direction[] {
   const add = (idea: Proposal | null, kind: DirectionKind): void => {
     if (idea) out.push({ ...idea, kind, by: 'game' });
   };
-  const done = Math.floor(sinceDawn(state));
+  const done = Math.floor(historyWeight(state));
   // The game's own list only dreams up the first daughter village: afterwards pioneers leave by themselves when the place is cramped.
   if (done >= COLONY_AFTER && !state.realm.settlements.length && colonyReady(state)) {
     const pool = FALLBACK_COLONIES.filter((c) => !taken(c.name));
@@ -364,9 +359,9 @@ const ANNAL_LENGTH = 240;
 /** Times an entry may be handed to the LLM before its plain fact is left as it is. */
 const ANNAL_TRIES = 2;
 
-/** The ages of their history, by what they have undertaken since writing. */
+/** The ages of their history, by what they have undertaken of their own. */
 export const HISTORY_AGES: ReadonlyArray<{ from: number; name: string }> = [
-  { from: 0, name: 'le temps des premiers écrits' },
+  { from: 0, name: 'le temps des commencements' },
   { from: 3, name: 'l’âge des inventeurs' },
   { from: 7, name: 'l’âge des bâtisseurs' },
   { from: 12, name: 'l’âge des cités' },
@@ -379,7 +374,14 @@ const tidy = (text: string, max: number): string => {
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 };
 
-/** Adds a line to their annals. Nothing is written before they can write. */
+/** The first line of their annals says when they began. */
+function openAnnals(state: GameState): void {
+  if (state.chronicle.length || !knows(state, 'writing')) return;
+  const opening = `${state.people?.name ?? 'Le peuple'} sait écrire. Ce jour-là commencent ses annales, pour que rien ne se perde plus.`;
+  state.chronicle.push({ id: state.nextId++, time: state.time, kind: 'age', fact: tidy(opening, FACT_LENGTH) });
+}
+
+/** Adds a line to their annals. Keeping annals is what writing is for: nothing is written before they can write. */
 export function chronicle(state: GameState, kind: AnnalKind, fact: string): void {
   if (!knows(state, 'writing')) return;
   state.chronicle.push({ id: state.nextId++, time: state.time, kind, fact: tidy(fact, FACT_LENGTH) });
@@ -641,12 +643,12 @@ function destination(state: GameState): { local: ColonySite } | { far: Target } 
 }
 
 /**
- * True when pioneers may be decided upon: they write, they are many, they can
+ * True when pioneers may be decided upon: they are many, they can
  * keep stores, the last ones left long enough ago, and there are both people
  * free to go and somewhere to go.
  */
 export function colonyReady(state: GameState): boolean {
-  if (state.expedition || !knows(state, 'writing') || homeParty(state)) return false;
+  if (state.expedition || homeParty(state)) return false;
   if (state.time - state.realm.lastDeparture < PIONEER_GAP) return false;
   if (state.settlers.length < COLONY_MIN_POP) return false;
   if (state.stock.food < state.settlers.length * COLONY_KEEP_FOOD) return false;
@@ -915,18 +917,16 @@ function tickTrade(state: GameState, events: GameEvent[]): void {
 
 // --------------------------------------------------------------------- tick
 
-/** Once a simulated second, from the simulation's slow tick. Does nothing before writing. */
+/** Once a simulated second, from the simulation's slow tick: their history runs from the first day. */
 export function tickHistory(state: GameState, events: GameEvent[]): void {
-  if (!knows(state, 'writing')) return;
   if (state.era < 0) {
-    // The first line of their annals; an older save that already writes starts keeping them here.
     state.era = 0;
-    if (state.civ.dawn === undefined) state.civ.dawn = historyWeight(state);
     state.seasonMark = seasonIndex(state);
     state.passingMark = state.lastPassing;
-    chronicle(state, 'age', `${state.people?.name ?? 'Le peuple'} sait écrire. Ce jour-là commencent ses annales, pour que rien ne se perde plus.`);
   }
-  const era = eraOf(sinceDawn(state));
+  // The day they learn to write, their annals open, whatever happens next.
+  openAnnals(state);
+  const era = eraOf(historyWeight(state));
   if (era > state.era) {
     state.era = era;
     const name = (HISTORY_AGES[era] as { name: string }).name;

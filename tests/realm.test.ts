@@ -187,6 +187,8 @@ describe('the ladder of ranks', () => {
 
   it('is climbed one step at a time: people are not enough, each rank also asks for something', () => {
     const state = createGame(3);
+    // No rank asks for writing; they write here so that their annals can be read at the end.
+    state.known.push('writing');
     const events: GameEvent[] = [];
     expect(state.rank).toBe(0);
     for (let r = 1; r <= LAST_RANK; r++) {
@@ -213,7 +215,7 @@ describe('the ladder of ranks', () => {
     }
     expect(missingNeeds(state)).toEqual([]);
     expect(popCap(state)).toBe(POP_MAX);
-    // Their annals remember every step they took once they could write.
+    // Their annals remember every step they took from the borough on.
     expect(state.chronicle.filter((a) => a.kind === 'rank').length).toBe(LAST_RANK - VILLAGE);
     // Never a step down, whatever happens to the headcount.
     state.crowd = 0;
@@ -271,17 +273,18 @@ describe('the ladder of ranks', () => {
 });
 
 describe('a population larger than the settlers on screen', () => {
-  it('is exactly the visible settlers while the place is small, and before they write', () => {
+  it('is exactly the visible settlers while the place is small, with or without writing', () => {
     const state = createGame(8);
     expect(population(state)).toBe(2);
     play(state, 120);
     expect(state.crowd).toBe(0);
     expect(population(state)).toBe(state.settlers.length);
+    // A village grows beyond the faces on screen whether it writes or not.
     const noWriting = town();
     noWriting.known = noWriting.known.filter((id) => id !== 'writing');
     play(noWriting, 120);
-    expect(noWriting.crowd).toBe(0);
-    expect(crowdGrowth(noWriting)).toBe(0);
+    expect(noWriting.rank).toBeGreaterThanOrEqual(VILLAGE);
+    expect(crowdGrowth(noWriting)).toBeGreaterThan(0);
   });
 
   it('grows beyond the visible cap once they write, as fast as the village does well', () => {
