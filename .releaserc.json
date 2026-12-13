@@ -8,10 +8,12 @@
       "@semantic-release/github",
       {
         "assets": [
-          { "path": "release/PetitPeuple-x64.msi", "label": "1. Installeur Windows pour presque tous les PC (Intel ou AMD) - PetitPeuple-x64.msi" },
-          { "path": "release/PetitPeuple-arm64.msi", "label": "3. Installeur Windows ARM64, seulement pour les PC Snapdragon - PetitPeuple-arm64.msi" },
-          { "path": "release/PetitPeuple-win-x64.zip", "label": "2. Version portable sans installation (Intel ou AMD) - PetitPeuple-win-x64.zip" },
-          { "path": "release/PetitPeuple-win-arm64.zip", "label": "4. Version portable ARM64, seulement pour les PC Snapdragon - PetitPeuple-win-arm64.zip" }
+          { "path": "release/PetitPeuple-x64.exe", "label": "1. Jouer tout de suite : un seul fichier, sans installation (PC Intel ou AMD) - PetitPeuple-x64.exe" },
+          { "path": "release/PetitPeuple-x64.msi", "label": "2. Installeur Windows avec raccourcis (PC Intel ou AMD) - PetitPeuple-x64.msi" },
+          { "path": "release/PetitPeuple-arm64.exe", "label": "5. Un seul fichier, pour les PC Snapdragon (ARM64) - PetitPeuple-arm64.exe" },
+          { "path": "release/PetitPeuple-arm64.msi", "label": "6. Installeur ARM64, seulement pour les PC Snapdragon - PetitPeuple-arm64.msi" },
+          { "path": "release/PetitPeuple-win-x64.zip", "label": "3. Version portable en dossier (Intel ou AMD) - PetitPeuple-win-x64.zip" },
+          { "path": "release/PetitPeuple-win-arm64.zip", "label": "7. Version portable ARM64, seulement pour les PC Snapdragon - PetitPeuple-win-arm64.zip" }
         ]
       }
     ]

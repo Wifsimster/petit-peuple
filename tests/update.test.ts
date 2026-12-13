@@ -35,6 +35,10 @@ describe('self-update decisions', () => {
     expect(pickAsset(release, 'msi', 'x64')?.name).toBe('PetitPeuple-x64.msi');
     expect(pickAsset(release, 'zip', 'arm64')?.name).toBe('PetitPeuple-win-arm64.zip');
     expect(pickAsset(release, 'msi', 'arm64')).toBeNull();
+    // The single executable replaces itself with the executable of the same processor.
+    expect(pickAsset(release, 'exe', 'x64')).toBeNull();
+    const withExe = readRelease(feed({ assets: [{ name: 'PetitPeuple-x64.exe', browser_download_url: `${BASE}PetitPeuple-x64.exe`, digest: `sha256:${HASH}` }] }))!;
+    expect(pickAsset(withExe, 'exe', 'x64')?.name).toBe('PetitPeuple-x64.exe');
   });
 
   it('updates to a newer release', () => {

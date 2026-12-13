@@ -3,7 +3,7 @@
 # starts it again. Written for Windows PowerShell 5.1, the one every Windows has.
 param(
   [int] $Wait = 0,
-  [Parameter(Mandatory = $true)] [ValidateSet('msi', 'zip')] [string] $Kind,
+  [Parameter(Mandatory = $true)] [ValidateSet('msi', 'zip', 'exe')] [string] $Kind,
   [Parameter(Mandatory = $true)] [string] $Package,
   [Parameter(Mandatory = $true)] [string] $Target,
   [string] $Arch = 'x64',
@@ -21,6 +21,14 @@ try {
     # /passive shows a progress bar and lets Windows ask for administrator rights.
     $setup = Start-Process msiexec -ArgumentList '/i', "`"$Package`"", '/passive', '/norestart' -Wait -PassThru
     $code = $setup.ExitCode
+  } elseif ($Kind -eq 'exe') {
+    # A running program cannot be overwritten, but it is gone by now: keep it aside until the new one is in place.
+    $old = "$Target.old"
+    if (Test-Path $old) { Remove-Item -Force $old }
+    Move-Item -Force $Target $old
+    try { Copy-Item -Force $Package $Target } catch { Move-Item -Force $old $Target; throw }
+    Unblock-File $Target
+    Remove-Item -Force $old
   } else {
     $unpacked = Join-Path (Split-Path -Parent $Package) 'unpacked'
     Expand-Archive -LiteralPath $Package -DestinationPath $unpacked -Force
@@ -42,7 +50,11 @@ try {
 if (-not $NoStart) {
   # Whatever happened, the player asked to play: start what is installed, without checking again.
   $env:NO_UPDATE = '1'
-  $launcher = Join-Path $Target 'Petit Peuple.cmd'
-  if (Test-Path $launcher) { Start-Process -FilePath $launcher -WorkingDirectory $Target -WindowStyle Minimized }
+  if ($Kind -eq 'exe') {
+    if (Test-Path $Target) { Start-Process -FilePath $Target -WorkingDirectory (Split-Path -Parent $Target) -WindowStyle Minimized }
+  } else {
+    $launcher = Join-Path $Target 'Petit Peuple.cmd'
+    if (Test-Path $launcher) { Start-Process -FilePath $launcher -WorkingDirectory $Target -WindowStyle Minimized }
+  }
 }
 exit $code

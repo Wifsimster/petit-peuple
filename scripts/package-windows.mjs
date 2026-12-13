@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFi
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
+import { makeExe } from './make-exe.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const arch = process.argv[2] === 'arm64' ? 'arm64' : 'x64';
@@ -187,3 +188,7 @@ end.writeUInt32LE(offset, 16);
 const zip = join(root, 'release', `${name}.zip`);
 writeFileSync(zip, Buffer.concat([...parts, directory, end]));
 console.log(`${zip} (${(statSync(zip).size / 1e6).toFixed(1)} Mo), Node ${version} win-${arch}`);
+
+// The same game as a single file to double-click: nothing to unzip, nothing to install.
+const exe = await makeExe({ node: join(out, 'node.exe'), out: join(root, 'release', `PetitPeuple-${arch}.exe`), version: release, arch, windows: true });
+console.log(`${exe} (${(statSync(exe).size / 1e6).toFixed(1)} Mo)`);

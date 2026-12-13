@@ -1,9 +1,8 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { accessSync, constants, copyFileSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 /**
  * Self-update of the Windows package, run once at launch before the game is
@@ -42,7 +41,19 @@ export interface Release {
   assets: Asset[];
 }
 
-export type Kind = 'msi' | 'zip';
+export type Kind = 'msi' | 'zip' | 'exe';
+
+/** What a copy of the game needs to say in order to update itself. */
+export interface UpdateSource {
+  installed: Installed;
+  kind: Kind;
+  /** What gets replaced: the game's folder, or the executable itself. */
+  target: string;
+  /** False when the target cannot be written by this user: the new version is then only announced. */
+  writable: boolean;
+  /** The text of update.ps1. */
+  script: () => string;
+}
 
 /** `1.2.3` or `v1.2.3` as three numbers; null for anything else (pre-releases included). */
 export function parseVersion(text: string): [number, number, number] | null {
@@ -79,7 +90,7 @@ export function readRelease(json: unknown): Release | null {
 
 /** The release file that replaces this install: the MSI for an MSI install, the zip otherwise. */
 export function pickAsset(release: Release, kind: Kind, arch: string): Asset | null {
-  const name = kind === 'msi' ? `PetitPeuple-${arch}.msi` : `PetitPeuple-win-${arch}.zip`;
+  const name = kind === 'msi' ? `PetitPeuple-${arch}.msi` : kind === 'exe' ? `PetitPeuple-${arch}.exe` : `PetitPeuple-win-${arch}.zip`;
   return release.assets.find((a) => a.name === name) ?? null;
 }
 
@@ -133,21 +144,30 @@ function writable(dir: string): boolean {
   }
 }
 
+/** A game installed as a folder: the MSI replaces it under Program Files, the zip anywhere the player can write. */
+export function folderSource(root: string): UpdateSource | null {
+  const installed = installedAt(root);
+  if (!installed) return null; // a development checkout or a hand-made package
+  const free = writable(root);
+  return { installed, kind: free ? 'zip' : 'msi', target: root, writable: true, script: () => readFileSync(join(root, 'server', 'update.ps1'), 'utf8') };
+}
+
+/** The game as one executable: the file replaces itself, when its folder lets it. */
+export function exeSource(installed: Installed, script: string): UpdateSource {
+  return { installed, kind: 'exe', target: process.execPath, writable: writable(dirname(process.execPath)), script: () => script };
+}
+
 /**
  * Checks for a newer release and, when there is one, starts its installation.
  * Returns true when the caller must exit at once so that the files can be replaced.
  */
-export async function autoUpdate(): Promise<boolean> {
+export async function autoUpdate(source: UpdateSource): Promise<boolean> {
   if (process.platform !== 'win32' || process.env.NO_UPDATE === '1') return false;
-  const root = fileURLToPath(new URL('..', import.meta.url));
-  const installed = installedAt(root);
-  if (!installed) return false; // a development checkout or a hand-made package
+  const { installed, kind } = source;
   try {
     const stateDir = join(process.env.LOCALAPPDATA ?? tmpdir(), 'PetitPeuple');
     const stateFile = join(stateDir, 'update.json');
     const tried = (readJson(stateFile) as { tried?: unknown } | null)?.tried;
-    // Program Files cannot be written without elevation: only the MSI can update an MSI install.
-    const kind: Kind = writable(root) ? 'zip' : 'msi';
 
     const answer = await fetch(FEED, {
       headers: { accept: 'application/vnd.github+json', 'user-agent': 'petit-peuple-updater' },
@@ -156,7 +176,7 @@ export async function autoUpdate(): Promise<boolean> {
     if (!answer.ok) return false;
     const plan = decide(installed, await answer.json(), kind, typeof tried === 'string' ? tried : null);
     if (plan.action === 'none') return false;
-    if (plan.action === 'tell' || !plan.asset || !plan.release) {
+    if (plan.action === 'tell' || !plan.asset || !plan.release || !source.writable) {
       console.log(`Une version ${plan.release?.version ?? 'plus récente'} existe : ${PAGE}`);
       return false;
     }
@@ -176,13 +196,13 @@ export async function autoUpdate(): Promise<boolean> {
     writeFileSync(file, data);
     // The script runs from the temporary folder: its own copy in the game is about to be replaced.
     const script = join(work, 'update.ps1');
-    copyFileSync(join(root, 'server', 'update.ps1'), script);
+    writeFileSync(script, source.script());
     mkdirSync(stateDir, { recursive: true });
     writeFileSync(stateFile, JSON.stringify({ tried: release.version }));
 
     const child = spawn(
       'powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Wait', String(process.pid), '-Kind', kind, '-Package', file, '-Target', root.replace(/[\\/]+$/, ''), '-Arch', installed.arch],
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Wait', String(process.pid), '-Kind', kind, '-Package', file, '-Target', source.target.replace(/[\\/]+$/, ''), '-Arch', installed.arch],
       { detached: true, stdio: 'ignore', windowsHide: true },
     );
     child.on('error', () => {});
