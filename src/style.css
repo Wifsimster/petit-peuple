@@ -44,6 +44,18 @@ h2 { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; colo
   .top-group { flex-wrap: wrap; }
   .chips { flex-wrap: wrap; }
 }
+
+/* Keep the whole action bar inside one line on standard laptop and desktop
+   widths. Labels are redundant when the icons and tooltips already identify
+   the action, and removing them avoids a clipped last chip. */
+@media (min-width: 761px) and (max-width: 1500px) {
+  #top { gap: 8px; }
+  #to-map .wide, #to-knowledge .wide, #to-civ .wide, #to-home .wide { display: none; }
+  #to-shrine, #llm-badge { max-width: 8.5em; }
+  .brand { max-width: 12em; }
+  .chip { padding-inline: 9px; }
+  .segmented button { padding-inline: 9px; }
+}
 .chip {
   background: var(--paper); border: 1.5px solid var(--line); border-radius: 999px;
   padding: 5px 11px; font-size: 0.88rem; font-weight: 600; white-space: nowrap;
