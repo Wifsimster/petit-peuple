@@ -62,6 +62,13 @@ export function deserialize(json: string): GameState | null {
   backfillHistory(state);
   backfillCiv(state);
   backfillDoom(state);
+  // A world from before the fog of war has long been walked from end to end.
+  if (!Array.isArray(state.seen) || state.seen.length !== state.tiles.length) {
+    state.seen = state.tiles.map(() => 1);
+    state.mapped = true;
+  }
+  state.mapped = state.mapped === true;
+  state.fog = state.mapped ? 0 : state.tiles.reduce((n, t, i) => n + (t.terrain !== 'water' && !state.seen[i] ? 1 : 0), 0);
   // A save from a build with other content must not carry unknown ids around.
   state.known = state.known.filter((id): id is SkillId => (SKILL_IDS as readonly string[]).includes(id));
   state.tools = state.tools.filter((id): id is ToolId => (TOOL_IDS as readonly string[]).includes(id));

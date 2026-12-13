@@ -206,7 +206,7 @@ export function perish(state: GameState, s: Settler, cause: DeathCause, events: 
   const partner = partnerOf(state, s);
   if (partner) family.add(partner);
   state.settlers.splice(at, 1);
-  state.ancestors.push({ name: s.name, time: state.time, tunic: s.look.tunic });
+  state.ancestors.push({ name: s.name, time: state.time, tunic: s.look.tunic, cause });
   if (state.ancestors.length > 24) state.ancestors.splice(0, state.ancestors.length - 24);
   state.doom.toll[cause] = (state.doom.toll[cause] ?? 0) + 1;
   for (const o of state.settlers) {

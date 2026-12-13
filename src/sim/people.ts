@@ -137,7 +137,7 @@ export interface DreamDef {
  * draws them to what they love, and makes them happy the day it comes true.
  */
 export const DREAMS: Record<DreamId, DreamDef> = {
-  explorer: { label: 'Rêve d’horizons', emoji: '🧭', desc: 'Veut voir ce qu’il y a derrière la colline, puis derrière la suivante.', goal: 'Partir en exploration et en revenir.', memory: 'A vu de ses yeux des terres que nul ne connaissait' },
+  explorer: { label: 'Rêve d’horizons', emoji: '🧭', desc: 'Veut voir ce qu’il y a derrière la colline, puis derrière la suivante.', goal: 'Découvrir de ses yeux des terres que nul n’avait vues.', memory: 'A vu de ses yeux des terres que nul ne connaissait' },
   builder: { label: 'Rêve de bâtir', emoji: '🏗️', desc: 'Voudrait laisser derrière soi quelque chose qui tienne debout.', goal: 'Devenir bâtisseur du village.', memory: 'Ses mains ont bâti ce que le village habite' },
   sage: { label: 'Rêve de comprendre', emoji: '📚', desc: 'Se demande pourquoi, pour tout, tout le temps.', goal: 'Voir son peuple apprendre à écrire.', memory: 'A vu ses pensées tenir dans des signes' },
   parent: { label: 'Rêve d’une grande famille', emoji: '👶', desc: 'S’imagine déjà entouré de petits qui courent partout.', goal: 'Avoir un enfant.', memory: 'Sa maison est pleine de rires d’enfant' },
@@ -158,7 +158,10 @@ export function dreamOf(seed: number, id: number): DreamId {
   return DREAM_IDS[(h >>> 0) % DREAM_IDS.length] as DreamId;
 }
 
-/** Whether life has given a settler what they longed for. Exploring is granted by whoever sends them out. */
+/** Tiles someone must have been the first to see for their dream of horizons to come true. */
+export const EXPLORER_TILES = 60;
+
+/** Whether life has given a settler what they longed for. */
 export function dreamCameTrue(state: GameState, s: Settler): boolean {
   switch (s.dream) {
     case 'builder':
@@ -175,6 +178,8 @@ export function dreamCameTrue(state: GameState, s: Settler): boolean {
       return state.known.includes('writing');
     case 'singer':
       return state.known.includes('storytelling');
+    case 'explorer':
+      return (s.scouted ?? 0) >= EXPLORER_TILES;
     default:
       return false;
   }
@@ -346,6 +351,7 @@ export function backfillSettler(s: Settler, seed = 0): void {
   if (!(s.trait in TRAITS)) s.trait = TRAIT_IDS[Math.abs(s.id | 0) % TRAIT_IDS.length] as TraitId;
   if (!(s.dream in DREAMS)) s.dream = dreamOf(seed, s.id);
   if (s.fulfilled !== true) delete s.fulfilled;
+  if (typeof s.scouted !== 'number' || !(s.scouted > 0)) delete s.scouted;
   const work = emptyWork();
   if (s.work && typeof s.work === 'object') {
     for (const kind of WORK_KINDS) if (Number.isFinite(s.work[kind])) work[kind] = s.work[kind];

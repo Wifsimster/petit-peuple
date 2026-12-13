@@ -195,3 +195,56 @@ describe('the memory of the worlds', () => {
     expect(parseEpitaph('rien')).toBeNull();
   });
 });
+
+describe('the fog of war', () => {
+  it('hides the island but for the clearing they woke up in', async () => {
+    const { START_SIGHT } = await import('../src/sim/sim');
+    const state = createGame(14);
+    const land = state.tiles.filter((t) => t.terrain !== 'water').length;
+    expect(state.mapped).toBe(false);
+    expect(state.seen[state.camp.y * state.w + state.camp.x]).toBe(1);
+    expect(state.seen[0]).toBe(0);
+    expect(state.fog).toBeGreaterThan(land / 2);
+    expect(state.seen.filter(Boolean).length).toBeLessThan((2 * START_SIGHT + 1) ** 2);
+    expect(state.fog).toBe(state.tiles.filter((t, i) => t.terrain !== 'water' && !state.seen[i]).length);
+  });
+
+  it('lifts as they walk, sends the curious to look, and ends with the whole island known', async () => {
+    const { reveal } = await import('../src/sim/sim');
+    const { EXPLORER_TILES } = await import('../src/sim/people');
+    const state = createGame(14);
+    state.inspiration = 1e6;
+    for (const id of ['forage', 'gather_wood', 'gather_stone', 'stone_tools', 'fire'] as const) teach(state, id, []);
+    const scout = state.settlers[0]!;
+    scout.dream = 'explorer';
+    const before = state.fog;
+    for (let i = 0; i < 6 * DAY_LENGTH * 10 && !scout.fulfilled; i++) {
+      step(state, 0.1, []);
+      for (const s of state.settlers) s.hunger = 80;
+    }
+    expect(state.fog).toBeLessThan(before);
+    expect(scout.scouted).toBeGreaterThanOrEqual(EXPLORER_TILES);
+    expect(scout.fulfilled).toBe(true);
+    // Nothing unseen is ever walked to for its berries.
+    expect(state.settlers.every((s) => s.task.kind !== 'gather' || state.seen[s.task.ty * state.w + s.task.tx] === 1)).toBe(true);
+    // The last corner seen: the island is theirs.
+    reveal(state, 20, 20, 60);
+    expect(state.fog).toBe(0);
+    step(state, 1.1, []);
+    expect(state.mapped).toBe(true);
+    expect(state.log.some((l) => l.text.includes('fait le tour de leur île'))).toBe(true);
+    const back = deserialize(serialize(state))!;
+    expect(back.mapped).toBe(true);
+    expect(back.fog).toBe(0);
+  });
+
+  it('leaves an older world as it was: walked from end to end', () => {
+    const raw = JSON.parse(serialize(createGame(14))) as Record<string, unknown>;
+    delete raw.seen;
+    delete raw.fog;
+    delete raw.mapped;
+    const back = deserialize(JSON.stringify(raw))!;
+    expect(back.mapped).toBe(true);
+    expect(back.seen.every((v) => v === 1)).toBe(true);
+  });
+});

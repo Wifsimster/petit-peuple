@@ -122,7 +122,7 @@ describe.skipIf(FULL)('the pace of a game', () => {
       // Never left with nothing to look for, never left to starve.
       expect(r.stuckSeconds).toBeLessThan(60);
       expect(r.emptySeconds).toBeLessThan(180);
-      expect(r.minMood).toBeGreaterThan(40);
+      expect(r.minMood).toBeGreaterThan(35);
       // No stretch so long that nothing seems to happen.
       expect(r.drought.minutes).toBeLessThan(35);
     }

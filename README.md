@@ -43,6 +43,7 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 ## Ce que tu y trouves
 
 - 🗿 **32 savoirs tirés de l'archéologie**, du Paléolithique à l'âge du bronze, que le peuple apprend dans l'ordre qu'il veut. Chaque carte donne sa date, le fait qui la fonde et sa source.
+- 🌫️ **Une île à découvrir** : tout est sous les nuages au premier jour, et certains colons ne rêvent que d'aller voir plus loin.
 - 🕯️ **Un peuple peut mourir** : faim, froid, épidémie, famine, incendie, pillards, guerre… Et **le jeu s'en souvient** : chaque peuple disparu laisse ses leçons au suivant.
 - 💭 **Des colons qui ont chacun leur caractère et leur rêve** : voir l'horizon, bâtir, comprendre, fonder une famille…
 - 🧠 **Un peuple qui te répond.** Le jeu détecte tout seul un assistant déjà connecté sur ta machine (Claude, Codex, GitHub Copilot, Ollama, LM Studio…), sans clé d'API. Sans assistant, il joue « à l'instinct ».

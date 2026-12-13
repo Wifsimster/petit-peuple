@@ -227,6 +227,20 @@ Les axes sont un **portrait**, pas une route à suivre : il n'y a ni étape impo
 - **Le créateur** peut attirer leur regard vers un axe (20 ✨), dès le premier jour. Ils restent libres.
 - **Sans LLM**, le jeu puise dans 96 étapes datées et sourcées de notre histoire (`src/sim/axes.ts`).
 
+## Le brouillard et les explorateurs
+
+Au premier jour, le peuple ne connaît que la clairière où il s'est éveillé : le reste de l'île est
+sous les nuages (`state.seen`, `tickFog` et `startExplore` dans `src/sim/sim.ts`).
+
+- Chacun voit à trois cases autour de lui ; ce qui n'a jamais été vu ne peut pas être exploité.
+- Quand il manque quelque chose que personne n'a encore trouvé, quelqu'un part voir plus loin.
+- Les **curieux** et ceux qui **rêvent d'horizons** y vont d'eux-mêmes, travail ou pas, et voient
+  plus loin (quatre cases). Avoir découvert soixante cases réalise ce rêve.
+- Le jour où tout est vu, le journal le dit et le brouillard disparaît. Les mondes d'avant cette
+  version sont considérés comme déjà parcourus.
+
+![Le brouillard au premier jour](brouillard.png)
+
 ## Un monde qui peut tuer
 
 Le monde n'est plus seulement doux : un peuple peut **s'effondrer et s'éteindre** (`src/sim/doom.ts`).

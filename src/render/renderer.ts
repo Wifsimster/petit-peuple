@@ -2405,6 +2405,56 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
+  private fog: HTMLCanvasElement | null = null;
+  private fogKey = '';
+
+  /**
+   * The fog of war: a bank of clouds over every tile nobody has seen. It is
+   * painted once for each state of the fog and blitted over the scene, with a
+   * slow drift so that it reads as weather and not as a hole in the map.
+   */
+  private drawFog(state: GameState, t: number): void {
+    if (state.mapped || !this.ground) return;
+    const key = `${state.fog}|${state.seed}|${state.seen.length}`;
+    if (!this.fog || key !== this.fogKey) {
+      const canvas = this.fog ?? document.createElement('canvas');
+      canvas.width = this.ground.width;
+      canvas.height = this.ground.height;
+      const g = canvas.getContext('2d');
+      if (!g) return;
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      const ox = (state.h * TW) / 2;
+      const oy = TH + SKY_ROOM;
+      // Two passes: the body of the bank, then lighter crests on top.
+      for (const pass of [0, 1]) {
+        for (let i = 0; i < state.seen.length; i++) {
+          if (state.seen[i]) continue;
+          const x = i % state.w;
+          const y = (i - x) / state.w;
+          const h = hash(x + 11, y + 5);
+          const sx = toScreenX(x, y) + ox;
+          const sy = toScreenY(x, y) + oy;
+          g.beginPath();
+          if (pass === 0) {
+            g.fillStyle = '#dfe8ef';
+            g.ellipse(sx, sy, TW * 0.72, TH * 0.95, 0, 0, Math.PI * 2);
+          } else {
+            g.fillStyle = h > 0.5 ? 'rgba(255, 255, 255, 0.75)' : 'rgba(241, 246, 250, 0.7)';
+            g.ellipse(sx + (h - 0.5) * 22, sy - 7 - h * 6, TW * (0.3 + h * 0.18), TH * (0.36 + h * 0.2), 0, 0, Math.PI * 2);
+          }
+          g.fill();
+        }
+      }
+      this.fog = canvas;
+      this.fogKey = key;
+    }
+    const ctx = this.ctx;
+    const drift = Math.sin(t * 0.25) * 3;
+    ctx.globalAlpha = 0.97;
+    ctx.drawImage(this.fog, -(state.h * TW) / 2 + drift, -TH - SKY_ROOM + Math.cos(t * 0.2) * 1.5);
+    ctx.globalAlpha = 1;
+  }
+
   draw(state: GameState, dt: number): void {
     this.t += dt;
     const t = this.t;
@@ -2511,7 +2561,8 @@ export class Renderer {
 
     for (let i = 0; i < state.tiles.length; i++) {
       const node = (state.tiles[i] as Tile).node;
-      if (!node) continue;
+      // What nobody has seen stays under the clouds.
+      if (!node || !state.seen[i]) continue;
       const x = i % state.w;
       const y = (i - x) / state.w;
       const h = hash(x + 3, y + 7);
@@ -2626,6 +2677,7 @@ export class Renderer {
       item.draw();
       ctx.restore();
     }
+    this.drawFog(state, t);
 
     // The sky's own events: a rainbow over the island, the light of a dry spell, of a frost, of a storm.
     if (happening?.kind === 'rainbow') {

@@ -102,6 +102,8 @@ export interface Settler {
   health: number;
   /** What they long for. */
   dream: DreamId;
+  /** Tiles this settler was the first to lay eyes on. */
+  scouted?: number;
   /** True once life gave it to them. */
   fulfilled?: boolean;
   /** What they have become known for, once they did enough of it; null for children and jacks of all trades. */
@@ -357,6 +359,8 @@ export interface Ancestor {
   time: number;
   /** Kept for the flower on their stone. */
   tunic: number;
+  /** What took them, when it was not a long life. */
+  cause?: DeathCause;
 }
 
 export interface GameState {
@@ -446,6 +450,12 @@ export interface GameState {
   era: number;
   /** True when the winter under way has been a hard one: worth a line in the annals come spring. */
   hardWinter: boolean;
+  /** Fog of war: 1 for each tile of the island someone has laid eyes on, 0 for the rest. */
+  seen: number[];
+  /** Land tiles nobody has seen yet. */
+  fog: number;
+  /** True once they have walked their whole island. */
+  mapped: boolean;
   /** What can end them, and what already did: see `doom.ts`. */
   doom: Doom;
   /** What the chronicle has already seen: the season (0..3) and the last passing it recorded. */

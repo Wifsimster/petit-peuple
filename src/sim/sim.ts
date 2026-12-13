@@ -409,6 +409,64 @@ export function researchable(state: GameState): SkillId[] {
   );
 }
 
+// -------------------------------------------------------------- fog of war
+
+/** What they know of their island when they open their eyes: the clearing around them. */
+export const START_SIGHT = 7;
+/** How far a settler sees around them; someone who dreams of horizons looks further. */
+export const SIGHT = 3;
+export const EXPLORER_SIGHT = 4;
+
+/** Lifts the fog around a point. Returns how many tiles were seen for the first time. */
+export function reveal(state: GameState, cx: number, cy: number, radius: number): number {
+  let found = 0;
+  for (let y = cy - radius; y <= cy + radius; y++) {
+    for (let x = cx - radius; x <= cx + radius; x++) {
+      if (x < 0 || y < 0 || x >= state.w || y >= state.h || (x - cx) ** 2 + (y - cy) ** 2 > radius * radius + 1) continue;
+      const i = y * state.w + x;
+      if (state.seen[i]) continue;
+      state.seen[i] = 1;
+      found += 1;
+      if ((state.tiles[i] as Tile).terrain !== 'water') state.fog -= 1;
+    }
+  }
+  return found;
+}
+
+/** True when this settler would rather see what lies beyond than stay around the fire. */
+export const wanderlust = (s: Settler): boolean => s.dream === 'explorer' || s.trait === 'curious';
+
+/** Once a second: everyone sees what is around them; the day nothing is left to find, the whole island is theirs. */
+function tickFog(state: GameState, events: GameEvent[]): void {
+  if (state.mapped) return;
+  for (const s of state.settlers) {
+    const found = reveal(state, Math.round(s.x), Math.round(s.y), s.dream === 'explorer' ? EXPLORER_SIGHT : SIGHT);
+    if (found) s.scouted = (s.scouted ?? 0) + found;
+  }
+  if (state.fog > 0) return;
+  state.mapped = true;
+  state.seen.fill(1);
+  const best = [...state.settlers].sort((a, b) => (b.scouted ?? 0) - (a.scouted ?? 0))[0];
+  const text = `🧭 Ils ont fait le tour de leur île : plus un vallon, plus une crique qu’ils ne connaissent.${best?.scouted ? ` ${best.name} en a découvert plus que quiconque.` : ''} Au-delà, il n’y a que la mer… pour l’instant.`;
+  pushLog(state, 'story', text);
+  pushChat(state, 'system', text);
+  if (best) {
+    remember(best, 'A été le premier à voir tout le tour de l’île');
+    events.push({ type: 'sparkle', x: best.x, y: best.y });
+  }
+}
+
+/** Sets off towards the nearest place nobody has seen. False when the whole island is known, or out of reach. */
+function startExplore(state: GameState, s: Settler): boolean {
+  if (state.mapped) return false;
+  const path = findPath(state, s.x, s.y, (x, y) => !state.seen[y * state.w + x]);
+  if (!path || !path.length) return false;
+  s.path = path;
+  s.task = { kind: 'wander' };
+  if (!s.say && rand(state) < 0.3) say(s, voiced(state, [['Oh ?', 'Là-bas…'], ['Voir là-bas !', 'Plus loin ?'], ['Qu’y a-t-il derrière ?', 'Je vais voir plus loin !', 'Personne n’est jamais allé par là…']]), 3);
+  return true;
+}
+
 // ------------------------------------------------------------------ setup
 
 /** `lore` is what the peoples before this one died of: a new people is born wary of it. */
@@ -467,11 +525,15 @@ export function createGame(seed: number, lore: Toll = {}): GameState {
     era: -1,
     hardWinter: false,
     doom: emptyDoom(lore),
+    seen: tiles.map(() => 0),
+    fog: tiles.filter((t) => t.terrain !== 'water').length,
+    mapped: false,
     seasonMark: 0,
     passingMark: 0,
     slow: 0,
     savedAt: 0,
   };
+  reveal(state, camp.x, camp.y, START_SIGHT);
   spawnSettler(state, camp.x - 1, camp.y, ADULT_AGE);
   spawnSettler(state, camp.x, camp.y + 1, ADULT_AGE);
   const [a, b] = state.settlers as [Settler, Settler];
@@ -763,6 +825,7 @@ function slowTick(state: GameState, events: GameEvent[]): void {
   provision(state);
   growPopulation(state, events);
   tickRanks(state, events);
+  tickFog(state, events);
   tickDreams(state, events);
   tickLife(state, events);
   tickHistory(state, events);
@@ -1389,10 +1452,16 @@ function chooseTask(state: GameState, s: Settler): void {
   const leaning = s.craft ? CRAFTS[s.craft].res : null;
   for (const o of options) o.desire *= (0.85 + rand(state) * 0.3) * (o.res === leaning ? CRAFT_LEANING : 1);
   options.sort((a, b) => b.desire - a.desire);
+  // Whoever dreams of horizons goes and looks now and then, work or no work.
+  if (!state.mapped && s.dream === 'explorer' && rand(state) < 0.3 && startExplore(state, s)) return;
+  let lacking = false;
   for (const o of options) {
     if (o.desire < 0.05) break;
     if (startGather(state, s, o.res)) return;
+    lacking = true;
   }
+  // Something is needed and nowhere to be found in what they know: someone goes and looks. The curious need no reason.
+  if (!state.mapped && (lacking || (wanderlust(s) && rand(state) < 0.5)) && startExplore(state, s)) return;
   startWander(state, s);
 }
 
@@ -1421,6 +1490,8 @@ function startGather(state: GameState, s: Settler, res: ResourceKind): boolean {
   // `only` narrows food to one kind of place: where this settler's craft is practised.
   const search = (only: GatherSource | null): number[] | null =>
     findPath(state, s.x, s.y, (x, y, tile) => {
+      // What nobody has seen cannot be gone to.
+      if (!state.seen[y * state.w + x]) return false;
       const exclusive = taken.has(idx(state, x, y));
       if (res === 'food') {
         const open = (kind: GatherSource): boolean => !exclusive && (only === null || only === kind);

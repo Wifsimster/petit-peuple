@@ -331,6 +331,9 @@ export function crossroads(state: GameState): string {
       : colonyReady(state)
         ? 'Envoyer des pionniers fonder un nouveau village : possible dès maintenant ("colony"), ils sont assez nombreux et leurs réserves sont pleines.'
         : 'Envoyer des pionniers : pas encore possible (ils ne sont pas assez nombreux, leurs réserves sont trop maigres, ou les derniers viennent de partir), pas de "colony".',
+    state.mapped
+      ? 'Ils connaissent toute leur île.'
+      : `Ils n'ont vu qu'une partie de leur île (${Math.round((100 * state.seen.filter(Boolean).length) / Math.max(1, state.seen.length))} %) : le reste est sous les nuages, et ${state.settlers.filter((s) => s.dream === 'explorer').length} d'entre eux rêvent d'aller voir.`,
     rankLine(state),
     civLines(state),
   ];
