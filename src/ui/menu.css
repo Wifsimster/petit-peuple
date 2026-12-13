@@ -153,7 +153,12 @@
   flex-wrap: wrap;
   gap: 6px 14px;
   min-height: 30px;
-  margin: 16px 22px 18px;
+  margin: 16px 22px 8px;
+}
+#menu-version {
+  margin: 0 22px 18px;
+  color: var(--ink-soft);
+  font-size: 0.72rem;
 }
 #home .menu-mind {
   display: inline-flex;

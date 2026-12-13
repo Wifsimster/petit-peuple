@@ -18,7 +18,11 @@ const name = `PetitPeuple-win-${arch}`;
 const out = join(root, 'release', name);
 const crlf = (text) => text.replace(/\r?\n/g, '\r\n');
 
-execFileSync('pnpm', ['build'], { cwd: root, stdio: 'inherit' });
+execFileSync('pnpm', ['build'], {
+  cwd: root,
+  stdio: 'inherit',
+  env: release ? { ...process.env, APP_VERSION: release } : process.env,
+});
 
 // The runtime comes from nodejs.org and is checked against the published checksum.
 const base = `https://nodejs.org/dist/${version}`;

@@ -30,6 +30,7 @@ machine Windows (installation, lancement, désinstallation), puis publie une ver
 
 Le jeu s'ouvre sur un menu : **Continuer**, **Nouvelle partie**, **Charger une partie**, **Paramètres**
 (esprit du peuple, abonnement et consommation, limite, bavardage, son), **Comment jouer** et **Quitter**.
+Le numéro de version du jeu apparaît en bas du menu ; les paquets Windows affichent celui de la release.
 Une nouvelle partie commence par une introduction en quatre points, puis, si on le souhaite, par une
 visite guidée de l'écran en onze étapes (flèches du clavier, Échap pour passer). Les deux se rouvrent
 depuis « Comment jouer ».

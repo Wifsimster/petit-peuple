@@ -12,6 +12,8 @@ export function initMenu(): void {
   const settings = document.getElementById('menu-settings');
   const dialog = document.getElementById('home') as HTMLDialogElement | null;
   if (!main || !settings || !dialog) return;
+  const version = document.getElementById('menu-version');
+  if (version) version.textContent = `v${__APP_VERSION__}`;
   const tabs = [...settings.querySelectorAll<HTMLButtonElement>('#settings-tabs [data-pane]')];
   const pick = (pane: string, focus = false): void => {
     for (const tab of tabs) {

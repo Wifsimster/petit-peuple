@@ -1,4 +1,5 @@
 import type { Plugin } from 'vite';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import { hasCustomTarget, relay } from './server/relay.ts';
 import { saves } from './server/saves.ts';
@@ -12,6 +13,11 @@ const llmRelay: Plugin = {
 
 export default defineConfig({
   plugins: [llmRelay],
-  define: { __LLM_CUSTOM__: JSON.stringify(hasCustomTarget) },
+  define: {
+    __LLM_CUSTOM__: JSON.stringify(hasCustomTarget),
+    __APP_VERSION__: JSON.stringify(
+      process.env.APP_VERSION ?? JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version,
+    ),
+  },
   test: { include: ['tests/**/*.test.ts'], testTimeout: 30_000 },
 });
