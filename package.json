@@ -12,7 +12,8 @@
     "test": "vitest run",
     "package:win": "node scripts/package-windows.mjs",
     "pacing": "PACING_REPORT=1 vitest run tests/pacing.test.ts --reporter=verbose",
-    "pacing:long": "PACING_LONG=1 vitest run tests/long.test.ts --reporter=verbose"
+    "pacing:long": "PACING_LONG=1 vitest run tests/long.test.ts --reporter=verbose",
+    "icons": "node scripts/make-icons.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

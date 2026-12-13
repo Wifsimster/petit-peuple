@@ -261,7 +261,7 @@ export class Hud {
     });
     this.showSound();
     el('home-new').addEventListener('click', () => {
-      if (!confirm('Recommencer un monde tout neuf ? Le village actuel sera perdu.')) return;
+      if (!confirm('Commencer un monde tout neuf ? La partie en cours reste dans « Charger une partie ».')) return;
       this.fresh = true;
       this.homeDialog.close();
     });
@@ -642,7 +642,7 @@ export class Hud {
     el('home-lead').textContent = resume
       ? 'Ton peuple t’attend.'
       : 'Deux petits êtres viennent d’ouvrir les yeux. Ils ne savent rien, et ils comptent sur toi.';
-    el('home-play').textContent = resume ? `Continuer · ${resume}` : 'Commencer';
+    el('home-play').innerHTML = resume ? `Continuer<small>${escapeHtml(resume)}</small>` : 'Nouvelle partie';
     el('home-new').hidden = !resume;
     this.closeMap();
     this.popBox.classList.remove('open');

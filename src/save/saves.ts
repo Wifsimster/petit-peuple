@@ -467,6 +467,11 @@ function buildUi(): void {
   };
   badge = el('button', { id: 'to-saves', className: 'chip button', type: 'button', onclick: open });
   document.getElementById('to-home')?.before(badge);
-  document.getElementById('home-new')?.after(el('button', { type: 'button', id: 'home-saves', textContent: '💾 Parties', onclick: open }));
+  document.getElementById('home-saves')?.addEventListener('click', open);
+  const quit = document.getElementById('home-quit');
+  if (quit) {
+    quit.hidden = !listing.canQuit;
+    quit.addEventListener('click', () => void quitGame());
+  }
   paintBadge();
 }

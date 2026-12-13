@@ -1,0 +1,55 @@
+#home {
+  width: min(460px, 94vw);
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+}
+#home::backdrop {
+  background: radial-gradient(circle at 50% 30%, rgb(255 233 176 / 55%), rgb(40 30 60 / 70%));
+  backdrop-filter: blur(3px);
+}
+#menu-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 6px 4px 2px;
+}
+.menu-logo {
+  border-radius: 30px;
+  box-shadow: 0 8px 22px rgb(60 40 10 / 25%);
+  margin-bottom: 10px;
+}
+#menu-main h1 {
+  font-size: 2.1rem;
+}
+.menu-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: min(300px, 100%);
+  margin: 14px 0 6px;
+}
+.menu-buttons button {
+  width: 100%;
+  font-size: 1rem;
+  padding: 10px 16px;
+}
+.menu-buttons button.big {
+  font-size: 1.12rem;
+  padding: 12px 16px;
+}
+.menu-buttons button small {
+  display: block;
+  font-weight: 400;
+  font-size: 0.78rem;
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.menu-buttons button[hidden] {
+  display: none;
+}
+#menu-settings h2 {
+  font-size: 1.3rem;
+}

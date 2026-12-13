@@ -10,6 +10,9 @@
     <SummaryInformation Description="Petit Peuple, un jeu de civilisation mignon et de plus en plus idle" />
     <MajorUpgrade DowngradeErrorMessage="Une version plus récente de Petit Peuple est déjà installée." />
     <MediaTemplate EmbedCab="yes" />
+    <!-- The icon of the shortcuts and of the entry in Windows' list of installed applications. -->
+    <Icon Id="AppIcon.ico" SourceFile="$(Source)\dist\favicon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="Petit Peuple" />
@@ -33,12 +36,12 @@
     <!-- A shortcut is not a file Windows Installer can count: each one is kept by a registry value. -->
     <Component Id="MenuShortcut" Directory="ProgramMenuFolder">
       <Shortcut Id="MenuLink" Name="Petit Peuple" Target="[INSTALLFOLDER]Petit Peuple.cmd" WorkingDirectory="INSTALLFOLDER"
-                Description="Petit Peuple" Show="minimized" />
+                Description="Petit Peuple" Show="minimized" Icon="AppIcon.ico" />
       <RegistryValue Root="HKCU" Key="Software\Wifsimster\PetitPeuple" Name="MenuShortcut" Type="integer" Value="1" KeyPath="yes" />
     </Component>
     <Component Id="DesktopShortcut" Directory="DesktopFolder">
       <Shortcut Id="DesktopLink" Name="Petit Peuple" Target="[INSTALLFOLDER]Petit Peuple.cmd" WorkingDirectory="INSTALLFOLDER"
-                Description="Petit Peuple" Show="minimized" />
+                Description="Petit Peuple" Show="minimized" Icon="AppIcon.ico" />
       <RegistryValue Root="HKCU" Key="Software\Wifsimster\PetitPeuple" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
     </Component>
   </Package>

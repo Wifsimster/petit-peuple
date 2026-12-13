@@ -4,7 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Petit Peuple</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛖</text></svg>" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -64,8 +66,22 @@
 
     <dialog id="home">
       <form method="dialog">
-        <h1>Petit Peuple</h1>
-        <p class="lead" id="home-lead"></p>
+        <div id="menu-main" class="menu-page">
+          <img class="menu-logo" src="/logo.svg" alt="" width="132" height="132" />
+          <h1>Petit Peuple</h1>
+          <p class="lead" id="home-lead"></p>
+          <div class="menu-buttons">
+            <button type="submit" id="home-play" class="primary big">Commencer</button>
+            <button type="button" id="home-new">Nouvelle partie</button>
+            <button type="button" id="home-saves">Charger une partie</button>
+            <button type="button" id="home-settings">Paramètres</button>
+            <button type="button" id="home-help">Comment jouer</button>
+            <button type="button" id="home-quit" hidden>Quitter</button>
+          </div>
+          <p class="note" id="menu-mind"></p>
+        </div>
+        <div id="menu-settings" class="menu-page" hidden>
+        <h2>Paramètres</h2>
         <h3>L’esprit de ton peuple</h3>
         <div id="home-providers" class="providers"></div>
         <p id="home-note" class="note"></p>
@@ -87,9 +103,9 @@
           <label class="volume">Volume <input type="range" id="home-volume" min="0" max="100" step="5" /></label>
         </div>
         <div class="dialog-actions">
-          <button type="button" id="home-new" class="danger">Nouveau monde</button>
           <span class="spacer"></span>
-          <button type="submit" id="home-play" class="primary big">Commencer</button>
+          <button type="button" id="home-back" class="primary">Retour au menu</button>
+        </div>
         </div>
       </form>
     </dialog>

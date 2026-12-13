@@ -85,6 +85,7 @@ foreach ($path in $links) {
   $link.TargetPath = Join-Path $target 'Petit Peuple.cmd'
   $link.WorkingDirectory = $target
   $link.Description = 'Petit Peuple'
+  $link.IconLocation = (Join-Path $target 'dist\\favicon.ico')
   $link.WindowStyle = 7
   $link.Save()
 }

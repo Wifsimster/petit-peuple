@@ -1,0 +1,155 @@
+import './guide.css';
+
+/**
+ * What a new player gets: a short introduction (what the game is, in four
+ * lines), then, if they want it, a guided tour that points at the parts of
+ * the screen one after the other. Both can be opened again from the menu.
+ */
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+}
+
+const POINTS: ReadonlyArray<[string, string, string]> = [
+  ['🌱', 'Tu es leur créatrice, ou leur créateur.', 'Deux petits êtres viennent de naître. Ils ne savent rien : c’est toi qui leur transmets leurs premiers savoirs.'],
+  ['✨', 'Ta seule monnaie est l’inspiration.', 'Elle monte toute seule. Tu la dépenses pour enseigner un savoir, offrir un outil ou faire un petit miracle quand ils sont bloqués.'],
+  ['🏡', 'Ils vivent leur vie sans toi.', 'Ils cueillent, bâtissent, ont des enfants, cherchent par eux-mêmes. Plus ils en savent, moins tu as à faire : tu peux les laisser et revenir.'],
+  ['📜', 'Leur histoire suit la nôtre, puis devient la leur.', 'De la pierre taillée à l’écriture, chaque étape vient de l’archéologie. Ensuite, ils choisissent seuls leur route, fondent des villes, se donnent un nom et une croyance.'],
+];
+
+let wished = false;
+/** True once, when the tour was asked for from the menu: it starts as soon as the game is on screen. */
+export function takeTourWish(): boolean {
+  const was = wished;
+  wished = false;
+  return was;
+}
+export function wishTour(): void {
+  wished = true;
+}
+
+/** The introduction. `onStart` is called once it is closed; `withTour` is true when the player asked to be shown around. */
+export function openIntro(onStart: (withTour: boolean) => void, playing = false): void {
+  let tour = false;
+  const dialog = el('dialog', { id: 'intro' });
+  const close = (withTour: boolean): void => {
+    tour = withTour;
+    dialog.close();
+  };
+  dialog.append(
+    el('h2', {}, 'Bienvenue dans Petit Peuple'),
+    el('p', { className: 'lead' }, 'Un jeu de civilisation tout doux : tu veilles sur un petit peuple, de ses premiers pas jusqu’à ses grandes villes.'),
+    el('ul', { className: 'intro-points' }, ...POINTS.map(([emoji, title, text]) => el('li', {}, el('span', { className: 'intro-emoji' }, emoji), el('div', {}, el('strong', {}, title), el('p', {}, text))))),
+    el('p', { className: 'note' }, 'Tout est enregistré tout seul. Tu peux aussi leur parler : si un assistant (Claude, Codex, Copilot, Ollama…) est disponible sur cet ordinateur, ce sont eux qui te répondent.'),
+    el(
+      'div',
+      { className: 'dialog-actions' },
+      el('button', { type: 'button' as const, textContent: playing ? 'Fermer' : 'Commencer sans visite', onclick: () => close(false) }),
+      el('span', { className: 'spacer' }),
+      el('button', { type: 'button' as const, className: 'primary big', textContent: playing ? 'Faire la visite guidée' : 'Commencer avec la visite guidée', onclick: () => close(true) }),
+    ),
+  );
+  // Escape is "no tour, just play".
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    onStart(tour);
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+interface Stop {
+  target: string;
+  title: string;
+  text: string;
+}
+
+const STOPS: readonly Stop[] = [
+  { target: '#prayers', title: 'Leurs prières', text: 'Quand ils ont besoin de toi, ils le disent ici. C’est le meilleur indice de ce qu’il faut leur apprendre ensuite.' },
+  { target: '#teachable', title: 'Ce que tu peux transmettre', text: 'Chaque carte est un savoir, un outil ou un miracle, avec son prix en inspiration et le fait historique qui l’inspire. Commence par la cueillette : elle est offerte.' },
+  { target: '#resources', title: 'Leurs réserves et ton inspiration', text: 'Nourriture, bois, pierre, humeur, et l’inspiration ✨ que tu dépenses. Passe la souris sur un chiffre pour le détail.' },
+  { target: '#research', title: 'Ce qu’ils cherchent seuls', text: 'Ils réfléchissent aussi par eux-mêmes, lentement. Ce que tu n’enseignes pas, ils finiront souvent par le trouver.' },
+  { target: '#pop', title: 'Combien ils sont', text: 'Du campement à la mégalopole : clique pour voir ce qu’il leur manque pour franchir le prochain palier.' },
+  { target: '#speed', title: 'Le temps', text: 'Pause, vitesse normale, ou accélérée. La barre d’espace met en pause. Quand tu quittes, la vie continue un peu sans toi.' },
+  { target: '#say', title: 'Leur parler', text: 'Écris-leur en français, comme tu veux : « cueillez les baies », « comment ça va ? ». Plus tard, un sanctuaire permettra de vraies conversations.' },
+  { target: '#journal', title: 'Le journal', text: 'Tout ce qui leur arrive s’écrit ici : naissances, découvertes, saisons, départs de pionniers.' },
+  { target: '#to-civ', title: 'Leur civilisation', text: 'Religion, politique, sciences, arts… huit axes qui avancent avec eux, chacun avec son histoire et ses sources.' },
+  { target: '#to-saves', title: 'Tes parties', text: 'La partie s’enregistre toute seule sur cet ordinateur. Ici : sauvegarder à la main (Ctrl+S), charger, exporter, quitter.' },
+  { target: '#to-home', title: 'Le menu', text: 'Retour au menu : nouvelle partie, paramètres, et cette visite quand tu veux. Clique aussi sur un colon pour faire sa connaissance. Bon jeu !' },
+];
+
+/** Shows the screen around, one stop at a time. Stops whose element is not on screen are skipped. */
+export function startTour(): void {
+  const visible = (s: Stop): HTMLElement | null => {
+    const node = document.querySelector<HTMLElement>(s.target);
+    return node && node.getClientRects().length > 0 ? node : null;
+  };
+  const stops = STOPS.filter(visible);
+  if (!stops.length) return;
+  const ring = el('div', { className: 'tour-ring' });
+  const title = el('strong');
+  const text = el('p');
+  const count = el('span', { className: 'tour-count' });
+  const back = el('button', { type: 'button' as const, textContent: 'Précédent' });
+  const next = el('button', { type: 'button' as const, className: 'primary' });
+  const skip = el('button', { type: 'button' as const, className: 'tour-skip', textContent: 'Passer la visite' });
+  const card = el('div', { className: 'tour-card' }, title, text, el('div', { className: 'tour-actions' }, skip, count, back, next));
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-label', 'Visite guidée');
+  const layer = el('div', { id: 'tour' }, ring, card);
+  document.body.append(layer);
+  let at = 0;
+
+  const place = (): void => {
+    const stop = stops[at] as Stop;
+    const node = visible(stop);
+    if (!node) return;
+    const r = node.getBoundingClientRect();
+    const pad = 6;
+    Object.assign(ring.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
+    title.textContent = stop.title;
+    text.textContent = stop.text;
+    count.textContent = `${at + 1} / ${stops.length}`;
+    back.disabled = at === 0;
+    next.textContent = at === stops.length - 1 ? 'Terminer' : 'Suivant';
+    // Beside the element where there is room: below, else above, else over the middle of the screen.
+    const w = Math.min(400, innerWidth - 24);
+    card.style.width = `${w}px`;
+    const h = card.offsetHeight;
+    const left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2));
+    let top = r.bottom + 14;
+    if (top + h > innerHeight - 12) top = r.top - h - 14;
+    if (top < 12) top = Math.max(12, Math.min(innerHeight - h - 12, innerHeight / 2 - h / 2));
+    const side = r.width < innerWidth * 0.6 && r.height > innerHeight * 0.4;
+    // A tall panel on one side: the card goes next to it rather than on top of it.
+    Object.assign(card.style, side ? { left: `${r.left > innerWidth / 2 ? Math.max(12, r.left - w - 16) : Math.min(innerWidth - w - 12, r.right + 16)}px`, top: `${Math.max(12, Math.min(innerHeight - h - 12, r.top + 20))}px` } : { left: `${left}px`, top: `${top}px` });
+  };
+  const end = (): void => {
+    removeEventListener('resize', place);
+    removeEventListener('keydown', keys, true);
+    layer.remove();
+  };
+  const go = (step: number): void => {
+    at += step;
+    if (at >= stops.length) return end();
+    at = Math.max(0, at);
+    place();
+  };
+  function keys(e: KeyboardEvent): void {
+    if (e.key === 'Escape') end();
+    else if (e.key === 'ArrowRight' || e.key === 'Enter') go(1);
+    else if (e.key === 'ArrowLeft') go(-1);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  back.onclick = () => go(-1);
+  next.onclick = () => go(1);
+  skip.onclick = end;
+  addEventListener('resize', place);
+  addEventListener('keydown', keys, true);
+  place();
+  next.focus();
+}
