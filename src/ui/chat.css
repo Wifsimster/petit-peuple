@@ -1,0 +1,117 @@
+/* The chat components (see chat.ts): shadcn/ui's anatomy, the game's paper, ink and rounded shapes. */
+
+/* Message: one turn, on the side of whoever speaks. */
+.message { display: flex; align-items: flex-end; gap: 7px; max-width: min(88%, 34rem); align-self: flex-start; }
+.message[data-align='end'] { align-self: flex-end; flex-direction: row-reverse; }
+.message-avatar {
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%;
+  background: hsl(var(--hue, 42) 62% 86%); border: 1.5px solid hsl(var(--hue, 42) 38% 66%);
+  font-size: 0.74rem; font-weight: 800; line-height: 1; margin-bottom: 1px;
+}
+.message-content { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.message[data-align='end'] .message-content { align-items: flex-end; }
+.message-header { padding: 0 10px; font-size: 0.7rem; font-weight: 700; color: var(--ink-soft); }
+
+/* Bubble: the surface the words are on. The corner next to the speaker is the sharp one. */
+.bubble {
+  max-width: 100%; padding: 6px 12px; border-radius: 16px; font-size: 0.88rem; line-height: 1.4;
+  overflow-wrap: anywhere; white-space: pre-wrap; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.1);
+}
+.bubble[data-variant='muted'] { background: #fff; border-bottom-left-radius: 5px; }
+.bubble[data-variant='primary'] { background: #ffe7a3; border-bottom-right-radius: 5px; font-weight: 600; }
+.bubble[data-variant='outline'] { background: var(--paper); border: 1.5px dashed var(--accent); border-bottom-left-radius: 5px; box-shadow: none; }
+.bubble em { color: var(--ink-soft); }
+
+/* Marker: what nobody says. */
+.marker { align-self: center; max-width: 92%; padding: 2px 8px; font-size: 0.78rem; line-height: 1.4; color: var(--ink-soft); text-align: center; overflow-wrap: anywhere; }
+.marker.typing { align-self: flex-start; text-align: left; font-style: italic; }
+.marker.typing .marker-content { display: inline-flex; align-items: baseline; gap: 5px; }
+.shimmer {
+  background: linear-gradient(90deg, var(--ink-soft) 35%, var(--gold) 50%, var(--ink-soft) 65%) 0 0 / 220% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: chat-shimmer 1.8s linear infinite;
+}
+.dots { display: inline-flex; gap: 3px; }
+.dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: chat-dot 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: 0.15s; }
+.dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes chat-shimmer { from { background-position: 100% 0; } to { background-position: -120% 0; } }
+@keyframes chat-dot { 0%, 60%, 100% { opacity: 0.3; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+@keyframes chat-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .shimmer { animation: none; background: none; color: inherit; }
+  .dots i { animation: none; opacity: 0.6; }
+}
+
+/* MessageScroller: the list, and the way back down when one scrolled up to read. */
+.message-scroller-frame { position: relative; }
+.message-scroller { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.message-scroller > * { flex: none; }
+.message-scroller > :first-child { margin-top: auto; }
+.message-scroller > :last-child:not(.message-scroller-empty) { animation: chat-in 0.18s ease-out; }
+.message-scroller:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.message-scroller-empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 3px; max-width: 22rem; text-align: center; color: var(--ink-soft); }
+.message-scroller-empty span { font-size: 1.7rem; }
+.message-scroller-empty strong { color: var(--ink); font-size: 0.92rem; }
+.message-scroller-empty p { margin: 0; font-size: 0.82rem; }
+.message-scroller-frame .message-scroller-button {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: 30px; height: 30px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%; background: var(--paper); color: var(--ink);
+  border: 1.5px solid var(--line); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12); cursor: pointer;
+}
+.message-scroller-frame .message-scroller-button[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .message-scroller > :last-child { animation: none; } }
+
+/* The prompt input: one frame around the field and its buttons, which lights up as a whole. */
+.composer {
+  display: flex; align-items: flex-end; gap: 6px; padding: 4px 5px 4px 15px; cursor: text; pointer-events: auto;
+  background: var(--paper); border: 1.5px solid var(--line); border-radius: 22px; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.composer:focus-within { border-color: var(--gold); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12), 0 0 0 3px rgba(224, 164, 34, 0.3); }
+.composer textarea {
+  flex: 1; min-width: 0; height: 2.1rem; max-height: 6.4rem; padding: 6px 0; border: 0; outline: none; resize: none;
+  background: none; font: inherit; font-size: 0.92rem; line-height: 1.35; color: var(--ink); overflow-y: auto; scrollbar-width: thin;
+}
+.composer textarea::placeholder { color: var(--ink-soft); opacity: 0.85; }
+.composer-addon { display: flex; align-items: center; gap: 6px; }
+.composer .composer-send {
+  flex: none; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: var(--accent); color: #fff; cursor: pointer; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15); transition: background 0.12s, transform 0.08s;
+}
+.composer .composer-send:disabled { background: #d8cdb5; box-shadow: none; cursor: not-allowed; }
+.composer .composer-send:not(:disabled):active { transform: translateY(1px); box-shadow: none; }
+.composer button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* Stacked: the field on top, its tools and the button on a row under it. */
+.composer.stacked { flex-direction: column; align-items: stretch; gap: 4px; padding: 8px 8px 8px 14px; border-radius: 18px; }
+.composer.stacked textarea { flex: none; min-height: 2.1rem; }
+dialog .composer { background: #fff; box-shadow: none; }
+dialog .composer:focus-within { box-shadow: 0 0 0 3px rgba(224, 164, 34, 0.3); }
+
+/* The journal, over the map: the same pieces, each on its own scrap of paper so that it reads on grass as on water. */
+#journal { display: flex; flex-direction: column; gap: 4px; max-height: 210px; overflow: hidden; justify-content: flex-end; }
+#journal .marker {
+  align-self: flex-start; max-width: 100%; padding: 3px 10px; border-radius: 11px; text-align: left; font-size: 0.8rem; color: var(--ink);
+  background: color-mix(in srgb, var(--paper) 90%, transparent); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.1);
+}
+#journal .marker.creator { background: #fff3c9; font-weight: 600; }
+#journal .marker.settler { background: #fff; }
+#journal .marker.learn { background: #e8f3df; font-weight: 600; }
+#journal .marker.birth { background: #ffe3ec; }
+#journal .marker.system { background: #fde7df; font-style: italic; }
+#journal .marker.typing { color: var(--ink-soft); }
+#journal .message { max-width: min(92%, 30rem); }
+#journal .message-header { padding: 0 8px; border-radius: 99px; color: var(--ink); background: color-mix(in srgb, var(--paper) 88%, transparent); }
+#journal .bubble { padding: 4px 11px; font-size: 0.82rem; }
+#journal .entry.old { opacity: 0.6; }
+/* A line that names something they learnt, made or reached opens its explanation. */
+#journal .entry.more { pointer-events: auto; cursor: pointer; }
+#journal .entry.more :is(.marker-content, .bubble-content)::after { content: ' ⓘ'; opacity: 0.55; font-weight: 400; font-style: normal; }
+#journal .entry.more:is(:hover, :focus-visible) { opacity: 1; outline: none; }
+#journal .marker.more:is(:hover, :focus-visible), #journal .message.more:is(:hover, :focus-visible) .bubble { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+/* The sanctuary: a room for the conversation. */
+.chat { margin: 10px 0; height: min(46vh, 380px); padding: 12px; background: var(--paper-2); border-radius: 14px; }
+
+@media (max-width: 760px) {
+  .composer textarea { max-height: 4.2rem; }
+}

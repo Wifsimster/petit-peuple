@@ -1,3 +1,4 @@
+import { Composer, MessageScroller, chatLine, emptyState, escapeHtml, journalLine, prayerLine, typing } from './chat';
 import { topicOf } from './explain';
 import type { UiSound } from '../audio/sound';
 import { TALKING, describeTask, type Mind } from '../llm/mind';
@@ -81,8 +82,6 @@ function factHtml(card: { when: string; fact: string; sources: ReadonlyArray<{ l
   return `<p class="fact"><strong>${escapeHtml(card.when)}</strong><br>${escapeHtml(card.fact)}${card.sources.map(sourceAnchor).join('')}</p>`;
 }
 
-const escapeHtml = (text: string): string =>
-  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -101,7 +100,7 @@ export class Hud {
   private readonly research = el('research');
   private readonly teachable = el('teachable');
   private readonly journal = el('journal');
-  private readonly input = el<HTMLInputElement>('say-input');
+  private readonly input = el<HTMLTextAreaElement>('say-input');
   private readonly homeDialog = el<HTMLDialogElement>('home');
   private readonly homeProviders = el('home-providers');
   private readonly homeNote = el('home-note');
@@ -136,8 +135,9 @@ export class Hud {
   private readonly shrineTitle = el('shrine-title');
   private readonly shrineDesc = el('shrine-desc');
   private readonly shrineNotion = el('shrine-notion');
-  private readonly shrineChat = el('shrine-chat');
-  private readonly shrineInput = el<HTMLInputElement>('shrine-input');
+  private readonly shrineChat = new MessageScroller(el('shrine-chat'));
+  private readonly shrineInput = el<HTMLTextAreaElement>('shrine-input');
+  private shrineComposer!: Composer;
   private readonly shrineIdea = el<HTMLButtonElement>('shrine-idea');
   private readonly shrineVoice = el<HTMLInputElement>('shrine-voice');
   private readonly shrineTabs = el('shrine-tabs');
@@ -149,8 +149,10 @@ export class Hud {
   /** Id of the settler whose card is open. */
   private personId: number | null = null;
   private state: GameState | null = null;
-  /** True while a settler is thinking about what was just said at the sanctuary. */
-  waiting = false;
+  /** Name of the settler thinking about what was just said at the sanctuary, while they do. */
+  waiting: string | null = null;
+  /** Name of the settler making sense of what was just said over the village, while they do. */
+  hearing: string | null = null;
   /** Last line of the conversation already read aloud. */
   private spoken = 0;
   /** What the player ticked on the home screen; null until they touch it. */
@@ -177,15 +179,7 @@ export class Hud {
       actions.speed(Number(button.dataset.speed));
       actions.ui('click');
     });
-    const form = el<HTMLFormElement>('say');
-    const input = this.input;
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const text = input.value.trim();
-      if (!text) return;
-      input.value = '';
-      actions.say(text);
-    });
+    new Composer(el<HTMLFormElement>('say'), (text) => actions.say(text));
     el('to-home').addEventListener('click', () => actions.home());
     this.wireRank();
     this.wireMap();
@@ -209,18 +203,13 @@ export class Hud {
       this.shrineInput.placeholder = this.asIdea ? 'Souffle-leur une idée… « Partagez toujours le repas »' : 'Parle-leur, pose une question…';
       this.shrineInput.focus();
     });
-    const send = (): void => {
-      const text = this.shrineInput.value.trim();
-      if (!text) return;
-      this.shrineInput.value = '';
+    const composer = new Composer(el<HTMLFormElement>('shrine-form'), (text) => {
       actions.commune(text, this.asIdea);
       this.shrineIdea.setAttribute('aria-pressed', 'false');
       this.shrineInput.placeholder = 'Parle-leur, pose une question…';
-    };
-    el<HTMLFormElement>('shrine-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      send();
     });
+    this.shrineComposer = composer;
+    const send = (): void => composer.flush();
     try {
       this.shrineVoice.checked = localStorage.getItem(VOICE_KEY) === '1';
     } catch {
@@ -542,6 +531,8 @@ export class Hud {
     if (this.shrine.open || this.toShrine.hidden || this.homeDialog.open || this.atlas.open) return;
     this.actions.ui('open');
     this.shrine.showModal();
+    // A closed room forgets how far it was scrolled: the conversation is taken up where it stopped.
+    this.shrineChat.toBottom();
     this.shrineInput.focus();
   }
 
@@ -549,6 +540,7 @@ export class Hud {
   private showTab(annals: boolean): void {
     this.shrineTalk.hidden = annals;
     this.shrineAnnals.hidden = !annals;
+    if (!annals) this.shrineChat.toBottom();
     for (const button of this.shrineTabs.querySelectorAll('button')) {
       const on = (button.dataset.tab === 'annals') === annals;
       button.classList.toggle('on', on);
@@ -614,7 +606,7 @@ export class Hud {
       rec.onresult = (e) => {
         const result = e.results[e.results.length - 1];
         if (!result) return;
-        this.shrineInput.value = result[0]?.transcript ?? '';
+        this.shrineComposer.value = result[0]?.transcript ?? '';
         if (result.isFinal) send();
       };
       rec.onend = () => {
@@ -717,12 +709,10 @@ export class Hud {
       );
       if (before !== this.last.get(this.shrineAnnals) && !this.shrineAnnals.hidden) this.shrineAnnals.scrollTop = this.shrineAnnals.scrollHeight;
     }
-    const lines = state.chat.map((l) => `<div class="line ${l.kind}">${escapeHtml(l.text)}</div>`);
-    for (const p of state.prayers) lines.push(`<div class="line prayer">🙏 « ${escapeHtml(p.text)} »</div>`);
-    if (this.waiting) lines.push('<div class="line">…</div>');
-    const before = this.last.get(this.shrineChat);
-    this.set(this.shrineChat, lines.join('') || '<div class="empty">Le sanctuaire est silencieux. Dis-leur quelque chose.</div>');
-    if (before !== this.last.get(this.shrineChat)) this.shrineChat.scrollTop = this.shrineChat.scrollHeight;
+    const lines = state.chat.map(chatLine);
+    for (const p of state.prayers) lines.push(prayerLine(p));
+    if (this.waiting) lines.push(typing(this.waiting));
+    this.shrineChat.render(lines.join('') || emptyState('🕯️', 'Le sanctuaire est silencieux', 'Dis-leur quelque chose, pose une question, ou souffle-leur une idée.'));
     for (const l of state.chat) {
       if (l.id <= this.spoken) continue;
       this.spoken = l.id;
@@ -855,10 +845,14 @@ export class Hud {
         .slice(-7)
         .map((e) => {
           // A line that names something they learnt, made or reached opens its explanation.
-          const more = topicOf(state, e.text) ? ' more" role="button" tabindex="0" title="Cliquer pour savoir ce que c’est' : '';
-          return `<div class="entry ${e.kind}${state.time - e.time > 45 ? ' old' : ''}${more}">${escapeHtml(e.text)}</div>`;
+          const more = !!topicOf(state, e.text);
+          return journalLine(
+            e,
+            `${state.time - e.time > 45 ? 'old' : ''}${more ? ' more' : ''}`.trim(),
+            more ? `role="button" tabindex="0" title="Cliquer pour savoir ce que c’est" data-text="${escapeHtml(e.text)}"` : '',
+          );
         })
-        .join(''),
+        .join('') + (this.hearing ? typing(this.hearing) : ''),
     );
 
     this.updateMind(mind);

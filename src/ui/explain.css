@@ -1,18 +1,3 @@
-#journal .entry.more {
-  pointer-events: auto;
-  cursor: pointer;
-}
-#journal .entry.more::after {
-  content: ' ⓘ';
-  opacity: 0.55;
-  font-weight: 400;
-}
-#journal .entry.more:hover,
-#journal .entry.more:focus-visible {
-  opacity: 1;
-  outline: 2px solid var(--gold, #e0a322);
-  outline-offset: 1px;
-}
 #explain {
   width: min(480px, 94vw);
 }

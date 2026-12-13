@@ -115,7 +115,7 @@ export function initExplain(journal: HTMLElement, state: () => GameState): void 
   const open = (e: Event): void => {
     const entry = (e.target as HTMLElement).closest<HTMLElement>('.entry.more');
     if (!entry) return;
-    const topic = topicOf(state(), entry.textContent ?? '');
+    const topic = topicOf(state(), entry.dataset.text ?? entry.textContent ?? '');
     if (topic) showTopic(topic);
   };
   journal.addEventListener('click', open);

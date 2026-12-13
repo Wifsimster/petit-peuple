@@ -219,8 +219,15 @@ async function speak(text: string): Promise<void> {
   pushLog(world, 'creator', `Toi : ${text}`);
   const listener = pick(world, awake(world));
   renderer.thinking = mind.status === 'connected' ? listener.id : null;
-  const intent = await mind.interpret(world, text, listener);
-  renderer.thinking = null;
+  // With a mind to ask, the answer takes a moment: the journal says who is finding their words.
+  hud.hearing = renderer.thinking === null ? null : listener.name;
+  let intent: Awaited<ReturnType<typeof mind.interpret>>;
+  try {
+    intent = await mind.interpret(world, text, listener);
+  } finally {
+    renderer.thinking = null;
+    hud.hearing = null;
+  }
   if (world !== state) return; // a new world was started meanwhile
   // The settler who listened is the one who answers, and who will remember it.
   const outcome = applyIntent(world, intent, events, { speakerId: listener.id, said: text });
@@ -236,13 +243,13 @@ async function commune(text: string, asIdea: boolean): Promise<void> {
   sound.ui('send');
   pushChat(world, 'creator', text);
   pushLog(world, 'creator', `Toi, au sanctuaire : ${text}`);
-  hud.waiting = true;
+  hud.waiting = listener.name;
   renderer.thinking = mind.status === 'connected' ? listener.id : null;
   try {
     const communion = await mind.commune(world, text, listener, asIdea);
     if (world === state) applyCommunion(world, communion, listener.id, events, text);
   } finally {
-    hud.waiting = false;
+    hud.waiting = null;
     renderer.thinking = null;
   }
 }

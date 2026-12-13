@@ -104,35 +104,18 @@ h2 { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; colo
 .card .tag.alone { background: #e8f3df; color: var(--green); }
 .card.locked { opacity: 0.62; background: var(--paper-2); }
 .card.locked p { margin-bottom: 0; }
-.card button, #say button, dialog button {
+.card button, dialog button {
   border: 0; border-radius: 99px; padding: 5px 12px; font-weight: 700; font-size: 0.82rem; cursor: pointer;
   background: var(--gold); color: #fff; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15);
 }
 .card button:disabled { background: #d8cdb5; cursor: not-allowed; box-shadow: none; }
-.card button:not(:disabled):active, #say button:active { transform: translateY(1px); box-shadow: none; }
+.card button:not(:disabled):active { transform: translateY(1px); box-shadow: none; }
 .empty { color: var(--ink-soft); font-size: 0.8rem; font-style: italic; }
 
 #talk { flex: 0 0 auto; width: 100%; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 #person[hidden] + #talk { margin-top: auto; }
 #left:has(#person:not([hidden])) #journal { max-height: 96px; }
-#journal { display: flex; flex-direction: column; gap: 3px; max-height: 190px; overflow: hidden; justify-content: flex-end; }
-.entry {
-  align-self: flex-start; max-width: 100%; background: color-mix(in srgb, var(--paper) 90%, transparent); border-radius: 10px;
-  padding: 3px 9px; font-size: 0.8rem; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.1);
-}
-.entry.creator { background: #fff3c9; font-weight: 600; }
-.entry.settler { background: #fff; }
-.entry.learn { background: #e8f3df; font-weight: 600; }
-.entry.birth { background: #ffe3ec; }
-.entry.system { background: #fde7df; font-style: italic; }
-.entry.old { opacity: 0.6; }
-#say { display: flex; gap: 6px; pointer-events: auto; }
-#say input {
-  flex: 1; min-width: 0; border: 1.5px solid var(--line); border-radius: 99px; padding: 9px 15px; background: var(--paper);
-  font-size: 0.92rem; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12); outline: none;
-}
-#say input:focus { border-color: var(--gold); }
-#say button { padding: 0 18px; background: var(--accent); }
+/* The journal and the field under it are drawn by the chat components: see ui/chat.css. */
 
 /* The card of the selected settler: between the prayers and the journal, in whatever height they leave; it scrolls rather than cover them. */
 #person {
@@ -211,17 +194,6 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent);
 #shrine-notion .idea { background: #fff9e6; border: 1.5px solid var(--gold); border-radius: 12px; padding: 8px 12px; }
 #shrine-notion .customs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 #shrine-notion .customs span { background: var(--paper-2); border-radius: 999px; padding: 2px 10px; font-size: 0.78rem; }
-.chat {
-  margin: 10px 0; height: min(46vh, 380px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
-  background: var(--paper-2); border-radius: 12px; padding: 10px;
-}
-.chat .line { max-width: 85%; padding: 6px 11px; border-radius: 12px; font-size: 0.88rem; line-height: 1.4; background: #fff; align-self: flex-start; }
-.chat .line.creator { align-self: flex-end; background: var(--gold); color: #fff; }
-.chat .line.system { align-self: center; background: none; color: var(--ink-soft); font-size: 0.78rem; text-align: center; padding: 2px 8px; }
-.chat .line.prayer { border: 1.5px dashed var(--accent); }
-.chat .empty { color: var(--ink-soft); font-size: 0.85rem; text-align: center; margin: auto; }
-#shrine-form { display: flex; gap: 6px; }
-#shrine-form input { flex: 1; min-width: 0; font: inherit; padding: 8px 12px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); }
 #shrine-idea[aria-pressed="true"] { background: #fff9e6; outline: 2px solid var(--gold); }
 #shrine-mic.on { background: var(--accent); color: #fff; }
 
