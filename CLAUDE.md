@@ -16,5 +16,6 @@ Keep `README.md` clean, easy to read and visual: short, in French, built around 
 ## Checks
 
 - `pnpm test` runs the whole suite (about 30 s); `pnpm pacing` and `pnpm pacing:long` measure the game's rhythm.
+- `pnpm bench` compares LLMs on the same islands (`BENCH_URL`, `BENCH_MODELS`): every request is a real call, so it is never part of the checks.
 - `server/*.ts` is run by plain `node` (type stripping): no syntax that needs a real compile step.
 - The game has no runtime dependencies; icons are regenerated with `pnpm icons`.

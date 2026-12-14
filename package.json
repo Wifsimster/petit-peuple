@@ -16,6 +16,7 @@
     "test": "vitest run",
     "pacing": "PACING_REPORT=1 vitest run tests/pacing.test.ts --reporter=verbose",
     "pacing:long": "PACING_LONG=1 vitest run tests/long.test.ts --reporter=verbose",
+    "bench": "BENCH=1 vitest run tests/bench.test.ts --reporter=verbose",
     "icons": "node scripts/make-icons.mjs"
   },
   "devDependencies": {

@@ -45,7 +45,7 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 ## Ce que tu y trouves
 
 - 🌱 **Leurs propres découvertes** : leur esprit (le LLM) imagine et nomme lui-même chaque découverte. Aucune partie ne ressemble à une autre.
-- 🧪 **Une expérience** : 12 leviers à monter dans l'ordre que l'esprit choisit, sans que le jeu le rattrape. La « Mémoire des mondes » compare les modèles : jours vécus, rang atteint, aides reçues.
+- 🧪 **Une expérience** : 12 leviers à monter dans l'ordre que l'esprit choisit, sans que le jeu le rattrape. La « Mémoire des mondes » compare les modèles : jours vécus, rang atteint, aides reçues. `pnpm bench` les fait jouer les mêmes îles, sans écran.
 - 🗿 **32 savoirs tirés de l'archéologie**, du Paléolithique à l'âge du bronze, rangés en leviers : ils font tourner la mécanique et servent de secours sans LLM. La fiche d'une découverte faite dit comment notre histoire l'a appelée.
 - 🌫️ **Une île à découvrir** : tout est sous les nuages au premier jour, et certains colons ne rêvent que d'aller voir plus loin.
 - 🕯️ **Un peuple peut mourir** : faim, froid, épidémie, famine, incendie, pillards, guerre… Et **le jeu s'en souvient** : chaque peuple disparu laisse ses leçons au suivant.

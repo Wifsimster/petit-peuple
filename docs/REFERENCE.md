@@ -323,6 +323,32 @@ vraiment décider, et note tout (`src/sim/run.ts`).
   choix valides. Un peuple compte pour le modèle qui l'a mené le plus longtemps. Un peuple très aidé
   en dit moins sur son esprit : pour une mesure propre, n'aide pas.
 
+### Le banc d'essai
+
+`pnpm bench` joue les mêmes îles avec plusieurs modèles d'un même serveur compatible OpenAI, sans
+écran (`scripts/bench.ts`, réglages dans `tests/bench.test.ts`) :
+
+```sh
+BENCH_URL=http://localhost:11434 BENCH_MODELS=llama3.2:3b,qwen2.5:7b pnpm bench
+```
+
+| Réglage | Par défaut | Rôle |
+| --- | --- | --- |
+| `BENCH_URL` | — | le serveur, devant `/v1/…` (Ollama, LM Studio, ou `http://localhost:5173/llm/claude` avec `pnpm dev` pour un abonnement) |
+| `BENCH_MODELS` | — | les modèles comparés, séparés par des virgules |
+| `BENCH_SEEDS` | `1,2,3` | les îles |
+| `BENCH_DAYS` | `120` | l'horizon, en jours de jeu |
+| `BENCH_CALLS` | `400` | le plus de requêtes qu'un peuple peut coûter |
+| `BENCH_OUT` | `bench-results.json` | le détail de chaque peuple |
+
+Les conditions sont les mêmes pour tous : un seul modèle du début à la fin, aucune aide du
+créateur, aucune mémoire des peuples d'avant, et le temps s'arrête pendant que le modèle réfléchit
+(un serveur lent n'est pas un moins bon stratège). Un peuple s'arrête à sa chute, à l'horizon, ou
+quand son budget de requêtes est épuisé. Le tableau classe les modèles par peuples encore en vie,
+puis par jours vécus (médiane) ; il donne aussi les âmes et le rang record, les savoirs, la part de
+choix valides et les requêtes faites. **Chaque requête est un vrai appel au serveur** : modèles ×
+îles peuples, jusqu'à `BENCH_CALLS` requêtes chacun.
+
 ![Le village-fille et sa caravane](village-fille.png)
 
 ## Le visage d'une civilisation, sur huit axes
