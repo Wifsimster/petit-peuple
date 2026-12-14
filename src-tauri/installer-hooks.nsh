@@ -12,22 +12,13 @@
 
 !define PP_POWERSHELL '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command'
 ; The folder comes through the environment: a path may hold a quote.
-!define PP_PROCESSES 'Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$env:PETIT_PEUPLE_DIR, [StringComparison]::OrdinalIgnoreCase) }'
+!define PP_CLOSE_PROCESSES $$dirs = @($$env:PETIT_PEUPLE_DIR); $$entries = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $$_.DisplayName -eq 'Petit Peuple' }; foreach ($$entry in $$entries) { if ($$entry.InstallLocation) { $$dirs += $$entry.InstallLocation.Trim([char]34) } }; 1..3 | ForEach-Object { Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | ForEach-Object { $$exe = $$_.ExecutablePath; if ($$exe) { foreach ($$dir in $$dirs) { if ($$dir -and $$exe.StartsWith($$dir, [StringComparison]::OrdinalIgnoreCase)) { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue; break } } } }; Start-Sleep -Milliseconds 500 }
 
-; ASK = 1: the player is asked first, and may give up the installation.
-!macro PP_CLOSE_GAME ASK
+!macro PP_CLOSE_GAME
   Push $0
   System::Call 'kernel32::SetEnvironmentVariable(t "PETIT_PEUPLE_DIR", t "$INSTDIR\")i'
-  nsExec::Exec `${PP_POWERSHELL} "exit @(${PP_PROCESSES}).Count"`
+  nsExec::Exec `${PP_POWERSHELL} "${PP_CLOSE_PROCESSES}"`
   Pop $0
-  ${If} $0 > 0
-    !if "${ASK}" == "1"
-      MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Petit Peuple est ouvert : il va être fermé pour continuer." IDOK +2
-      Quit
-    !endif
-    nsExec::Exec `${PP_POWERSHELL} "${PP_PROCESSES} | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 800"`
-    Pop $0
-  ${EndIf}
   Pop $0
 !macroend
 
@@ -39,19 +30,19 @@ Function PetitPeupleBeforeFirstPage
   ClearErrors
   ${GetOptions} $CMDLINE "/P" $0
   ${If} ${Errors}
-    !insertmacro PP_CLOSE_GAME 1
+    !insertmacro PP_CLOSE_GAME
   ${Else}
     ; Passive: the update started from inside the game, which has already closed.
-    !insertmacro PP_CLOSE_GAME 0
+    !insertmacro PP_CLOSE_GAME
   ${EndIf}
   Pop $0
 FunctionEnd
 
 ; A silent installation shows no page at all.
 !macro NSIS_HOOK_PREINSTALL
-  !insertmacro PP_CLOSE_GAME 0
+  !insertmacro PP_CLOSE_GAME
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
-  !insertmacro PP_CLOSE_GAME 0
+  !insertmacro PP_CLOSE_GAME
 !macroend
