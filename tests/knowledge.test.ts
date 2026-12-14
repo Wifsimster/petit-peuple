@@ -43,16 +43,16 @@ it('shows old ideas as independent roots and escapes model text', () => {
 it('counts what is theirs apart from what they still seek, from an empty tree on', () => {
   const state = createGame(4);
   // Nothing to show on the first day: the way to the tree stays hidden.
-  expect(knowledgeCount(knowledgeTree(state))).toEqual({ done: 0, going: 0 });
+  expect(knowledgeCount(knowledgeTree(state))).toEqual({ done: 0, going: 0, open: 0 });
   state.known = ['gather_wood', 'fire'];
   state.research = { ...state.research, id: 'forage', progress: 1 };
   state.tools = ['axe'];
   const before = knowledgeCount(knowledgeTree(state));
-  expect(before).toEqual({ done: 3, going: 1 });
+  expect(before).toEqual({ done: 3, going: 1, open: 0 });
   // Found: the count goes up by one and nothing is counted twice.
   state.known.push('forage');
   state.research = { ...state.research, id: null, progress: 0 };
-  expect(knowledgeCount(knowledgeTree(state))).toEqual({ done: before.done + 1, going: 0 });
+  expect(knowledgeCount(knowledgeTree(state))).toEqual({ done: before.done + 1, going: 0, open: 0 });
 });
 
 it('opens the tree on a bare S only', () => {

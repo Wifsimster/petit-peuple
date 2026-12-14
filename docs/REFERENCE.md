@@ -144,6 +144,8 @@ fait qui la fonde et un lien vers sa source (`src/sim/catalog.ts`, `src/sim/sour
 ont été recoupées en ligne ; ce qui reste débattu est dit comme tel. Leurs prérequis restent la
 règle (pas de cuisson sans feu), mais **l'ordre et le choix appartiennent au peuple** : voir
 « Le peuple choisit sa voie dès le premier jour ».
+Avec un LLM, ils restent en coulisse sous des noms que le peuple invente : voir « Leur propre arbre
+de découvertes ».
 
 | Période | Savoirs |
 | --- | --- |
@@ -238,8 +240,8 @@ articulé, agriculture, puis chaque rang à partir du village.
 ## Le peuple choisit sa voie dès le premier jour
 
 À chaque carrefour (rien en cours), le LLM décide seul, en une requête, sans bloquer le jeu :
-**apprendre** l'un des savoirs à sa portée, ou **entreprendre quelque chose de son cru** qui n'est
-sur aucune liste : une invention, une coutume, un **bâtiment** qu'ils construisent vraiment (neuf
+**chercher une découverte de son cru** (voir « Leur propre arbre de découvertes »), ou
+**entreprendre quelque chose** tout de suite : une invention, une coutume, un **bâtiment** qu'ils construisent vraiment (neuf
 formes dessinées : tour, marché, forge, grande salle, bibliothèque, puits, ponton, statue, jardin ;
 il faut savoir s'abriter), ou la fondation d'un **village-fille** par quelques **pionniers**. Il
 reçoit leur situation, leurs soucis, leur croyance, le visage de leur civilisation et **ce dont
@@ -251,8 +253,32 @@ de listes fermées.
   pour trois ; au-delà, chacune coûte 20 % de plus que la précédente.
 - Leur histoire commence au premier jour : âges, pionniers, explorateurs et carte du monde ne
   dépendent d'aucun savoir, seulement de leur nombre, de leurs réserves et de ce qu'ils ont vu.
-- Si le LLM se tait une minute de jeu, le jeu choisit : le premier savoir à portée, puis, quand
-  il n'en reste plus, ses propres listes.
+- Si le LLM se tait une minute de jeu, le jeu choisit : une capacité qu'une découverte entrevue
+  promet, sinon le premier savoir à portée, puis, quand il n'en reste plus, ses propres listes.
+
+## Leur propre arbre de découvertes
+
+Avec un LLM, le joueur ne rencontre pas les 32 savoirs du catalogue sous leurs noms : chaque partie
+fait pousser un arbre différent (`src/sim/trails.ts`).
+
+- **Des capacités cachées.** Les savoirs du catalogue restent la mécanique du jeu (le feu réchauffe
+  et lève le plafond de population, l'abri permet de bâtir, le langage donne les phrases…). Le LLM
+  reçoit les capacités à leur portée décrites par ce qu'elles changent, jamais par leur nom.
+- **Des pistes entrevues.** À chaque carrefour, il imagine jusqu'à 4 découvertes (`"kind":
+  "discover"`) : un nom bien à eux, une phrase, un emoji, la capacité qu'elle donne (ou `none` pour
+  une invention qui n'apporte qu'un effet) et ses fondations parmi ce qu'ils ont déjà acquis. Puis
+  il choisit celle qu'ils cherchent. Les autres restent **entrevues** : dans l'arbre en pointillé,
+  et dans le panneau, où le joueur peut les enseigner. Six au plus attendent à la fois.
+- **Le jeu vérifie tout.** Une capacité hors de portée, déjà promise par une autre piste ou
+  inventée fait écarter la découverte ; une fondation inconnue est retirée ; un nom déjà pris est
+  refusé. Les prérequis et les prix restent ceux du catalogue : le feu ne vient toujours pas avant le
+  bois, et coûte toujours le même nombre d'idées.
+- **Des noms qui restent.** Une capacité trouvée par une piste garde son nom partout : journal,
+  arbre, axes de la civilisation, prières, ce que le LLM sait d'eux. La fiche d'une découverte faite
+  dit, en bas, comment notre histoire l'a appelée, avec sa date et sa source.
+- **Sans LLM**, ou quand il se tait, le catalogue historique sert de secours, noms compris. Le
+  panneau montre alors ses cartes datées, comme avant ; dès que le LLM a entrevu une piste, il ne
+  montre plus que les siennes.
 
 ![Le village-fille et sa caravane](village-fille.png)
 
@@ -487,7 +513,7 @@ fiches : l'âge de Kebara 2, les détails des maisons de Jéricho, les harpons d
 L'arbre s'ouvre par le bouton « 🌳 Savoirs » de la barre du haut, ou par la touche `S`
 (qui le referme aussi ; sans effet pendant qu'on écrit, sous un autre dialogue ou pendant
 la visite guidée). Le bouton reste caché jusqu’au premier savoir acquis ; il porte le nombre
-de savoirs acquis, son infobulle le détail (« 12 acquis · 1 en cours »), et il luit un
+de savoirs acquis, son infobulle le détail (« 12 acquis · 1 en cours · 3 entrevus »), et il luit un
 instant à chaque nouvelle acquisition. Dans le panneau de droite, la recherche en cours
 est elle-même un bouton : il ouvre l'arbre centré sur ce nœud, cerclé d'or, sa lignée
 éclairée.
@@ -496,10 +522,11 @@ L'arbre est une carte, une colonne par profondeur, où chaque fondation est un l
 où la recherche courante porte sa barre de progression ; survoler une découverte (ou
 l'atteindre au clavier) éclaire sa lignée, cliquer ouvre sa fiche, faire glisser déplace
 la carte. La teinte dit la nature : savoir, outil, invention,
-coutume, édifice, voie. Les savoirs archéologiques conservent leurs
-prérequis ; pour ses créations libres, le LLM choisit les noms des fondations
-déjà acquises dans `requires`. Une fondation inconnue ou une auto-dépendance
-fait refuser la proposition. Les liens sont conservés dans les étapes de
+coutume, édifice, voie ; un bord en pointillé, une découverte seulement entrevue. Les savoirs
+archéologiques conservent leurs prérequis, sous les noms que le peuple leur a donnés ; pour ses
+découvertes et créations libres, le LLM choisit les noms des fondations déjà acquises dans
+`requires`. Pour une entreprise, une fondation inconnue ou une auto-dépendance fait refuser la
+proposition ; pour une découverte, elle est simplement retirée. Les liens sont conservés dans les étapes de
 civilisation et les sauvegardes. Les anciennes créations sans liens restent des
 racines indépendantes : aucune filiation n'est inventée rétroactivement.
 L'arbre n'annonce pas de technologies futures prédéfinies. Quand le jeu choisit

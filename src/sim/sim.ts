@@ -1,5 +1,6 @@
 import { advanceAxis, emptyCiv, resolveAxis, tickCiv } from './civ';
-import { EFFECT_LABELS, FALLBACK_BELIEFS, FALLBACK_NAMES, MANNA, SKILLS, SKILL_IDS, TOOLS, type EffectKind, type SkillId, type ToolId } from './catalog';
+import { EFFECTS, EFFECT_LABELS, FALLBACK_BELIEFS, FALLBACK_NAMES, MANNA, SKILLS, SKILL_IDS, TOOLS, type EffectKind, type SkillId, type ToolId } from './catalog';
+import { MAX_OPEN_TRAILS, TRAILS_PER_CROSSROADS, foundTrail, skillLook, skillName, trailFor } from './trails';
 import type {
   Belief,
   Building,
@@ -15,6 +16,7 @@ import type {
   ResourceKind,
   Settler,
   Tile,
+  Trail,
   TraitId,
   WorkKind,
 } from './types';
@@ -275,7 +277,8 @@ export function whisper(state: GameState, idea: Invention, listenerId: number, e
   const lower = name.toLowerCase();
   const taken =
     [...state.customs, ...state.inventions].some((i) => i.name.toLowerCase() === lower) ||
-    SKILL_IDS.some((id) => SKILLS[id].name.toLowerCase() === lower);
+    SKILL_IDS.some((id) => SKILLS[id].name.toLowerCase() === lower) ||
+    trailNamed(state, lower);
   if (taken) return { ok: false, reason: 'known' };
   const paid = spend(state, whisperCost(state));
   if (!paid.ok) return paid.reason === 'inspiration' ? paid : { ok: false, reason: 'empty' };
@@ -356,11 +359,11 @@ export function proposeQuest(state: GameState, idea: Direction): boolean {
   if (state.quest || state.research.id || name.length < 2) return false;
   const lower = name.toLowerCase();
   if (nameTaken(state, lower)) return false;
-  if (SKILL_IDS.some((id) => SKILLS[id].name.toLowerCase() === lower)) return false;
+  if (SKILL_IDS.some((id) => SKILLS[id].name.toLowerCase() === lower) || trailNamed(state, lower)) return false;
   // What kind of thing it is (an invention, a building, a custom, a second village) is checked like its effect: from closed lists.
   const plan = planDirection(state, idea);
   if (!plan) return false;
-  const foundations = new Set([...state.known.map((id) => SKILLS[id].name), ...state.civ.steps.map((s) => s.name)]);
+  const foundations = knownNames(state);
   const requires = Array.isArray(idea.requires) ? [...new Set(idea.requires)] : [];
   if (requires.some((r) => typeof r !== 'string' || !foundations.has(r) || r === name)) return false;
   const cost = Math.round(undertakingPrice(state) * plan.share);
@@ -401,13 +404,89 @@ export function chooseResearch(state: GameState, id: SkillId, by: 'llm' | 'game'
   state.research = { id, progress: state.ideas, ...(by === 'llm' ? { by, ...(reason ? { why: reason } : {}) } : {}) };
   state.ideas = 0;
   state.researchWait = 0;
-  if (by === 'llm') pushLog(state, 'story', `Ils décident seuls de chercher : ${SKILLS[id].emoji} ${SKILLS[id].name}.${reason ? ` ${reason}` : ''}`);
+  const look = skillLook(state, id);
+  if (by === 'llm') pushLog(state, 'story', `Ils décident seuls de chercher : ${look.emoji} ${look.name}.${reason ? ` ${reason}` : ''}`);
   return true;
 }
 
 /** Skills the settlers could work out without help, in the order history found them: nothing is kept from them. */
 export function researchable(state: GameState): SkillId[] {
   return SKILL_IDS.filter((id) => skillStatus(state, id) === 'available');
+}
+
+/** The names of everything they acquired: what a new discovery may stand on. */
+export function knownNames(state: GameState): Set<string> {
+  return new Set([...state.known.map((id) => skillName(state, id)), ...state.civ.steps.map((s) => s.name)]);
+}
+
+/** True when one of their discoveries, glimpsed or made, already goes by this name (lower case). */
+function trailNamed(state: GameState, lower: string): boolean {
+  return [...state.trails.open, ...Object.values(state.trails.found)].some((t) => t.name.toLowerCase() === lower);
+}
+
+/** A discovery as their mind describes it, before the game checks it. */
+export interface TrailIdea {
+  name: string;
+  desc: string;
+  emoji?: string;
+  /** The hidden capacity it would give: one within their reach, or nothing for an invention of their own. */
+  skill?: string | null;
+  effect?: string;
+  axis?: string;
+  requires?: readonly string[];
+}
+
+/**
+ * Their mind glimpses new discoveries: each is kept when its words are new,
+ * its capacity is one they could reach now and no other discovery already
+ * leads to it. Foundations they do not have are dropped rather than invented.
+ * Returns what was kept.
+ */
+export function addTrails(state: GameState, ideas: readonly TrailIdea[]): Trail[] {
+  const kept: Trail[] = [];
+  const reach = researchable(state);
+  const foundations = knownNames(state);
+  for (const idea of ideas.slice(0, TRAILS_PER_CROSSROADS)) {
+    if (state.trails.open.length >= MAX_OPEN_TRAILS) break;
+    const name = tidy(idea.name, 40).replace(/[.!…]+$/, '');
+    const desc = tidy(idea.desc, 160);
+    const lower = name.toLowerCase();
+    if (name.length < 2 || desc.length < 2 || nameTaken(state, lower) || trailNamed(state, lower) || foundations.has(name)) continue;
+    const skill = idea.skill ? (reach.find((id) => id === idea.skill) ?? null) : null;
+    // A capacity out of reach, or already promised by another discovery, is not theirs to imagine now.
+    if (idea.skill && (!skill || trailFor(state, skill))) continue;
+    // Without a capacity it is an invention of their own, which must not take a catalogue name.
+    if (!skill && SKILL_IDS.some((id) => SKILLS[id].name.toLowerCase() === lower)) continue;
+    const emoji = [...(idea.emoji ?? '').matchAll(/\p{Extended_Pictographic}/gu)][0]?.[0] ?? (skill ? '🌱' : '💡');
+    const requires = [...new Set(idea.requires ?? [])].filter((r) => foundations.has(r));
+    const trail: Trail = { name, desc, emoji, requires };
+    if (skill) trail.skill = skill;
+    else {
+      trail.effect = (EFFECTS as readonly string[]).includes(idea.effect ?? '') ? (idea.effect as EffectKind) : 'ideas';
+      trail.axis = resolveAxis(state, idea.axis);
+    }
+    state.trails.open.push(trail);
+    kept.push(trail);
+  }
+  return kept;
+}
+
+/**
+ * They set out after one of the discoveries they glimpsed: a capacity becomes
+ * their research (prerequisites and price stay the game's), an invention of
+ * their own becomes their undertaking. False when it cannot be pursued now.
+ */
+export function followTrail(state: GameState, name: string, by: 'llm' | 'game', why?: string): boolean {
+  if (!atCrossroads(state)) return false;
+  const wanted = name.trim().toLowerCase();
+  const trail = state.trails.open.find((t) => t.name.toLowerCase() === wanted);
+  if (!trail) return false;
+  if (trail.skill) return chooseResearch(state, trail.skill, by, why);
+  state.trails.open = state.trails.open.filter((t) => t !== trail);
+  const idea: Direction = { name: trail.name, desc: trail.desc, effect: trail.effect ?? 'ideas', by, requires: trail.requires, ...(trail.axis ? { axis: trail.axis } : {}) };
+  if (proposeQuest(state, idea)) return true;
+  state.trails.open.push(trail);
+  return false;
 }
 
 // -------------------------------------------------------------- fog of war
@@ -491,6 +570,7 @@ export function createGame(seed: number, lore: Toll = {}): GameState {
     known: [],
     tools: [],
     research: { id: null, progress: 0 },
+    trails: { open: [], found: {} },
     ideas: 0,
     inspiration: 5,
     growth: 0,
@@ -704,7 +784,9 @@ function learn(state: GameState, id: SkillId, events: GameEvent[], byCreator: bo
     state.ideas = Math.min(40, state.ideas + state.research.progress * 0.5);
     state.research = { id: null, progress: 0 };
   }
-  const def = SKILLS[id];
+  // Made through one of their own discoveries, it keeps the name they gave it.
+  const own = foundTrail(state, id);
+  const def = { ...SKILLS[id], ...(own ? { name: own.name, emoji: own.emoji, desc: own.desc } : {}) };
   pushLog(
     state,
     'learn',
@@ -714,7 +796,7 @@ function learn(state: GameState, id: SkillId, events: GameEvent[], byCreator: bo
   );
   const speaker = voiceOf(state, speakerId);
   remember(speaker, byCreator ? `Leçon du créateur : ${def.name}` : `A trouvé avant tout le monde : ${def.name}`);
-  say(speaker, voice || voiced(state, [[`Oh ! Oh ! ${def.emoji}`], [`${def.emoji} ${def.name} !`], [def.eureka]]), 6);
+  say(speaker, voice || voiced(state, [[`Oh ! Oh ! ${def.emoji}`], [`${def.emoji} ${def.name} !`], [own ? `${def.name} ! C’est nous qui l’avons trouvé !` : def.eureka]]), 6);
   events.push({ type: 'learn', skill: id });
   events.push({ type: 'sparkle', x: speaker.x, y: speaker.y });
   for (const s of state.settlers) {
@@ -808,7 +890,8 @@ function slowTick(state: GameState, events: GameEvent[]): void {
     if (s.hunger < 12 && !s.say && rand(state) < 0.05) say(s, voiced(state, [['Mmmh…', 'Gnnn…'], ['Faim…', 'Manger ?'], ['J’ai faim…', 'Mon ventre gargouille…']]), 3);
   });
   if (needsResearch(state)) {
-    const options = researchable(state);
+    // What their own mind glimpsed comes first: left to decide, the game keeps to their tree when it can.
+    const options = researchable(state).sort((a, b) => Number(!trailFor(state, a)) - Number(!trailFor(state, b)));
     // With a mind of their own they are given a moment to choose, between these subjects and something nobody listed; ideas pile up meanwhile.
     const theirs = state.led && !state.away;
     state.researchWait = (state.researchWait ?? 0) + 1;
@@ -1124,7 +1207,7 @@ export function growthBlock(state: GameState): Prayer | null {
   const pop = state.settlers.length;
   const hint = (id: SkillId, ready: string): string => {
     const missing = missingFor(state, SKILLS[id].requires);
-    return missing.length ? `Il leur manque d’abord : ${missing.map((m) => SKILLS[m].name).join(', ')}.` : ready;
+    return missing.length ? `Il leur manque d’abord : ${missing.map((m) => skillName(state, m)).join(', ')}.` : ready;
   };
   if (pop >= 4 && !knows(state, 'fire')) {
     return {
@@ -1146,7 +1229,7 @@ export function growthBlock(state: GameState): Prayer | null {
 function computePrayers(state: GameState): Prayer[] {
   const prayers: Prayer[] = [];
   const env = climate(state);
-  const names = (ids: SkillId[]): string => ids.map((id) => SKILLS[id].name).join(', ');
+  const names = (ids: SkillId[]): string => ids.map((id) => skillName(state, id)).join(', ');
   if (!knows(state, 'forage')) {
     prayers.push({ id: 'hungry', text: 'Nous avons faim… comment se nourrir ?', hint: 'Apprends-leur la cueillette.' });
   } else if (state.stock.food < 1 && state.settlers.some((s) => s.hunger < 25)) {
@@ -1162,7 +1245,7 @@ function computePrayers(state: GameState): Prayer[] {
       id: 'cold',
       text: 'Il fait si froid et si noir, la nuit…',
       hint: missingFor(state, SKILLS.fire.requires).length
-        ? `Avant le feu, il leur manque : ${missingFor(state, SKILLS.fire.requires).map((m) => SKILLS[m].name).join(', ')}.`
+        ? `Avant le feu, il leur manque : ${names(missingFor(state, SKILLS.fire.requires))}.`
         : 'Apprends-leur le feu.',
     });
   } else if (knows(state, 'fire') && isNight(state) && state.settlers.some((s) => s.cold)) {
@@ -1191,7 +1274,7 @@ function computePrayers(state: GameState): Prayer[] {
     let hint = 'Une manne avant les neiges les rassurerait.';
     if (stockCap(state) < need) {
       hint = keep
-        ? `Ils n’ont pas la place de garder de quoi passer l’hiver. Ils sont prêts à recevoir : ${SKILLS[keep].name}.`
+        ? `Ils n’ont pas la place de garder de quoi passer l’hiver. Ils sont prêts à recevoir : ${skillName(state, keep)}.`
         : 'Ils n’ont pas la place de garder de quoi passer l’hiver : une manne, au cœur du froid, les aidera.';
     }
     prayers.push({ id: 'winter_soon', text: 'L’hiver approche et nos réserves sont bien maigres…', hint });

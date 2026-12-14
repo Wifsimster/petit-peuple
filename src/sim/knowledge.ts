@@ -1,4 +1,5 @@
 import { SKILLS, TOOLS } from './catalog';
+import { skillLook, skillName, trailFor, trailParents } from './trails';
 import type { GameState } from './types';
 
 export type KnowledgeKind = 'skill' | 'tool' | 'invention' | 'custom' | 'monument' | 'step';
@@ -10,35 +11,38 @@ export interface KnowledgeNode {
   emoji: string;
   parents: string[];
   depth: number;
-  status: 'acquired' | 'researching';
+  /** Acquired, being sought, or only glimpsed by their mind (one of their own discoveries, not pursued yet). */
+  status: 'acquired' | 'researching' | 'open';
   progress?: number;
 }
 
-/** How much of the tree is theirs already, and how much is still being sought. */
-export function knowledgeCount(nodes: readonly KnowledgeNode[]): { done: number; going: number } {
-  const done = nodes.filter((n) => n.status === 'acquired').length;
-  return { done, going: nodes.length - done };
+/** How much of the tree is theirs already, how much is being sought, and what their mind only glimpsed. */
+export function knowledgeCount(nodes: readonly KnowledgeNode[]): { done: number; going: number; open: number } {
+  const count = (status: KnowledgeNode['status']): number => nodes.filter((n) => n.status === status).length;
+  return { done: count('acquired'), going: count('researching'), open: count('open') };
 }
 
 const EMOJI: Record<KnowledgeKind, string> = { skill: '🌱', tool: '🛠️', invention: '💡', custom: '🌿', monument: '🏛️', step: '🧭' };
 
-/** Only realised foundations form edges; old saves never invent a lineage. */
+type Entry = Omit<KnowledgeNode, 'parents' | 'depth'> & { requires: readonly string[] };
+
+/**
+ * Everything they know, seek or glimpsed, each with the foundations it stands
+ * on. Only acquired foundations form edges: old saves never invent a lineage,
+ * and a foundation may be listed after what stands on it.
+ */
 export function knowledgeTree(state: GameState): KnowledgeNode[] {
-  const nodes: KnowledgeNode[] = [];
+  const entries: Entry[] = [];
   const add = (name: string, desc: string, emoji: string, kind: KnowledgeKind, requires: readonly string[], status: KnowledgeNode['status'] = 'acquired', progress?: number): void => {
-    if (nodes.some((n) => n.name === name)) return;
-    const parents = [...new Set(requires)].filter((r) => nodes.some((n) => n.name === r && n.status === 'acquired'));
-    const depth = parents.reduce((d, r) => Math.max(d, (nodes.find((n) => n.name === r)?.depth ?? 0) + 1), 0);
-    nodes.push({ name, kind, desc, emoji, parents, depth, status, progress });
+    if (entries.some((n) => n.name === name)) return;
+    entries.push({ name, kind, desc, emoji, requires, status, ...(progress === undefined ? {} : { progress }) });
   };
-  const skills = new Set(state.known);
-  const visit = (id: typeof state.known[number]): void => {
-    if (nodes.some((n) => n.name === SKILLS[id].name)) return;
-    for (const r of SKILLS[id].requires) if (skills.has(r)) visit(r);
-    const s = SKILLS[id];
-    add(s.name, s.desc, s.emoji, 'skill', s.requires.map((r) => SKILLS[r].name));
-  };
-  for (const id of state.known) visit(id);
+  // What they know, under the names their own discoveries gave it, in the order it came to them.
+  for (const id of state.known) {
+    const trail = state.trails.found[id];
+    if (trail) add(trail.name, trail.desc, trail.emoji, 'skill', trailParents(state, trail));
+    else add(SKILLS[id].name, SKILLS[id].desc, SKILLS[id].emoji, 'skill', SKILLS[id].requires.map((r) => skillName(state, r)));
+  }
   // A step of their civilisation is drawn as what it was: an invention, a custom, a building.
   const built = state.buildings.flatMap((b) => (b.monument && b.progress >= 1 ? [b.monument] : []));
   const kinds = new Map<string, KnowledgeKind>([
@@ -56,16 +60,43 @@ export function knowledgeTree(state: GameState): KnowledgeNode[] {
   for (const m of built) own(m, 'monument');
   for (const id of state.tools) {
     const t = TOOLS[id];
-    add(t.name, t.desc, t.emoji, 'tool', t.requires.map((r) => SKILLS[r].name));
+    add(t.name, t.desc, t.emoji, 'tool', t.requires.map((r) => skillName(state, r)));
   }
   if (state.research.id) {
-    const s = SKILLS[state.research.id];
-    add(s.name, state.research.why || s.desc, s.emoji, 'skill', s.requires.map((r) => SKILLS[r].name), 'researching', state.research.progress / s.ideaCost);
+    const id = state.research.id;
+    const trail = trailFor(state, id);
+    const look = skillLook(state, id);
+    add(look.name, state.research.why || look.desc, look.emoji, 'skill', trail ? trailParents(state, trail) : SKILLS[id].requires.map((r) => skillName(state, r)), 'researching', state.research.progress / SKILLS[id].ideaCost);
   }
   if (state.quest) {
     const q = state.quest;
     const kind = q.kind === 'building' ? 'monument' : q.kind === 'custom' ? 'custom' : q.kind === 'colony' ? 'step' : 'invention';
     add(q.name, q.desc, EMOJI[kind], kind, q.requires ?? [], 'researching', q.progress / q.cost);
   }
-  return nodes;
+  // What their mind glimpsed and they have not set out after: the next branches of their own tree.
+  for (const t of state.trails.open) add(t.name, t.desc, t.emoji, t.skill ? 'skill' : 'invention', trailParents(state, t), 'open');
+
+  const acquired = new Set(entries.filter((e) => e.status === 'acquired').map((e) => e.name));
+  const byName = new Map(entries.map((e) => [e.name, e]));
+  const depths = new Map<string, number>();
+  const parentsOf = (e: Entry): string[] => [...new Set(e.requires)].filter((r) => r !== e.name && acquired.has(r));
+  const depthOf = (name: string, path: Set<string>): number => {
+    const known = depths.get(name);
+    if (known !== undefined) return known;
+    const e = byName.get(name);
+    if (!e || path.has(name)) return 0;
+    path.add(name);
+    const d = parentsOf(e).reduce((most, p) => Math.max(most, depthOf(p, path) + 1), 0);
+    path.delete(name);
+    depths.set(name, d);
+    return d;
+  };
+  for (const e of entries) depthOf(e.name, new Set());
+  // Foundations always stand to the left, and come first: whoever draws the tree can follow it in order.
+  return entries
+    .map(({ requires, ...e }) => {
+      const depth = depths.get(e.name) ?? 0;
+      return { ...e, depth, parents: parentsOf({ ...e, requires }).filter((p) => (depths.get(p) ?? 0) < depth) };
+    })
+    .sort((a, b) => a.depth - b.depth);
 }

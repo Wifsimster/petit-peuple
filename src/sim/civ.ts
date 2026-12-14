@@ -2,6 +2,7 @@ import { AXES, AXIS_DEFS, AXIS_STAGES, type AxisId } from './axes';
 import { SKILLS, type SkillId } from './catalog';
 import { nameTaken } from './history';
 import { pushLog, spend, type ActionResult } from './sim';
+import { skillLook } from './trails';
 import type { Direction, GameState, Invention, MonumentShape } from './types';
 
 /**
@@ -109,7 +110,7 @@ export function syncAxes(state: GameState): void {
   for (const id of state.known) {
     if (counted.has(id) || !(id in SKILLS)) continue;
     const axis = SKILL_AXIS[id];
-    state.civ.steps.push({ axis, index: state.civ.levels[axis]++, name: SKILLS[id].name, desc: SKILLS[id].desc, by: 'game', time: state.time, skill: id });
+    state.civ.steps.push({ axis, index: state.civ.levels[axis]++, name: skillLook(state, id).name, desc: skillLook(state, id).desc, by: state.trails.found[id] ? 'llm' : 'game', time: state.time, skill: id });
   }
 }
 

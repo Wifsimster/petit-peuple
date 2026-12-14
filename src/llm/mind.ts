@@ -8,8 +8,9 @@ import { HISTORY_AGES, MONUMENTS, MONUMENT_SHAPES, SPECIALITIES, SPECIALITY_IDS,
 import { DAY_LENGTH, HAPPENINGS, SEASONS, seasonOf, yearNumber } from '../sim/seasons';
 import { RANKS, formatPop, missingNeeds, needLabel, population, rankDef, LAST_RANK } from '../sim/ranks';
 import { SITES, SITE_KINDS, homeParty, localDaughter, realmLines, steerInstinct, steerable, worldLine, type PendingPlace } from '../sim/realm';
-import { ADULT_AGE, dayNumber, isNight, knows, nameRank, voiceLevel, type MindStage, type VoiceLevel } from '../sim/sim';
-import type { Annal, Direction, DirectionKind, GameState, Invention, MonumentShape, Settler, SiteKind, Speciality } from '../sim/types';
+import { ADULT_AGE, dayNumber, isNight, knows, nameRank, voiceLevel, type MindStage, type TrailIdea, type VoiceLevel } from '../sim/sim';
+import { MAX_OPEN_TRAILS, TRAILS_PER_CROSSROADS, skillName } from '../sim/trails';
+import type { Annal, Direction, DirectionKind, GameState, Invention, MonumentShape, Settler, SiteKind, Speciality, Trail } from '../sim/types';
 import { emptyBook, overLimit, record, type Talk, type UsageBook } from './usage';
 import { chat, detectAll, type Candidate, type Connection, type ModelInfo, type Reasoning } from './client';
 
@@ -158,6 +159,7 @@ Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour :
 Règles :
 - "id" est exactement un identifiant de la liste ci-dessus, ou null si le message n'en désigne aucun (salutation, question, encouragement, autre sujet).
 - N'invente jamais d'identifiant. Choisis celui qui correspond au sens du message, même s'il est formulé autrement.
+- Le message peut lister des découvertes déjà entrevues, sous les noms qu'ils leur donnent : si le créateur en évoque une, mets l'identifiant de sa capacité.
 - "reply" : la réponse du colon en français, tendre et sans emoji, en respectant STRICTEMENT la façon de parler indiquée (s'ils ne parlent pas encore, aucun mot).
 - ${PERSON_RULE}`;
 
@@ -218,7 +220,7 @@ export function rankLine(state: GameState): string {
 }
 
 export function situation(state: GameState, effort: Effort): string {
-  const known = state.known.length ? state.known.map((id) => SKILLS[id].name).join(', ') : 'rien encore';
+  const known = state.known.length ? state.known.map((id) => skillName(state, id)).join(', ') : 'rien encore';
   const worries = state.prayers.length ? state.prayers.map((p) => `« ${p.text} »`).join(' ') : 'aucun';
   const season = seasonOf(state);
   const elders = state.settlers.filter((s) => s.elder).map((s) => s.name);
@@ -614,16 +616,16 @@ const DIRECTION_SYSTEM = `Tu es l'esprit collectif d'un petit peuple dans un jeu
 Décide la prochaine chose que ce peuple va entreprendre. Tu es entièrement libre : il peut devenir un peuple de chanteurs, de bâtisseurs, de mystiques, de marchands ou de navigateurs, suivre notre histoire ou s'en écarter franchement, se passionner pour un seul domaine. Sers-toi de ce qu'il est : sa situation, ses soucis, sa croyance, ce dont rêvent ses membres, ce qu'il a déjà fait. Ne répète rien de déjà acquis. Une seule limite : il doit survivre. La faim, le froid et les malheurs peuvent le faire disparaître, et les leçons des peuples disparus avant lui, quand le message en donne, valent d'être écoutées.
 
 Cinq genres de voie, à indiquer dans "kind" :
-- "learn" : apprendre l'un des savoirs à sa portée, quand le message en liste. Ces savoirs changent concrètement sa vie (manger, se chauffer, s'abriter, parler). Indique son identifiant dans "id" et, dans "why", pourquoi en une phrase de 15 mots au plus à la troisième personne (« Ils… »). Les autres champs sont alors inutiles.
-- "invention" : une technique, une science, un art ou une idée bien à lui, qui n'est sur aucune liste.
+- "discover" : chercher une découverte. C'est toi qui fais pousser l'arbre de leurs savoirs, sans plan prédéfini : chaque partie doit avoir le sien. Le message liste les capacités que leur vie leur permet d'atteindre maintenant (identifiant : ce que cela change concrètement, manger, se chauffer, s'abriter, parler…) et les découvertes qu'ils ont déjà entrevues. Imagine dans "trails" jusqu'à ${TRAILS_PER_CROSSROADS} découvertes nouvelles, telles qu'ELLES leur viendraient, d'après leur île, leurs gestes et leurs soucis : un nom bien à eux, imagé, jamais le nom savant ou historique de la chose ; une phrase qui dit ce que c'est ; un emoji ; la capacité qu'elle leur donne dans "capacity" (un identifiant de la liste, une seule découverte par capacité, jamais une capacité déjà entrevue), ou "none" pour une invention qui ne donne qu'un effet ("effect" et "axis" sont alors à remplir) ; dans "requires", les noms exacts de ce qu'ils ont déjà acquis et sur quoi elle repose. Puis indique dans "choose" le nom de celle qu'ils cherchent maintenant, nouvelle ou déjà entrevue, et dans "why" pourquoi, en une phrase de 15 mots au plus à la troisième personne (« Ils… »). Quand ils souffrent (faim, froid), cherche d'abord ce qui les soulage. "trails" peut rester vide si une découverte entrevue leur convient.
+- "invention" : une technique, une science, un art ou une idée bien à lui, à entreprendre tout de suite.
 - "custom" : une coutume ou une institution (fête, conseil, loi, rite, usage…) : plus vite adoptée, d'effet plus léger.
 - "building" : un édifice ou un monument qu'il bâtit de ses mains, en bois et en pierre. Seulement s'il sait déjà s'abriter. Indique sa forme dans "building", parmi :
 ${MONUMENT_SHAPES.map((id) => `  - ${id} : ${MONUMENTS[id].hint}`).join('\n')}
 - "colony" : fonder un autre village ailleurs. Seulement si le message dit que c'est possible. "name" est alors le nom de ce village, et "speciality" ce dont il vivra, parmi :
 ${SPECIALITY_IDS.map((id) => `  - ${id} : ${SPECIALITIES[id].label}`).join('\n')}
 
-Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour. Pour apprendre :
-{"kind": "learn", "id": "<un identifiant de la liste>", "why": "<pourquoi>"}
+Réponds UNIQUEMENT par un objet JSON, sans aucun texte autour. Pour une découverte :
+{"kind": "discover", "trails": [{"name": "<nom, 4 mots au plus>", "desc": "<une phrase de 20 mots au plus>", "emoji": "<un emoji>", "capacity": "<un identifiant de capacité, ou none>", "effect": "<pour none seulement>", "axis": "<pour none seulement>", "requires": ["<nom exact d'un savoir déjà acquis>"]}], "choose": "<nom d'une découverte, nouvelle ou entrevue>", "why": "<pourquoi>"}
 Pour tout le reste :
 {"kind": "<invention, custom, building ou colony>", "name": "<nom, 4 mots au plus>", "desc": "<une phrase de 20 mots au plus : ce que c'est>", "effect": "<un identifiant d'effet>", "building": "<une forme, pour un édifice seulement>", "speciality": "<pour un village seulement>", "axis": "<un axe>", "requires": ["<nom exact d'un savoir déjà acquis>"]}
 
@@ -636,13 +638,26 @@ ${EFFECTS.map((e) => `- ${e} : ${EFFECT_LABELS[e]}`).join('\n')}
 ${AXES.map((a) => `- ${a} : ${AXIS_DEFS[a].name}. ${AXIS_DEFS[a].desc}`).join('\n')}`;
 
 /** What the people decided at a crossroads: a subject of the catalogue, or something of their own. */
-export type PathChoice = { learn: { id: SkillId; why: string } } | { idea: Direction };
+export type PathChoice =
+  | { learn: { id: SkillId; why: string } }
+  | { discover: { trails: TrailIdea[]; choose: string; why: string } }
+  | { idea: Direction };
 
 /** Reads a model's choice of path. Null when it names neither a subject on offer nor anything that can be undertaken. */
-export function parsePath(raw: string, options: readonly SkillId[]): PathChoice | null {
+export function parsePath(raw: string, options: readonly SkillId[], open: readonly Trail[] = []): PathChoice | null {
   const obj = readObject(raw);
   if (!obj) return null;
   const kind = typeof obj.kind === 'string' ? normalize(obj.kind) : '';
+  const listed = firstOf(obj, ['trails', 'decouvertes', 'découvertes', 'pistes']);
+  if (/discover|decouv|piste/.test(kind) || Array.isArray(listed)) {
+    const trails = (Array.isArray(listed) ? listed : []).flatMap((t) => (t && typeof t === 'object' ? readTrail(t as Record<string, unknown>, options) : [])).slice(0, TRAILS_PER_CROSSROADS);
+    const chosen = firstOf(obj, ['choose', 'choice', 'choix', 'name', 'id']);
+    const wanted = typeof chosen === 'string' ? normalize(chosen).trim() : '';
+    // A model that forgot to choose meant the first discovery it imagined.
+    const choose = [...trails, ...open].find((t) => normalize(t.name).trim() === wanted)?.name ?? trails[0]?.name ?? '';
+    if (!choose) return null;
+    return { discover: { trails, choose, why: typeof obj.why === 'string' ? cleanLine(obj.why, 140) : '' } };
+  }
   const learning = /learn|apprendre|savoir|cherch/.test(kind) || (typeof obj.id === 'string' && typeof obj.name !== 'string');
   if (learning) {
     const learn = parseResearch(raw, options);
@@ -650,6 +665,33 @@ export function parsePath(raw: string, options: readonly SkillId[]): PathChoice 
   }
   const idea = parseDirection(raw);
   return idea ? { idea } : null;
+}
+
+/** One discovery as the model imagined it; the simulation checks it again (`addTrails`). */
+function readTrail(obj: Record<string, unknown>, options: readonly SkillId[]): TrailIdea[] {
+  const name = typeof obj.name === 'string' ? cleanLine(obj.name, 40).replace(/[.!…]+$/, '') : '';
+  const desc = typeof obj.desc === 'string' ? cleanLine(obj.desc, 160) : '';
+  if (name.length < 2 || desc.length < 2) return [];
+  const asked = firstOf(obj, ['capacity', 'capacite', 'capacité', 'skill', 'id']);
+  const wanted = typeof asked === 'string' ? normalize(asked).trim().replace(/[\s-]+/g, '_') : '';
+  const skill = options.find((o) => o === wanted) ?? options.find((o) => normalize(SKILLS[o].name).replace(/[\s-]+/g, '_') === wanted) ?? null;
+  // A capacity the model made up (not on offer) is no capacity: the discovery would claim what the game cannot give.
+  if (wanted && !/^(none|aucune?|null|rien)$/.test(wanted) && !skill) return [];
+  const trail: TrailIdea = { name, desc, skill };
+  if (typeof obj.emoji === 'string') trail.emoji = obj.emoji;
+  if (typeof obj.effect === 'string') trail.effect = obj.effect.trim().toLowerCase();
+  const axis = closest(firstOf(obj, ['axis', 'axe']), AXIS_WORDS);
+  if (axis) trail.axis = axis;
+  if (Array.isArray(obj.requires)) trail.requires = obj.requires.filter((v): v is string => typeof v === 'string').map((v) => cleanLine(v, 40));
+  return [trail];
+}
+
+/** The discoveries they glimpsed and have not made yet, for the model that chooses or hears the creator. */
+export function trailsLine(state: GameState): string {
+  const open = state.trails.open;
+  if (!open.length) return 'Découvertes déjà entrevues : aucune.';
+  const full = open.length >= MAX_OPEN_TRAILS ? ' (assez de pistes : choisis l’une d’elles plutôt que d’en imaginer)' : '';
+  return `Découvertes déjà entrevues${full} :\n${open.map((t) => `- « ${t.name} » ${t.emoji} (${t.skill ? `capacité ${t.skill}` : 'invention'}) : ${t.desc}`).join('\n')}`;
 }
 
 /** What the settlers long for, counted: the mind that leads them should know who they are. */
@@ -820,6 +862,7 @@ ${EFFECTS.map((e) => `- ${e} : ${EFFECT_LABELS[e]}`).join('\n')}
 
 Règles :
 - N'invente jamais d'identifiant pour "id". Jamais "id" et "idea" à la fois.
+- Le message peut lister des découvertes déjà entrevues, sous les noms qu'ils leur donnent : si le créateur transmet l'une d'elles, mets l'identifiant de sa capacité dans "id" (une découverte « invention » est une "idea").
 - Si le message indique « idée soufflée : oui », le créateur veut expressément semer une idée : remplis "idea" (sauf si c'est exactement un savoir de la liste).
 - "reply" : la réponse du colon en français, tendre et sans emoji, en respectant STRICTEMENT la façon de parler indiquée.
 - ${PERSON_RULE}`;
@@ -1123,7 +1166,7 @@ export class Mind {
   async interpret(state: GameState, text: string, speaker: Settler): Promise<Intent & { by: 'llm' | 'instinct' }> {
     const raw = await this.ask(
       INTERPRET_SYSTEM,
-      `${situation(state, this.effort)}\n\n${portrait(state, speaker)}\n\nMessage du créateur : « ${text.slice(0, 400)} »`,
+      `${situation(state, this.effort)}\n${trailsLine(state)}\n\n${portrait(state, speaker)}\n\nMessage du créateur : « ${text.slice(0, 400)} »`,
       this.effort.maxTokens,
       true,
     );
@@ -1142,7 +1185,7 @@ export class Mind {
       .join('\n');
     const raw = await this.ask(
       SANCTUARY_SYSTEM,
-      `${situation(state, this.effort)}\nUne idée circule déjà : ${state.notion ? state.notion.name : 'non'}.\n\n${portrait(state, speaker)}\n\nConversation récente :\n${before || '(rien encore)'}\n\nIdée soufflée : ${asIdea ? 'oui' : 'non'}${steerable(state) ? `\nPionniers : le peuple en envoie fonder des villages${state.expedition ? ', un départ se prépare' : ''}.` : ''}\nMessage du créateur : « ${text.slice(0, 400)} »`,
+      `${situation(state, this.effort)}\n${trailsLine(state)}\nUne idée circule déjà : ${state.notion ? state.notion.name : 'non'}.\n\n${portrait(state, speaker)}\n\nConversation récente :\n${before || '(rien encore)'}\n\nIdée soufflée : ${asIdea ? 'oui' : 'non'}${steerable(state) ? `\nPionniers : le peuple en envoie fonder des villages${state.expedition ? ', un départ se prépare' : ''}.` : ''}\nMessage du créateur : « ${text.slice(0, 400)} »`,
       this.effort.maxTokens,
       true,
     );
@@ -1231,11 +1274,18 @@ export class Mind {
    */
   async path(state: GameState, options: readonly SkillId[], lessons = ''): Promise<PathChoice | null> {
     if (!this.model || this.busy || this.capped) return null;
-    const list = options.length
-      ? `Savoirs à leur portée ("learn") :\n${options.map((id) => `- ${id} : ${SKILLS[id].name}. ${SKILLS[id].desc}`).join('\n')}`
-      : 'Aucun savoir à leur portée pour le moment : pas de "learn".';
-    const raw = await this.ask(DIRECTION_SYSTEM, `${situation(state, this.effort)}\n${dreamsLine(state)}\n${crossroads(state)}${lessons ? `\n\n${lessons}` : ''}\n\n${list}\n\nQue font-ils maintenant ?`, this.effort.maxTokens, true);
-    return raw === null ? null : parsePath(raw, options);
+    const free = options.filter((id) => !state.trails.open.some((t) => t.skill === id));
+    const list = free.length
+      ? `Capacités à leur portée, pour de nouvelles découvertes ("discover") :\n${free.map((id) => `- ${id} : ${SKILLS[id].desc}`).join('\n')}`
+      : 'Aucune capacité nouvelle à leur portée : seulement des découvertes "none", ou une découverte déjà entrevue.';
+    const raw = await this.ask(
+      DIRECTION_SYSTEM,
+      `${situation(state, this.effort)}\n${dreamsLine(state)}\n${crossroads(state)}${lessons ? `\n\n${lessons}` : ''}\n\n${list}\n${trailsLine(state)}\n\nQue font-ils maintenant ?`,
+      // Imagining several discoveries takes more words than naming one.
+      this.effort.maxTokens + 320,
+      true,
+    );
+    return raw === null ? null : parsePath(raw, options, state.trails.open);
   }
 
   /** The last words of a people that fell, and what it would tell the next. Null without an LLM or a usable answer. */
@@ -1246,7 +1296,7 @@ export class Mind {
     const facts = [
       `Le peuple : ${fallen.name}. Il a vécu ${fallen.days} jours et compté jusqu'à ${fallen.peak} âmes.`,
       `Ses morts : ${toll || 'personne avant la fin'}.`,
-      `Ce qu'il savait : ${state.known.length ? state.known.map((id) => SKILLS[id].name).join(', ') : 'rien'}.`,
+      `Ce qu'il savait : ${state.known.length ? state.known.map((id) => skillName(state, id)).join(', ') : 'rien'}.`,
       `Ce qu'il avait inventé seul : ${[...state.inventions, ...state.customs].map((i) => i.name).join(', ') || 'rien'}.`,
       state.belief ? `Sa croyance : ${state.belief.name}.` : '',
       `Les derniers jours, dans son journal :\n${state.log.slice(-14).map((l) => `- ${l.text}`).join('\n')}`,

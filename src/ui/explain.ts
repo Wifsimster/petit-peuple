@@ -3,6 +3,7 @@ import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS } from '
 import { MONUMENTS } from '../sim/history';
 import { knows } from '../sim/sim';
 import { SOURCES } from '../sim/sources';
+import { trailParents } from '../sim/trails';
 import type { GameState, Invention } from '../sim/types';
 import './explain.css';
 
@@ -56,6 +57,33 @@ function candidates(state: GameState): Array<[string, () => Topic]> {
         ],
         fact: { when: `${ERAS[s.era]} · ${s.date}`, text: s.fact, source: SOURCES[id] },
       }),
+    ]);
+  }
+  // Their own discoveries: what their mind imagined, and, once made, what our own history called it.
+  for (const trail of [...Object.values(state.trails.found), ...state.trails.open]) {
+    const found = !!trail.skill && knows(state, trail.skill);
+    const parents = trailParents(state, trail);
+    out.push([
+      trail.name,
+      () => {
+        const topic: Topic = {
+          emoji: trail.emoji,
+          title: trail.name,
+          kind: trail.skill ? 'Leur découverte' : 'Invention entrevue',
+          lines: [
+            trail.desc,
+            found ? 'Ton peuple le maîtrise.' : 'Ils l’ont entrevue, sans l’avoir encore trouvée.',
+            ...(parents.length ? [`Elle repose sur : ${parents.join(', ')}.`] : []),
+            ...(trail.effect ? [`Ce que cela changera : ${EFFECT_LABELS[trail.effect]}.`] : []),
+            'Leur esprit l’a imaginée : un autre peuple l’aurait trouvée autrement.',
+          ],
+        };
+        if (found && trail.skill) {
+          const s = SKILLS[trail.skill];
+          topic.fact = { when: `Dans notre histoire : ${s.name.toLowerCase()}, ${ERAS[s.era]} · ${s.date}`, text: s.fact, source: SOURCES[trail.skill] };
+        }
+        return topic;
+      },
     ]);
   }
   for (const id of TOOL_IDS) {

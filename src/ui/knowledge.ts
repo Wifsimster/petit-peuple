@@ -58,14 +58,14 @@ export function knowledgeMapHtml(state: GameState, seek = ''): string {
   const cards = nodes
     .map((n, i) => {
       const p = at(n.name);
-      const sub = n.status === 'researching' ? `En cours · ${percent(n)} %` : KINDS[n.kind];
+      const sub = n.status === 'researching' ? `En cours · ${percent(n)} %` : n.status === 'open' ? 'Entrevue' : KINDS[n.kind];
       return `<li><button type="button" class="k-node k-${n.kind} ${n.status}${n.name === seek ? ' seek' : ''}" style="left:${p.x}px;top:${p.y}px" data-i="${i}" data-line="${[...line.get(n.name)!].join(' ')}" data-know="${escape(n.name)}" title="${escape(n.desc)}"><span class="k-name"><span aria-hidden="true">${n.emoji}</span> ${escape(n.name)}</span><small>${sub}</small>${meter(n)}</button></li>`;
     })
     .join('');
   return `<div class="k-map" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}" aria-hidden="true">${edges}</svg><ol>${cards}</ol></div>`;
 }
 
-const LEGEND = (Object.keys(KINDS) as KnowledgeKind[]).map((k) => `<span class="k-node k-${k}">${KINDS[k]}</span>`).join('') + '<span class="k-node researching">En cours</span>';
+const LEGEND = (Object.keys(KINDS) as KnowledgeKind[]).map((k) => `<span class="k-node k-${k}">${KINDS[k]}</span>`).join('') + '<span class="k-node researching">En cours</span><span class="k-node open">Entrevue</span>';
 
 let dialog: HTMLDialogElement | null = null;
 let shown = '';

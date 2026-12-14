@@ -6,6 +6,7 @@ import type { GameEvent, GameState, Invention, Settler, SiteKind } from './types
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 import { pick, rand } from './world';
+import { skillName } from './trails';
 
 /** What the creator means, once a mind (LLM or instinct) has read their words. */
 export type Target = { type: 'skill'; id: SkillId } | { type: 'tool'; id: ToolId } | { type: 'manna' } | null;
@@ -91,7 +92,7 @@ export function applyIntent(state: GameState, intent: Intent, events: GameEvent[
   let label: string;
   let cost: number;
   if (target.type === 'skill') {
-    label = SKILLS[target.id].name;
+    label = skillName(state, target.id);
     cost = SKILLS[target.id].inspirationCost;
     result = teach(state, target.id, events, intent.reply || undefined, heard.speakerId);
   } else if (target.type === 'tool') {
@@ -119,7 +120,7 @@ export function applyIntent(state: GameState, intent: Intent, events: GameEvent[
     return 'known';
   }
   if (result.reason === 'locked') {
-    const missing = result.missing.map((id) => SKILLS[id].name).join(', ');
+    const missing = result.missing.map((id) => skillName(state, id)).join(', ');
     answer(voiced(state, [['Hou ? *se gratte la tête*'], ['Pas compris…'], ['On ne comprend pas encore… c’est trop compliqué pour nous.']]));
     pushLog(state, 'system', `« ${label} » est trop avancé pour eux. Il leur manque : ${missing}.`);
     return 'locked';

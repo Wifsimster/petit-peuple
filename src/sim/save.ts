@@ -3,6 +3,7 @@ import { backfillCiv } from './civ';
 import { backfillDoom } from './doom';
 import { backfillHistory } from './history';
 import { backfillSettler } from './people';
+import { backfillTrails } from './trails';
 import { DAY_LENGTH } from './seasons';
 import { pushLog, step } from './sim';
 import type { GameEvent, GameState } from './types';
@@ -58,6 +59,8 @@ export function deserialize(json: string): GameState | null {
   // Whether a mind leads is for the running game to say, never for a file.
   delete state.led;
   for (const settler of state.settlers) backfillSettler(settler, state.seed);
+  // Their own tree of knowledge comes first: their civilisation's steps are named after it.
+  backfillTrails(state);
   // History: their own buildings, their annals, the daughter village.
   backfillHistory(state);
   backfillCiv(state);

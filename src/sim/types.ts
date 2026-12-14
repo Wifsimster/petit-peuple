@@ -149,6 +149,31 @@ export interface Invention {
   axis?: AxisId;
 }
 
+/**
+ * A discovery as their own mind imagined it: free words and foundations, over
+ * one of the game's hidden capacities (fire, shelter, speech…), or over a plain
+ * effect when it is an invention of their own.
+ */
+export interface Trail {
+  name: string;
+  desc: string;
+  emoji: string;
+  /** Names of what they had already acquired when it was glimpsed, and that it stands on. */
+  requires: string[];
+  /** The hidden capacity it gives them; none for an invention of their own. */
+  skill?: SkillId;
+  /** For an invention of their own: what it changes, and the axis of their civilisation it belongs to. */
+  effect?: EffectKind;
+  axis?: AxisId;
+}
+
+export interface Trails {
+  /** Discoveries glimpsed and not made yet: at most one per hidden capacity. */
+  open: Trail[];
+  /** The capacities they made theirs through one of their discoveries, under its name. */
+  found: Partial<Record<SkillId, Trail>>;
+}
+
 /** A building of their own: free words, a drawn shape and an effect both taken from closed lists. */
 export interface Monument extends Invention {
   shape: MonumentShape;
@@ -439,6 +464,12 @@ export interface GameState {
   tools: ToolId[];
   /** What they are working out by themselves. `why` is the reason they gave when they chose it themselves (their LLM). */
   research: { id: SkillId | null; progress: number; by?: 'llm' | 'game'; why?: string };
+  /**
+   * Their own tree of knowledge, as their mind imagines it: the discoveries it
+   * glimpsed and they have not made yet, and the names under which they made
+   * the game's hidden capacities theirs (see trails.ts).
+   */
+  trails: Trails;
   /** Seconds spent with ideas and no subject yet, waiting for their own mind to choose one. */
   researchWait?: number;
   /** True while an LLM thinks for them: choices are then left to it for a moment before the game decides. Never saved as true. */

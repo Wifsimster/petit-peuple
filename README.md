@@ -44,7 +44,8 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 
 ## Ce que tu y trouves
 
-- 🗿 **32 savoirs tirés de l'archéologie**, du Paléolithique à l'âge du bronze, que le peuple apprend dans l'ordre qu'il veut. Chaque carte donne sa date, le fait qui la fonde et sa source.
+- 🌱 **Leurs propres découvertes** : leur esprit (le LLM) imagine et nomme lui-même chaque découverte. Aucune partie ne ressemble à une autre.
+- 🗿 **32 savoirs tirés de l'archéologie**, du Paléolithique à l'âge du bronze, en coulisse : ils font tourner la mécanique et servent de secours sans LLM. La fiche d'une découverte faite dit comment notre histoire l'a appelée.
 - 🌫️ **Une île à découvrir** : tout est sous les nuages au premier jour, et certains colons ne rêvent que d'aller voir plus loin.
 - 🕯️ **Un peuple peut mourir** : faim, froid, épidémie, famine, incendie, pillards, guerre… Et **le jeu s'en souvient** : chaque peuple disparu laisse ses leçons au suivant.
 - 💭 **Des colons qui ont chacun leur caractère et leur rêve** : voir l'horizon, bâtir, comprendre, fonder une famille…

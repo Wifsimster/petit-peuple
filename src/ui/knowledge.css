@@ -10,6 +10,8 @@
 .k-monument { --tint: #f3e3f6; --edge: #d3b0da; }
 .k-step { --tint: #f1ede4; --edge: var(--line); }
 .k-node.researching { background: var(--paper); border-style: dashed; border-color: var(--gold); }
+/* Glimpsed by their mind, not sought yet: a faint promise. */
+.k-node.open { background: var(--paper); border-style: dotted; }
 button.k-node:hover, button.k-node:focus-visible { border-color: var(--ink-soft); outline: none; }
 button.k-node:focus-visible { box-shadow: 0 0 0 2px var(--gold); }
 .k-name { display: block; font-size: 0.8rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
@@ -43,9 +45,10 @@ button.k-node:focus-visible { box-shadow: 0 0 0 2px var(--gold); }
 .k-map svg { position: absolute; inset: 0; pointer-events: none; }
 .k-map path { fill: none; stroke: #b9a67e; stroke-width: 2; transition: opacity 0.15s; }
 .k-map path.researching { stroke: var(--gold); stroke-dasharray: 5 4; }
+.k-map path.open { stroke-dasharray: 2 4; opacity: 0.6; }
 .k-map ol { list-style: none; margin: 0; padding: 0; }
 #knowledge-map .k-map .k-node { position: absolute; width: 196px; height: 50px; padding: 5px 9px; border-radius: 10px; background: var(--tint); color: var(--ink); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.08); transition: opacity 0.15s; }
-#knowledge-map .k-map .k-node.researching { background: var(--paper); }
+#knowledge-map .k-map .k-node.researching, #knowledge-map .k-map .k-node.open { background: var(--paper); }
 /* The one the player came for, from the panel. */
 #knowledge-map .k-map .k-node.seek { box-shadow: 0 0 0 3px var(--gold), 0 0 0 7px rgba(224, 164, 31, 0.3); }
 .k-map .k-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

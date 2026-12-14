@@ -5,6 +5,7 @@ import { TALKING, describeTask, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type SkillId, type ToolId } from '../sim/catalog';
+import { ownTree, skillLook, skillName, trailFor } from '../sim/trails';
 import { knowledgeCount, knowledgeTree } from '../sim/knowledge';
 import { syncKnowledgeMap } from './knowledge';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, harbour, monumentCost, monuments } from '../sim/history';
@@ -631,13 +632,13 @@ export class Hud {
 
   /** The way to the tree is offered once it has a first leaf, and counts what is theirs. */
   private updateKnowledge(state: GameState): void {
-    const { done, going } = knowledgeCount(knowledgeTree(state));
+    const { done, going, open } = knowledgeCount(knowledgeTree(state));
     const chip = this.toKnowledge;
     // A first search is not yet a tree: the way to it waits for something learnt.
     chip.hidden = !done;
     this.set(chip, `🌳<span class="wide"> Savoirs</span> <small>${done}</small>`);
     // The label is cut on a narrow screen: the name read aloud and the hover say all of it.
-    const about = `Arbre des savoirs : ${done} acquis${going ? ` · ${going} en cours` : ''}`;
+    const about = `Arbre des savoirs : ${done} acquis${going ? ` · ${going} en cours` : ''}${open ? ` · ${open} entrevu${open > 1 ? 's' : ''}` : ''}`;
     if (chip.getAttribute('aria-label') !== about) {
       chip.setAttribute('aria-label', about);
       chip.title = `${about} (touche S)`;
@@ -816,8 +817,8 @@ export class Hud {
       this.research,
       (current
         ? seek(
-            SKILLS[current].name,
-            `💡 ${state.research.by === 'llm' ? 'Ils ont choisi de chercher' : 'Ils réfléchissent à'} : <strong>${SKILLS[current].emoji} ${SKILLS[current].name}</strong>${
+            skillName(state, current),
+            `💡 ${state.research.by === 'llm' ? 'Ils ont choisi de chercher' : 'Ils réfléchissent à'} : <strong>${skillLook(state, current).emoji} ${escapeHtml(skillName(state, current))}</strong>${
               state.research.why ? `<br><small>${escapeHtml(state.research.why)}</small>` : ''
             }${bar(state.research.progress, SKILLS[current].ideaCost)}`,
           )
@@ -863,10 +864,25 @@ export class Hud {
     const locked: string[] = [];
     let hidden = 0;
 
+    // Once their mind grows its own tree, the catalogue keeps its names to itself: only their own discoveries are offered.
+    const own = ownTree(state);
     for (const id of SKILL_IDS) {
       const def = SKILLS[id];
       const status = skillStatus(state, id);
       if (status === 'known') continue;
+      const trail = status === 'available' ? trailFor(state, id) : undefined;
+      if (trail) {
+        const tag = `<span class="tag alone" title="Une découverte qu’ils ont entrevue d’eux-mêmes. L’enseigner leur fait gagner du temps.">${state.research.id === id ? 'ils cherchent' : 'leur piste'}</span>`;
+        cards.push(
+          `<div class="card"><header>${trail.emoji} ${escapeHtml(trail.name)}${tag}</header><p>${escapeHtml(trail.desc)}</p>
+           <button data-teach="${id}"${can(def.inspirationCost)}>Enseigner · ${price(def.inspirationCost)}</button></div>`,
+        );
+        continue;
+      }
+      if (own) {
+        hidden++;
+        continue;
+      }
       if (status === 'available') {
         const tag = `<span class="tag alone" title="Ils finiront par le trouver seuls. L’enseigner leur fait gagner du temps.">${state.research.id === id ? 'ils cherchent' : 'ils y viendront'}</span>`;
         cards.push(
@@ -900,7 +916,11 @@ export class Hud {
          <button data-manna="1"${can(MANNA.inspirationCost)}>Faire pleuvoir · ${price(MANNA.inspirationCost)}</button></div>`,
       );
     }
-    const more = hidden ? `<div class="empty">… et ${hidden} savoir${hidden > 1 ? 's' : ''} encore mystérieux.</div>` : '';
+    const more = own
+      ? '<div class="empty">D’autres découvertes leur viendront, à mesure qu’ils les entreverront.</div>'
+      : hidden
+        ? `<div class="empty">… et ${hidden} savoir${hidden > 1 ? 's' : ''} encore mystérieux.</div>`
+        : '';
     return cards.join('') + locked.join('') + more;
   }
 

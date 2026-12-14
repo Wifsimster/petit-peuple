@@ -18,7 +18,8 @@ import { bootSaves, flushSaves, newWorld, startSaves } from './save/saves';
 import { initUpdate } from './ui/update';
 import { showFallen, showLore } from './ui/fallen';
 import { catchUp, clearStorage, fastForward, loadFromStorage, saveToStorage } from './sim/save';
-import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, atCrossroads, researchable, chooseResearch, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
+import { skillName } from './sim/trails';
+import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, atCrossroads, researchable, chooseResearch, addTrails, followTrail, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
 import { SKILLS, TOOLS, MANNA } from './sim/catalog';
 import { bless, steer } from './sim/realm';
 import type { GameEvent, GameState, Settler } from './sim/types';
@@ -90,7 +91,7 @@ function report(result: ActionResult, label: string, cost: number): void {
   sound.ui(result.ok ? 'click' : 'deny');
   if (result.ok || result.reason === 'known') return;
   if (result.reason === 'locked') {
-    pushLog(state, 'system', `« ${label} » est trop avancé pour eux. Il leur manque : ${result.missing.map((id) => SKILLS[id].name).join(', ')}.`);
+    pushLog(state, 'system', `« ${label} » est trop avancé pour eux. Il leur manque : ${result.missing.map((id) => skillName(state, id)).join(', ')}.`);
   } else {
     pushLog(state, 'system', `Il te manque ${result.lacking} ✨ d’inspiration pour « ${label} » (coût : ${cost} ✨).`);
   }
@@ -160,7 +161,7 @@ function remember(): void {
 }
 
 const hud = new Hud({
-  teach: (id) => report(teach(state, id, events), SKILLS[id].name, SKILLS[id].inspirationCost),
+  teach: (id) => report(teach(state, id, events), skillName(state, id), SKILLS[id].inspirationCost),
   gift: (id) => report(giveTool(state, id, events), TOOLS[id].name, TOOLS[id].inspirationCost),
   manna: () => report(manna(state, events), 'Manne', MANNA.inspirationCost),
   speed: (multiplier) => (speed = multiplier),
@@ -290,7 +291,12 @@ async function chooseSubject(): Promise<void> {
     const pick = await mind.path(world, options, lessonsFor(memory()));
     if (!pick || world !== state || !atCrossroads(world)) return;
     if ('learn' in pick) chooseResearch(world, pick.learn.id, 'llm', pick.learn.why);
-    else if (!proposeQuest(world, pick.idea) && needsDirection(world)) proposeFallback(world);
+    else if ('discover' in pick) {
+      // Their mind grows their own tree: what it glimpsed stays in sight, and they set out after one of them.
+      const kept = addTrails(world, pick.discover.trails);
+      const followed = followTrail(world, pick.discover.choose, 'llm', pick.discover.why) || kept.some((t) => followTrail(world, t.name, 'llm', pick.discover.why));
+      if (!followed && needsDirection(world)) proposeFallback(world);
+    } else if (!proposeQuest(world, pick.idea) && needsDirection(world)) proposeFallback(world);
   } finally {
     pondering = false;
   }
