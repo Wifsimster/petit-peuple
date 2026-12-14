@@ -165,10 +165,13 @@ jobs:
             Stop-Process -Id $game.Node -Force -ErrorAction SilentlyContinue
           }
 
-          # 4. Uninstalled while open: the game closes and nothing stays behind.
+          # 4. Uninstalled while open, the way the setup's "uninstall before installing" runs it: in place
+          #    (_?=), not from a temporary copy. The game closes, the uninstaller does not stop itself
+          #    with it, and nothing stays behind.
           $game = Start-Game
           $exe = Get-Program
-          Start-Process (Join-Path $folder 'uninstall.exe') -ArgumentList '/S' -Wait
+          $un = Start-Process (Join-Path $folder 'uninstall.exe') -ArgumentList '/S', "_?=$folder" -Wait -PassThru
+          if ($un.ExitCode -ne 0) { throw "The uninstaller returned $($un.ExitCode): the setup would say it cannot remove the old version." }
           foreach ($try in 1..30) { if (-not (Test-Path $exe.FullName) -and -not (Test-Path (Join-Path $folder 'resources\node.exe'))) { break }; Start-Sleep -Milliseconds 500 }
           if (Test-Path $exe.FullName) { throw 'The game is still there after uninstalling.' }
           if (Test-Path (Join-Path $folder 'resources\node.exe')) { throw 'Its server is still there after uninstalling.' }
