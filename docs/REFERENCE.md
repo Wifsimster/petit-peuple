@@ -16,7 +16,7 @@ Node qu'elle lance (`resources\node.exe`). L'installeur et le désinstalleur arr
 processus lancé depuis le dossier du jeu (`src-tauri/installer-hooks.nsh`), sauf eux-mêmes. Sans cela,
 un serveur encore en vie verrouillait les fichiers et la désinstallation de l'ancienne version échouait
 (« Impossible de désinstaller le programme ! »). Le désinstalleur vit lui aussi dans ce dossier, et
-l'installeur le lance sur place : de la 1.15.2 à la 1.18.1, il s'arrêtait lui-même avec le jeu. Avant sa
+l'installeur le lance sur place : de la 1.15.2 à la 1.18.0, il s'arrêtait lui-même avec le jeu. Avant sa
 première page, l'installeur remplace donc le désinstalleur en place par le sien.
 
 **Mise à jour dans le jeu.** Au lancement, puis toutes les quatre heures, le jeu demande à GitHub
