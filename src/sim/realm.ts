@@ -1013,7 +1013,7 @@ export const homeScouts = (state: GameState): Scout | null => state.realm.scouts
 /** Once the home village looks beyond its island, those who long for horizons send explorers, again and again. */
 function homeExplorers(state: GameState): void {
   const realm = state.realm;
-  if (!realm.sight || seasonOf(state) === 'winter' || homeScouts(state) || realm.scouts.length >= MAX_SCOUTS) return;
+  if (!hasHarbour(state, 0) || !realm.sight || seasonOf(state) === 'winter' || homeScouts(state) || realm.scouts.length >= MAX_SCOUTS) return;
   const keen = wanderers(state);
   if (state.time - realm.lastScout < scoutGap(keen.length)) return;
   const goal = scoutGoal(state, 0);
@@ -1036,7 +1036,7 @@ function homeExplorers(state: GameState): void {
 
 function daughterExplorers(state: GameState, d: Settlement): void {
   const realm = state.realm;
-  if (d.local || d.pop < DAUGHTER_SCOUTS_FROM || seasonOf(state) === 'winter') return;
+  if (d.local || d.pop < DAUGHTER_SCOUTS_FROM || seasonOf(state) === 'winter' || !hasHarbour(state, d.id)) return;
   if (realm.scouts.length >= MAX_SCOUTS - 1 || realm.scouts.some((s) => s.from === d.id)) return;
   // Asked twice a minute: on average one departure every SCOUT_GAP_DAUGHTER.
   if (rand(realm) >= 30 / SCOUT_GAP_DAUGHTER) return;

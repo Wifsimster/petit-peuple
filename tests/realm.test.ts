@@ -778,6 +778,8 @@ describe('the fog of the world', () => {
     expect(told(state, '🔭')).toHaveLength(1);
     expect(told(state, '🔭')[0]).toContain(tellSites(state, seen));
     expect(worldLine(state)).toMatch(/ne connaissent que \d+ % : \d+ terres repérées/);
+    // Knowing the island reveals its shores, but does not equip explorers with boats.
+    expect(state.realm.scouts).toEqual([]);
     build(state, 'pier');
     drift(state, 10);
     expect(state.realm.sight).toBe(HOME_SIGHT + HARBOUR_SIGHT);
@@ -852,6 +854,7 @@ describe('explorers', () => {
       delete s.scouted;
     });
     state.mapped = true;
+    build(state, 'pier');
     return state;
   };
 
@@ -899,7 +902,7 @@ describe('explorers', () => {
   it('push the fog back voyage after voyage, and tell what they saw from the closed list', () => {
     const state = shore(3);
     const start = knownSites(state).length;
-    for (let day = 0; day < 8; day++) {
+    for (let day = 0; day < 12; day++) {
       drift(state, DAY_LENGTH);
       for (const s of state.realm.scouts) s.lostAt = 0;
     }
@@ -1144,6 +1147,7 @@ describe('saves', () => {
   it('keeps the fog and the explorers through a save, byte for byte, and drops what is not sound', () => {
     const state = town(24, 11, true);
     state.mapped = true;
+    build(state, 'pier');
     state.settlers[0]!.dream = 'explorer';
     drift(state, 400);
     const d = daughter(state, 300, 'coast');
