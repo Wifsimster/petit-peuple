@@ -32,7 +32,7 @@ Le jeu télécharge l'installeur de la nouvelle version (`server/update.ts`), pu
 `server/update.ps1` le lance une fois le jeu fermé, en mode passif (`/P /R`) : il installe par-dessus
 et relance le jeu. Windows tue tout ce que le jeu a lancé quand sa fenêtre se ferme : le script se
 relance donc d'abord lui-même par WMI, hors de portée du jeu, et le jeu ne se ferme qu'une fois ce
-relais confirmé. Les versions 1.15.2 à 1.18.0 n'avaient pas ce relais : leur mise à jour ferme le jeu
+relais confirmé. Les versions 1.15.0 à 1.18.0 n'avaient pas ce relais : leur mise à jour ferme le jeu
 sans rien installer, il faut installer une fois la nouvelle version à la main. Le pipeline de release
 vérifie ce chemin de bout en bout sur Windows. Les anciens paquets (MSI, zip, fichier unique, ARM64), qui ne sont plus publiés,
 ne trouvent plus leur fichier dans la version : ils annoncent seulement la nouvelle version et donnent le lien. Sans réseau,
