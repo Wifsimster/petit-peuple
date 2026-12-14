@@ -12,7 +12,7 @@
 
 !define PP_POWERSHELL '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command'
 ; The folder comes through the environment: a path may hold a quote.
-!define PP_CLOSE_PROCESSES $$dirs = @($$env:PETIT_PEUPLE_DIR); $$entries = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $$_.DisplayName -eq 'Petit Peuple' }; foreach ($$entry in $$entries) { if ($$entry.InstallLocation) { $$dirs += $$entry.InstallLocation.Trim([char]34) } }; 1..3 | ForEach-Object { Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | ForEach-Object { $$exe = $$_.ExecutablePath; if ($$exe) { foreach ($$dir in $$dirs) { if ($$dir -and $$exe.StartsWith($$dir, [StringComparison]::OrdinalIgnoreCase)) { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue; break } } } }; Start-Sleep -Milliseconds 500 }
+!define PP_CLOSE_PROCESSES "$$dirs = @($$env:PETIT_PEUPLE_DIR); $$entries = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $$_.DisplayName -eq 'Petit Peuple' }; foreach ($$entry in $$entries) { if ($$entry.InstallLocation) { $$dirs += $$entry.InstallLocation.Trim([char]34) } }; 1..3 | ForEach-Object { Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | ForEach-Object { $$exe = $$_.ExecutablePath; if ($$exe) { foreach ($$dir in $$dirs) { if ($$dir -and $$exe.StartsWith($$dir, [StringComparison]::OrdinalIgnoreCase)) { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue; break } } } }; Start-Sleep -Milliseconds 500 }"
 
 !macro PP_CLOSE_GAME
   Push $0
