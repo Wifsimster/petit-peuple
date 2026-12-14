@@ -1,4 +1,5 @@
 import { SKILLS, TOOLS } from './catalog';
+import { researchGoal } from './sim';
 import { skillLook, skillName, trailFor, trailParents } from './trails';
 import type { GameState } from './types';
 
@@ -66,7 +67,7 @@ export function knowledgeTree(state: GameState): KnowledgeNode[] {
     const id = state.research.id;
     const trail = trailFor(state, id);
     const look = skillLook(state, id);
-    add(look.name, state.research.why || look.desc, look.emoji, 'skill', trail ? trailParents(state, trail) : SKILLS[id].requires.map((r) => skillName(state, r)), 'researching', state.research.progress / SKILLS[id].ideaCost);
+    add(look.name, state.research.why || look.desc, look.emoji, 'skill', trail ? trailParents(state, trail) : SKILLS[id].requires.map((r) => skillName(state, r)), 'researching', state.research.progress / researchGoal(state));
   }
   if (state.quest) {
     const q = state.quest;

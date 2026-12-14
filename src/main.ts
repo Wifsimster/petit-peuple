@@ -19,8 +19,9 @@ import { initUpdate } from './ui/update';
 import { showFallen, showLore } from './ui/fallen';
 import { catchUp, clearStorage, fastForward, loadFromStorage, saveToStorage } from './sim/save';
 import { skillName } from './sim/trails';
-import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, atCrossroads, researchable, chooseResearch, addTrails, followTrail, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
-import { SKILLS, TOOLS, MANNA } from './sim/catalog';
+import { mindLed, noteModel } from './sim/run';
+import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, atCrossroads, researchable, lessonCost, applyChoice, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
+import { TOOLS, MANNA } from './sim/catalog';
 import { bless, steer } from './sim/realm';
 import type { GameEvent, GameState, Settler } from './sim/types';
 import { pick } from './sim/world';
@@ -161,7 +162,7 @@ function remember(): void {
 }
 
 const hud = new Hud({
-  teach: (id) => report(teach(state, id, events), skillName(state, id), SKILLS[id].inspirationCost),
+  teach: (id) => report(teach(state, id, events), skillName(state, id), lessonCost(state)),
   gift: (id) => report(giveTool(state, id, events), TOOLS[id].name, TOOLS[id].inspirationCost),
   manna: () => report(manna(state, events), 'Manne', MANNA.inspirationCost),
   speed: (multiplier) => (speed = multiplier),
@@ -288,15 +289,11 @@ async function chooseSubject(): Promise<void> {
   ponderedAt = performance.now();
   const world = state;
   try {
+    const asked = mind.model && !mind.capped;
     const pick = await mind.path(world, options, lessonsFor(memory()));
-    if (!pick || world !== state || !atCrossroads(world)) return;
-    if ('learn' in pick) chooseResearch(world, pick.learn.id, 'llm', pick.learn.why);
-    else if ('discover' in pick) {
-      // Their mind grows their own tree: what it glimpsed stays in sight, and they set out after one of them.
-      const kept = addTrails(world, pick.discover.trails);
-      const followed = followTrail(world, pick.discover.choose, 'llm', pick.discover.why) || kept.some((t) => followTrail(world, t.name, 'llm', pick.discover.why));
-      if (!followed && needsDirection(world)) proposeFallback(world);
-    } else if (!proposeQuest(world, pick.idea) && needsDirection(world)) proposeFallback(world);
+    if (world !== state || !atCrossroads(world) || (!pick && !asked)) return;
+    // What it decided is applied as it is; what it got wrong stays its own, and it is told why.
+    applyChoice(world, pick);
   } finally {
     pondering = false;
   }
@@ -312,7 +309,7 @@ async function chooseDirection(): Promise<void> {
   try {
     const idea = await mind.direction(world);
     if (world !== state || !needsDirection(world)) return;
-    if (!idea || !proposeQuest(world, idea)) proposeFallback(world);
+    if ((!idea || !proposeQuest(world, idea)) && !mindLed(world)) proposeFallback(world);
   } finally {
     choosing = false;
   }
@@ -391,10 +388,14 @@ initUpdate({
   },
 });
 document.getElementById('home-lore')?.addEventListener('click', () =>
-  showLore(memory(), () => {
-    lore = emptyLore();
-    saveLore(lore);
-  }),
+  showLore(
+    memory(),
+    () => {
+      lore = emptyLore();
+      saveLore(lore);
+    },
+    state.settlers.length ? state : undefined,
+  ),
 );
 initExplain(document.getElementById('journal') as HTMLElement, () => state);
 initKnowledge(() => state);
@@ -497,6 +498,8 @@ function frame(now: number): void {
   while (acc >= STEP && guard++ < 20) {
     step(state, STEP, events);
     acc -= STEP;
+    // Their record: which model thought for them, and for how long.
+    if (state.led && mind.model) noteModel(state, mind.model, STEP);
   }
   if (acc >= STEP) acc = 0;
   const playing = alive && speed > 0;

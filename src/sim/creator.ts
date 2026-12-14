@@ -1,6 +1,6 @@
-import { MANNA, SKILLS, TOOLS, type SkillId, type ToolId } from './catalog';
+import { MANNA, TOOLS, type SkillId, type ToolId } from './catalog';
 import { CRAFTS, TRAITS, countAnswer, keeper, quote, remember } from './people';
-import { cheer, giveTool, manna, pushChat, pushLog, sanctuary, say, teach, voiced, whisper, whisperCost, type ActionResult } from './sim';
+import { cheer, lessonCost, giveTool, manna, pushChat, pushLog, sanctuary, say, teach, voiced, whisper, whisperCost, type ActionResult } from './sim';
 import { BLESS_COST, SITES, bless, steer, steerable } from './realm';
 import type { GameEvent, GameState, Invention, Settler, SiteKind } from './types';
 
@@ -93,7 +93,7 @@ export function applyIntent(state: GameState, intent: Intent, events: GameEvent[
   let cost: number;
   if (target.type === 'skill') {
     label = skillName(state, target.id);
-    cost = SKILLS[target.id].inspirationCost;
+    cost = lessonCost(state);
     result = teach(state, target.id, events, intent.reply || undefined, heard.speakerId);
   } else if (target.type === 'tool') {
     label = TOOLS[target.id].name;

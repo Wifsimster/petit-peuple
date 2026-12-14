@@ -1,4 +1,5 @@
 import { CAUSES, type DeathCause, type Omen, type Toll } from '../sim/doom';
+import { parseRecord, type RunRecord } from '../sim/run';
 
 /**
  * What the game remembers from one world to the next: how the peoples before
@@ -13,7 +14,8 @@ import { CAUSES, type DeathCause, type Omen, type Toll } from '../sim/doom';
 
 export const LORE_KEY = 'petit-peuple-lore';
 const MAX_LESSONS = 40;
-const MAX_FALLS = 30;
+// Every fallen people is a run of the experiment: enough are kept to compare minds.
+const MAX_FALLS = 200;
 
 export interface Lesson {
   text: string;
@@ -32,6 +34,8 @@ export interface FallenPeople {
   /** Their last words, when a mind wrote them. */
   epitaph?: string;
   at: number;
+  /** Which mind led them and how it did; absent for peoples from before the record. */
+  record?: RunRecord;
 }
 
 export interface Lore {
@@ -76,7 +80,8 @@ export function parseLore(raw: string | null): Lore {
   for (const f of Array.isArray(obj.falls) ? obj.falls : []) {
     if (!f || !isCause(f.cause)) continue;
     const epitaph = text(f.epitaph, 240);
-    lore.falls.push({ people: text(f.people, 40) || 'Un peuple sans nom', days: count(f.days), peak: count(f.peak), cause: f.cause, at: count(f.at), ...(epitaph ? { epitaph } : {}) });
+    const record = parseRecord(f.record);
+    lore.falls.push({ people: text(f.people, 40) || 'Un peuple sans nom', days: count(f.days), peak: count(f.peak), cause: f.cause, at: count(f.at), ...(epitaph ? { epitaph } : {}), ...(record ? { record } : {}) });
   }
   lore.lessons = lore.lessons.slice(-MAX_LESSONS);
   lore.falls = lore.falls.slice(-MAX_FALLS);
@@ -89,7 +94,7 @@ export function absorb(lore: Lore, news: readonly Omen[], now = Date.now()): boo
   for (const omen of news) {
     if (omen.kind === 'fall') {
       const peak = Number(/compté (\d+)/.exec(omen.text)?.[1] ?? 0);
-      lore.falls.push({ people: omen.people, days: omen.day, peak, cause: omen.cause, at: now });
+      lore.falls.push({ people: omen.people, days: omen.day, peak, cause: omen.cause, at: now, ...(omen.record ? { record: omen.record } : {}) });
       lore.best = { days: Math.max(lore.best.days, omen.day), peak: Math.max(lore.best.peak, peak) };
     }
     lore.lessons.push({ text: omen.text, cause: omen.cause, by: 'game', people: omen.people, day: omen.day });

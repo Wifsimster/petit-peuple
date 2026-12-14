@@ -1,5 +1,6 @@
 import { advanceAxis, emptyCiv, resolveAxis, tickCiv } from './civ';
-import { EFFECTS, EFFECT_LABELS, FALLBACK_BELIEFS, FALLBACK_NAMES, MANNA, SKILLS, SKILL_IDS, TOOLS, type EffectKind, type SkillId, type ToolId } from './catalog';
+import { EFFECTS, EFFECT_LABELS, IDEA_STEPS, LESSON_STEPS, FALLBACK_BELIEFS, FALLBACK_NAMES, MANNA, SKILLS, SKILL_IDS, TOOLS, type EffectKind, type SkillId, type ToolId } from './catalog';
+import { emptyRun, mindLed } from './run';
 import { MAX_OPEN_TRAILS, TRAILS_PER_CROSSROADS, foundTrail, skillLook, skillName, trailFor } from './trails';
 import type {
   Belief,
@@ -284,6 +285,7 @@ export function whisper(state: GameState, idea: Invention, listenerId: number, e
   if (!paid.ok) return paid.reason === 'inspiration' ? paid : { ok: false, reason: 'empty' };
   const listener = state.settlers.find((s) => s.id === listenerId) ?? (state.settlers[0] as Settler);
   state.notion = { name, desc: tidy(idea.desc, 160), effect: idea.effect, by: 'creator', holders: [listener.id] };
+  state.run.help.ideas++;
   events.push({ type: 'sparkle', x: listener.x, y: listener.y });
   return { ok: true };
 }
@@ -342,9 +344,7 @@ export const KNOWLEDGE_PER_UNDERTAKING = 3;
  * undertook beyond what their knowledge carries.
  */
 export function undertakingPrice(state: GameState): number {
-  const near = SKILL_IDS.filter((id) => skillStatus(state, id) === 'available').map((id) => SKILLS[id].ideaCost);
-  const best = state.known.reduce((most, id) => Math.max(most, SKILLS[id as SkillId].ideaCost), 10);
-  const base = Math.min(350, Math.max(15, (near.length ? Math.min(...near) : best) * 1.2));
+  const base = Math.min(350, Math.max(15, researchCost(state) * 1.2));
   return base * 1.2 ** Math.max(0, historyWeight(state) - state.known.length / KNOWLEDGE_PER_UNDERTAKING);
 }
 
@@ -386,6 +386,21 @@ export function proposeFallback(state: GameState): void {
   for (const idea of fallbackIdeas(state)) if (proposeQuest(state, idea)) return;
 }
 
+/** What their next discovery costs in ideas: the same whichever it is (see IDEA_STEPS). */
+export function researchCost(state: GameState): number {
+  return IDEA_STEPS[Math.min(state.known.length, IDEA_STEPS.length - 1)] as number;
+}
+
+/** The ideas the current research needs: its price when they set out after it. */
+export function researchGoal(state: GameState): number {
+  return state.research.cost ?? researchCost(state);
+}
+
+/** What teaching them their next discovery costs in inspiration: the same whichever it is. */
+export function lessonCost(state: GameState): number {
+  return LESSON_STEPS[Math.min(state.known.length, LESSON_STEPS.length - 1)] as number;
+}
+
 /** How long (simulated seconds) the people's own mind is waited for before the game picks a subject itself. */
 export const RESEARCH_PATIENCE = 60;
 
@@ -401,12 +416,21 @@ export function needsResearch(state: GameState): boolean {
 export function chooseResearch(state: GameState, id: SkillId, by: 'llm' | 'game', why?: string): boolean {
   if (state.research.id || !researchable(state).includes(id)) return false;
   const reason = why?.trim().replace(/\s+/g, ' ').slice(0, 140);
-  state.research = { id, progress: state.ideas, ...(by === 'llm' ? { by, ...(reason ? { why: reason } : {}) } : {}) };
+  state.research = { id, progress: state.ideas, cost: researchCost(state), ...(by === 'llm' ? { by, ...(reason ? { why: reason } : {}) } : {}) };
   state.ideas = 0;
   state.researchWait = 0;
   const look = skillLook(state, id);
   if (by === 'llm') pushLog(state, 'story', `Ils décident seuls de chercher : ${look.emoji} ${look.name}.${reason ? ` ${reason}` : ''}`);
   return true;
+}
+
+/**
+ * The order the game takes when no mind leads: what their own mind glimpsed
+ * first, so that its names live on, then the path our own history took.
+ */
+export function gameOrder(state: GameState, options: readonly SkillId[]): SkillId[] {
+  const rank = (id: SkillId): number => (trailFor(state, id) ? 0 : SKILLS[id].history.every((h) => knows(state, h)) ? 1 : 2);
+  return [...options].sort((a, b) => rank(a) - rank(b));
 }
 
 /** Skills the settlers could work out without help, in the order history found them: nothing is kept from them. */
@@ -487,6 +511,50 @@ export function followTrail(state: GameState, name: string, by: 'llm' | 'game', 
   if (proposeQuest(state, idea)) return true;
   state.trails.open.push(trail);
   return false;
+}
+
+/** What their mind decided at a crossroads, as read from its answer. */
+export type MindChoice =
+  | { learn: { id: SkillId; why: string } }
+  | { discover: { trails: TrailIdea[]; choose: string; why: string } }
+  | { idea: Direction };
+
+/**
+ * Applies what their mind decided at a crossroads, or notes that it gave
+ * nothing usable. Nobody fixes a choice in its place: a refused one is counted
+ * on their record, and its reason is told to the mind before its next choice.
+ * Null stands for an answer that could not be read. Returns true when applied.
+ */
+export function applyChoice(state: GameState, choice: MindChoice | null): boolean {
+  let ok = false;
+  let why = '';
+  if (!choice) why = 'ta dernière réponse était illisible : réponds UNIQUEMENT par l’objet JSON demandé.';
+  else if ('learn' in choice) {
+    ok = chooseResearch(state, choice.learn.id, 'llm', choice.learn.why);
+    if (!ok) why = `« ${choice.learn.id} » n’était pas à leur portée.`;
+  } else if ('discover' in choice) {
+    const d = choice.discover;
+    const kept = addTrails(state, d.trails);
+    ok = followTrail(state, d.choose, 'llm', d.why) || kept.some((t) => followTrail(state, t.name, 'llm', d.why));
+    if (!ok) {
+      const refused = d.trails.filter((t) => !kept.some((k) => k.name.toLowerCase() === t.name.trim().toLowerCase())).map((t) => `« ${t.name} »`);
+      why = refused.length
+        ? `découvertes refusées : ${refused.join(', ')} (une capacité doit venir de la liste et ne pas être déjà entrevue, un nom doit être neuf).`
+        : `« ${d.choose} » ne peut pas être cherchée maintenant.`;
+    }
+  } else {
+    ok = proposeQuest(state, choice.idea);
+    if (!ok) why = `« ${choice.idea.name} » a été refusé (nom déjà pris, fondation inconnue, ou genre impossible pour l’instant).`;
+  }
+  if (ok) {
+    state.run.choices++;
+    delete state.run.refusal;
+  } else {
+    if (choice) state.run.refusals++;
+    else state.run.silences++;
+    state.run.refusal = why.slice(0, 300);
+  }
+  return ok;
 }
 
 // -------------------------------------------------------------- fog of war
@@ -571,6 +639,7 @@ export function createGame(seed: number, lore: Toll = {}): GameState {
     tools: [],
     research: { id: null, progress: 0 },
     trails: { open: [], found: {} },
+    run: emptyRun(),
     ideas: 0,
     inspiration: 5,
     growth: 0,
@@ -715,8 +784,9 @@ export function teach(state: GameState, id: SkillId, events: GameEvent[], voice?
   if (knows(state, id)) return { ok: false, reason: 'known' };
   const missing = missingFor(state, SKILLS[id].requires);
   if (missing.length) return { ok: false, reason: 'locked', missing };
-  const paid = spend(state, SKILLS[id].inspirationCost);
+  const paid = spend(state, lessonCost(state));
   if (!paid.ok) return paid;
+  state.run.help.lessons++;
   learn(state, id, events, true, voice, speakerId);
   return { ok: true };
 }
@@ -728,6 +798,7 @@ export function giveTool(state: GameState, id: ToolId, events: GameEvent[], voic
   const paid = spend(state, TOOLS[id].inspirationCost);
   if (!paid.ok) return paid;
   state.tools.push(id);
+  state.run.help.gifts++;
   pushLog(state, 'creator', `Tu leur offres : ${TOOLS[id].emoji} ${TOOLS[id].name}.`);
   const speaker = voiceOf(state, speakerId);
   remember(speaker, `Cadeau du créateur : ${TOOLS[id].name}`);
@@ -740,6 +811,7 @@ export function manna(state: GameState, events: GameEvent[]): ActionResult {
   const paid = spend(state, MANNA.inspirationCost);
   if (!paid.ok) return paid;
   store(state, 'food', MANNA.food);
+  state.run.help.manna++;
   pushLog(state, 'creator', 'Une manne tombe du ciel : de quoi manger pour tout le monde.');
   events.push({ type: 'sparkle', x: state.camp.x, y: state.camp.y });
   for (const s of state.settlers) {
@@ -890,17 +962,17 @@ function slowTick(state: GameState, events: GameEvent[]): void {
     if (s.hunger < 12 && !s.say && rand(state) < 0.05) say(s, voiced(state, [['Mmmh…', 'Gnnn…'], ['Faim…', 'Manger ?'], ['J’ai faim…', 'Mon ventre gargouille…']]), 3);
   });
   if (needsResearch(state)) {
-    // What their own mind glimpsed comes first: left to decide, the game keeps to their tree when it can.
-    const options = researchable(state).sort((a, b) => Number(!trailFor(state, a)) - Number(!trailFor(state, b)));
+    const options = gameOrder(state, researchable(state));
     // With a mind of their own they are given a moment to choose, between these subjects and something nobody listed; ideas pile up meanwhile.
     const theirs = state.led && !state.away;
     state.researchWait = (state.researchWait ?? 0) + 1;
-    if (!theirs || state.researchWait > RESEARCH_PATIENCE) chooseResearch(state, waryChoice(state, options) as SkillId, 'game');
+    // Once a mind has led them, nobody chooses in its place: left without an answer, they wait.
+    if (!mindLed(state) && (!theirs || state.researchWait > RESEARCH_PATIENCE)) chooseResearch(state, waryChoice(state, options) as SkillId, 'game');
   }
   if (needsDirection(state)) {
     // Whoever drives the game normally answers at once; left alone (offline), they manage.
     state.questWait += 1;
-    if (state.questWait > 90) proposeFallback(state);
+    if (state.questWait > 90 && !mindLed(state)) proposeFallback(state);
   }
   if (needsBelief(state) && ++state.beliefWait > 90) beliefFallback(state);
   if (needsName(state) && ++state.nameWait > 90) nameFallback(state);
@@ -909,6 +981,7 @@ function slowTick(state: GameState, events: GameEvent[]): void {
   provision(state);
   growPopulation(state, events);
   tickRanks(state, events);
+  if (state.rank > state.run.bestRank) state.run.bestRank = state.rank;
   tickFog(state, events);
   tickDreams(state, events);
   tickLife(state, events);
@@ -955,7 +1028,7 @@ export function addIdeas(state: GameState, amount: number, events: GameEvent[]):
     return;
   }
   state.research.progress += gained;
-  if (state.research.progress >= SKILLS[id].ideaCost) {
+  if (state.research.progress >= researchGoal(state)) {
     state.research = { id: null, progress: 0 };
     learn(state, id, events, false);
   }

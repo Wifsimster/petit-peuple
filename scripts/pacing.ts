@@ -26,6 +26,7 @@ import {
   proposeFallback,
   researchable,
   skillStatus,
+  lessonCost,
   step,
   teach,
 } from '../src/sim/sim';
@@ -62,13 +63,14 @@ const GREAT_STEPS: ReadonlySet<SkillId> = new Set<SkillId>(['forage', 'stone_too
 
 type Player = (state: GameState, hands: Hands, second: number) => void;
 
-const available = (state: GameState, id: SkillId): boolean => skillStatus(state, id) === 'available';
+// The robots are creators who follow our own history: within reach, and where history had it. Peoples need not.
+const available = (state: GameState, id: SkillId): boolean => skillStatus(state, id) === 'available' && SKILLS[id].history.every((h) => knows(state, h));
 const hasPrayer = (state: GameState, id: string): boolean => state.prayers.some((p) => p.id === id);
 
 /** Teaches `id`, or the first thing still missing on the way to it. */
 function teachToward(state: GameState, hands: Hands, id: SkillId, depth = 0): boolean {
   if (knows(state, id) || depth > 12) return false;
-  const missing = missingFor(state, SKILLS[id].requires);
+  const missing = missingFor(state, [...new Set([...SKILLS[id].requires, ...SKILLS[id].history])]);
   if (!missing.length) return hands.teach(id);
   for (const m of missing) if (teachToward(state, hands, m, depth + 1)) return true;
   return false;
@@ -287,7 +289,7 @@ export function simulate(profile: ProfileId, seed: number, options: SimOptions):
   let petTurn = 0;
   const hands: Hands = {
     teach(id) {
-      const cost = SKILLS[id].inspirationCost;
+      const cost = lessonCost(state);
       if (!teach(state, id, events).ok) return false;
       stats.inspiration.spent += cost;
       stats.by[id] = 'creator';
@@ -371,7 +373,7 @@ export function simulate(profile: ProfileId, seed: number, options: SimOptions):
     }
     if (state.inspiration >= MAX_INSPIRATION - 0.5) stats.inspiration.cappedSeconds++;
     const wanted = SKILL_IDS.filter((id) => available(state, id));
-    if (wanted.length && wanted.every((id) => SKILLS[id].inspirationCost > state.inspiration)) stats.inspiration.shortSeconds++;
+    if (wanted.length && lessonCost(state) > state.inspiration) stats.inspiration.shortSeconds++;
     insSum += state.inspiration;
     insN++;
     for (const res of ['food', 'wood', 'stone'] as const) {

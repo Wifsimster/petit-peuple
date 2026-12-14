@@ -4,7 +4,13 @@ import type { UiSound } from '../audio/sound';
 import { TALKING, describeTask, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
-import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type SkillId, type ToolId } from '../sim/catalog';
+import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, leverOf, type SkillId, type ToolId } from '../sim/catalog';
+
+/** The lever a skill raises, and its step on it, for its card. */
+const leverTag = (id: SkillId): string => {
+  const { lever, step } = leverOf(id);
+  return `${lever.emoji} ${lever.name} · palier ${step + 1}/${lever.steps.length}`;
+};
 import { ownTree, skillLook, skillName, trailFor } from '../sim/trails';
 import { knowledgeCount, knowledgeTree } from '../sim/knowledge';
 import { syncKnowledgeMap } from './knowledge';
@@ -29,6 +35,8 @@ import {
   skillStatus,
   stockCap,
   needsResearch,
+  lessonCost,
+  researchGoal,
 } from '../sim/sim';
 import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, localDaughter, realmPopulation, settlementById, siteOf, steerable, tellSites } from '../sim/realm';
 import { SOURCES } from '../sim/sources';
@@ -820,7 +828,7 @@ export class Hud {
             skillName(state, current),
             `💡 ${state.research.by === 'llm' ? 'Ils ont choisi de chercher' : 'Ils réfléchissent à'} : <strong>${skillLook(state, current).emoji} ${escapeHtml(skillName(state, current))}</strong>${
               state.research.why ? `<br><small>${escapeHtml(state.research.why)}</small>` : ''
-            }${bar(state.research.progress, SKILLS[current].ideaCost)}`,
+            }${bar(state.research.progress, researchGoal(state))}`,
           )
         : needsResearch(state)
           ? '💭 Ils se demandent quoi faire maintenant…'
@@ -866,6 +874,7 @@ export class Hud {
 
     // Once their mind grows its own tree, the catalogue keeps its names to itself: only their own discoveries are offered.
     const own = ownTree(state);
+    const lesson = lessonCost(state);
     for (const id of SKILL_IDS) {
       const def = SKILLS[id];
       const status = skillStatus(state, id);
@@ -875,7 +884,8 @@ export class Hud {
         const tag = `<span class="tag alone" title="Une découverte qu’ils ont entrevue d’eux-mêmes. L’enseigner leur fait gagner du temps.">${state.research.id === id ? 'ils cherchent' : 'leur piste'}</span>`;
         cards.push(
           `<div class="card"><header>${trail.emoji} ${escapeHtml(trail.name)}${tag}</header><p>${escapeHtml(trail.desc)}</p>
-           <button data-teach="${id}"${can(def.inspirationCost)}>Enseigner · ${price(def.inspirationCost)}</button></div>`,
+           <p class="fact">${leverTag(id)}</p>
+           <button data-teach="${id}"${can(lesson)}>Enseigner · ${price(lesson)}</button></div>`,
         );
         continue;
       }
@@ -887,8 +897,8 @@ export class Hud {
         const tag = `<span class="tag alone" title="Ils finiront par le trouver seuls. L’enseigner leur fait gagner du temps.">${state.research.id === id ? 'ils cherchent' : 'ils y viendront'}</span>`;
         cards.push(
           `<div class="card"><header>${def.emoji} ${def.name}${tag}</header><p>${escapeHtml(def.desc)}</p>
-           <p class="fact"><strong>${ERAS[def.era]} · ${escapeHtml(def.date)}</strong><br>${escapeHtml(def.fact)}${sourceLink(id)}</p>
-           <button data-teach="${id}"${can(def.inspirationCost)}>Enseigner · ${price(def.inspirationCost)}</button></div>`,
+           <p class="fact">${leverTag(id)}<br><strong>${ERAS[def.era]} · ${escapeHtml(def.date)}</strong><br>${escapeHtml(def.fact)}${sourceLink(id)}</p>
+           <button data-teach="${id}"${can(lesson)}>Enseigner · ${price(lesson)}</button></div>`,
         );
         continue;
       }

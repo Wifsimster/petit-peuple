@@ -91,9 +91,14 @@ function run(state: GameState, seconds: number, each?: (state: GameState, events
 const GREAT_STEPS: readonly string[] = ['forage', 'stone_tools', 'fire', 'farming', 'wheel', 'writing'];
 
 /** A patient creator: teaches and gives whatever is possible as soon as it can be paid. */
+/** Within reach, and where our own history had it: the tests' creators follow history, peoples need not. */
+function historyAllows(state: GameState, id: (typeof SKILL_IDS)[number]): boolean {
+  return skillStatus(state, id) === 'available' && SKILLS[id].history.every((h) => knows(state, h));
+}
+
 function generous(state: GameState, events: GameEvent[]): void {
   for (const id of SKILL_IDS) {
-    if (GREAT_STEPS.includes(id) && skillStatus(state, id) === 'available') teach(state, id, events);
+    if (GREAT_STEPS.includes(id) && historyAllows(state, id)) teach(state, id, events);
   }
   for (const id of TOOL_IDS) {
     if (state.inspiration > TOOLS[id].inspirationCost + 80) giveTool(state, id, events);
@@ -103,7 +108,7 @@ function generous(state: GameState, events: GameEvent[]): void {
 /** A creator in a hurry, for tests that need a grown village within the hour: teaches everything up to the end of the Neolithic. */
 function lavish(state: GameState, events: GameEvent[]): void {
   for (const id of SKILL_IDS) {
-    if (SKILLS[id].era < 4 && skillStatus(state, id) === 'available') teach(state, id, events);
+    if (SKILLS[id].era < 4 && historyAllows(state, id)) teach(state, id, events);
   }
   for (const id of TOOL_IDS) giveTool(state, id, events);
 }
@@ -183,7 +188,7 @@ describe('teaching', () => {
   it('has the settlers rebuild the old huts as houses, one at a time, once masonry is learnt', () => {
     const state = createGame(3);
     const events: GameEvent[] = [];
-    state.known.push('shelter', 'gather_wood', 'gather_stone', 'farming');
+    state.known.push('shelter', 'sewing', 'gather_wood', 'gather_stone', 'farming');
     state.inspiration = 10_000;
     for (const [dx, dy] of [[2, 0], [0, 2]] as const) {
       const b = { id: state.nextId++, kind: 'hut' as const, x: state.camp.x + dx, y: state.camp.y + dy, progress: 1, fuel: 0, growth: 0 };
@@ -280,8 +285,9 @@ describe('teaching', () => {
     const events: GameEvent[] = [];
     teach(state, 'forage', events);
     expect(teach(state, 'forage', events)).toEqual({ ok: false, reason: 'known' });
-    expect(teach(state, 'farming', events)).toMatchObject({ ok: false, reason: 'locked', missing: ['stone_tools', 'storage', 'speech'] });
-    expect(teach(state, 'writing', events)).toMatchObject({ ok: false, reason: 'locked', missing: ['tokens', 'storytelling'] });
+    // Only the step before on the same lever is required.
+    expect(teach(state, 'husbandry', events)).toMatchObject({ ok: false, reason: 'locked', missing: ['farming'] });
+    expect(teach(state, 'writing', events)).toMatchObject({ ok: false, reason: 'locked', missing: ['tokens'] });
     state.inspiration = 0;
     expect(teach(state, 'gather_wood', events)).toMatchObject({ ok: false, reason: 'inspiration' });
     expect(knows(state, 'gather_wood')).toBe(false);
@@ -311,9 +317,9 @@ describe('the record of the first ages', () => {
     }
   });
 
-  it('never requires something that history found later', () => {
+  it('never says history found something before what it stood on', () => {
     for (const id of SKILL_IDS) {
-      for (const r of SKILLS[id].requires) {
+      for (const r of SKILLS[id].history) {
         expect(SKILL_IDS.indexOf(r), `${id} needs ${r}`).toBeLessThan(SKILL_IDS.indexOf(id));
       }
     }
@@ -322,8 +328,8 @@ describe('the record of the first ages', () => {
   it('puts stone tools before fire, pottery and granaries before farming, tokens before writing', () => {
     const at = (id: (typeof SKILL_IDS)[number]): number => SKILL_IDS.indexOf(id);
     expect(at('stone_tools')).toBeLessThan(at('fire'));
-    expect(SKILLS.fire.requires).toContain('stone_tools');
-    expect(SKILLS.farming.requires).toEqual(expect.arrayContaining(['storage', 'speech']));
+    expect(SKILLS.fire.history).toContain('stone_tools');
+    expect(SKILLS.farming.history).toEqual(expect.arrayContaining(['storage', 'speech']));
     expect(at('pottery')).toBeLessThan(at('farming'));
     expect(at('storage')).toBeLessThan(at('farming'));
     expect(at('symbols')).toBeLessThan(at('tally'));
@@ -1474,7 +1480,9 @@ describe('left alone for a long time', () => {
     }
     expect(seasons.size).toBe(4);
     expect(state.settlers.length).toBeGreaterThanOrEqual(2);
-    expect(lowMood).toBeGreaterThan(50);
+    // Every discovery costs what its rank costs, whichever it is: shelter, ninth in history's order, now costs
+    // what stone tools did, and a couple left alone shivers a few nights longer before their first roof.
+    expect(lowMood).toBeGreaterThan(45);
     // Measured at dawn, after a night without a meal: the emptiest stomachs of the day.
     expect(lowHunger).toBeGreaterThan(12);
     expect(emptyDays).toBe(0);

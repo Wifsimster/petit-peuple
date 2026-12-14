@@ -1,5 +1,5 @@
 import { AXES, AXIS_DEFS, AXIS_STAGES, type AxisStage } from '../sim/axes';
-import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS } from '../sim/catalog';
+import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, leverOf, type SkillId } from '../sim/catalog';
 import { MONUMENTS } from '../sim/history';
 import { knows } from '../sim/sim';
 import { SOURCES } from '../sim/sources';
@@ -39,6 +39,12 @@ function own(item: Invention, emoji: string, kind: string, extra: string[] = [])
   return topic;
 }
 
+/** Where a skill stands among the levers of their life. */
+function leverLine(id: SkillId): string {
+  const { lever, step } = leverOf(id);
+  return `Levier ${lever.emoji} ${lever.name}, palier ${step + 1} sur ${lever.steps.length}${step ? ` : il faut d’abord ${SKILLS[lever.steps[step - 1]!].name.toLowerCase()}` : ''}.`;
+}
+
 /** Everything that has a name worth explaining right now, longest names first so that the most precise one wins. */
 function candidates(state: GameState): Array<[string, () => Topic]> {
   const out: Array<[string, () => Topic]> = [];
@@ -53,7 +59,8 @@ function candidates(state: GameState): Array<[string, () => Topic]> {
         lines: [
           s.desc,
           knows(state, id) ? 'Ton peuple le maîtrise.' : 'Ils ne le savent pas encore.',
-          ...(s.requires.length ? [`Il fallait d’abord : ${s.requires.map((r) => SKILLS[r].name).join(', ')}.`] : []),
+          leverLine(id),
+          ...(s.history.length ? [`Dans notre histoire, il avait fallu d’abord : ${s.history.map((r) => SKILLS[r].name).join(', ')}.`] : []),
         ],
         fact: { when: `${ERAS[s.era]} · ${s.date}`, text: s.fact, source: SOURCES[id] },
       }),
@@ -73,6 +80,7 @@ function candidates(state: GameState): Array<[string, () => Topic]> {
           lines: [
             trail.desc,
             found ? 'Ton peuple le maîtrise.' : 'Ils l’ont entrevue, sans l’avoir encore trouvée.',
+            ...(trail.skill ? [leverLine(trail.skill)] : []),
             ...(parents.length ? [`Elle repose sur : ${parents.join(', ')}.`] : []),
             ...(trail.effect ? [`Ce que cela changera : ${EFFECT_LABELS[trail.effect]}.`] : []),
             'Leur esprit l’a imaginée : un autre peuple l’aurait trouvée autrement.',

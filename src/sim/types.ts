@@ -167,6 +167,23 @@ export interface Trail {
   axis?: AxisId;
 }
 
+/** The record of one people, kept to compare the minds that lead peoples. */
+export interface RunSheet {
+  /** Simulated seconds each model spent leading them. */
+  models: Record<string, number>;
+  /** What the creator gave them: every help is counted, so that a run is never taken for what it was not. */
+  help: { lessons: number; gifts: number; manna: number; ideas: number };
+  /** Choices their mind made that the game could apply. */
+  choices: number;
+  /** Answers the game could not read, and choices it had to refuse. */
+  silences: number;
+  refusals: number;
+  /** Why its last choice was refused, told to it before the next one. */
+  refusal?: string;
+  /** The highest rank they ever reached (index into RANKS). */
+  bestRank: number;
+}
+
 export interface Trails {
   /** Discoveries glimpsed and not made yet: at most one per hidden capacity. */
   open: Trail[];
@@ -463,13 +480,15 @@ export interface GameState {
   known: SkillId[];
   tools: ToolId[];
   /** What they are working out by themselves. `why` is the reason they gave when they chose it themselves (their LLM). */
-  research: { id: SkillId | null; progress: number; by?: 'llm' | 'game'; why?: string };
+  research: { id: SkillId | null; progress: number; by?: 'llm' | 'game'; why?: string; cost?: number };
   /**
    * Their own tree of knowledge, as their mind imagines it: the discoveries it
    * glimpsed and they have not made yet, and the names under which they made
    * the game's hidden capacities theirs (see trails.ts).
    */
   trails: Trails;
+  /** What this people's run says about the mind that led it: the record kept for comparing minds (see run.ts). */
+  run: RunSheet;
   /** Seconds spent with ideas and no subject yet, waiting for their own mind to choose one. */
   researchWait?: number;
   /** True while an LLM thinks for them: choices are then left to it for a moment before the game decides. Never saved as true. */

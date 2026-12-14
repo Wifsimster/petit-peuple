@@ -1,6 +1,6 @@
 import { AXES, AXIS_DEFS, type AxisId } from '../sim/axes';
 import { civLines } from '../sim/civ';
-import { EFFECTS, EFFECT_LABELS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, type EffectKind, type SkillId, type ToolId } from '../sim/catalog';
+import { EFFECTS, EFFECT_LABELS, LEVERS, MANNA, SKILLS, leverOf, SKILL_IDS, TOOLS, TOOL_IDS, type EffectKind, type SkillId, type ToolId } from '../sim/catalog';
 import type { Communion, Intent, Target } from '../sim/creator';
 import { CAUSES } from '../sim/doom';
 import { CRAFTS, DREAMS, TRAITS, childrenOf, parentsOf, partnerOf, siblingsOf } from '../sim/people';
@@ -8,7 +8,7 @@ import { HISTORY_AGES, MONUMENTS, MONUMENT_SHAPES, SPECIALITIES, SPECIALITY_IDS,
 import { DAY_LENGTH, HAPPENINGS, SEASONS, seasonOf, yearNumber } from '../sim/seasons';
 import { RANKS, formatPop, missingNeeds, needLabel, population, rankDef, LAST_RANK } from '../sim/ranks';
 import { SITES, SITE_KINDS, homeParty, localDaughter, realmLines, steerInstinct, steerable, worldLine, type PendingPlace } from '../sim/realm';
-import { ADULT_AGE, dayNumber, isNight, knows, nameRank, voiceLevel, type MindStage, type TrailIdea, type VoiceLevel } from '../sim/sim';
+import { ADULT_AGE, dayNumber, isNight, knows, nameRank, voiceLevel, type MindChoice, type MindStage, type TrailIdea, type VoiceLevel } from '../sim/sim';
 import { MAX_OPEN_TRAILS, TRAILS_PER_CROSSROADS, skillName } from '../sim/trails';
 import type { Annal, Direction, DirectionKind, GameState, Invention, MonumentShape, Settler, SiteKind, Speciality, Trail } from '../sim/types';
 import { emptyBook, overLimit, record, type Talk, type UsageBook } from './usage';
@@ -616,7 +616,7 @@ const DIRECTION_SYSTEM = `Tu es l'esprit collectif d'un petit peuple dans un jeu
 Décide la prochaine chose que ce peuple va entreprendre. Tu es entièrement libre : il peut devenir un peuple de chanteurs, de bâtisseurs, de mystiques, de marchands ou de navigateurs, suivre notre histoire ou s'en écarter franchement, se passionner pour un seul domaine. Sers-toi de ce qu'il est : sa situation, ses soucis, sa croyance, ce dont rêvent ses membres, ce qu'il a déjà fait. Ne répète rien de déjà acquis. Une seule limite : il doit survivre. La faim, le froid et les malheurs peuvent le faire disparaître, et les leçons des peuples disparus avant lui, quand le message en donne, valent d'être écoutées.
 
 Cinq genres de voie, à indiquer dans "kind" :
-- "discover" : chercher une découverte. C'est toi qui fais pousser l'arbre de leurs savoirs, sans plan prédéfini : chaque partie doit avoir le sien. Le message liste les capacités que leur vie leur permet d'atteindre maintenant (identifiant : ce que cela change concrètement, manger, se chauffer, s'abriter, parler…) et les découvertes qu'ils ont déjà entrevues. Imagine dans "trails" jusqu'à ${TRAILS_PER_CROSSROADS} découvertes nouvelles, telles qu'ELLES leur viendraient, d'après leur île, leurs gestes et leurs soucis : un nom bien à eux, imagé, jamais le nom savant ou historique de la chose ; une phrase qui dit ce que c'est ; un emoji ; la capacité qu'elle leur donne dans "capacity" (un identifiant de la liste, une seule découverte par capacité, jamais une capacité déjà entrevue), ou "none" pour une invention qui ne donne qu'un effet ("effect" et "axis" sont alors à remplir) ; dans "requires", les noms exacts de ce qu'ils ont déjà acquis et sur quoi elle repose. Puis indique dans "choose" le nom de celle qu'ils cherchent maintenant, nouvelle ou déjà entrevue, et dans "why" pourquoi, en une phrase de 15 mots au plus à la troisième personne (« Ils… »). Quand ils souffrent (faim, froid), cherche d'abord ce qui les soulage. "trails" peut rester vide si une découverte entrevue leur convient.
+- "discover" : chercher une découverte. C'est toi qui fais pousser l'arbre de leurs savoirs, sans plan prédéfini : chaque partie doit avoir le sien. Leurs capacités se rangent en leviers (se nourrir, se chauffer, s'abriter, parler, croire…) qu'on monte palier par palier ; le message dit où en est chaque levier, liste les capacités atteignables maintenant (identifiant : ce que cela change concrètement) et les découvertes qu'ils ont déjà entrevues. Aucun ordre n'est imposé et toutes coûtent le même effort à un moment donné : l'ordre est ta stratégie, et ses conséquences sont réelles (un peuple sans feu a froid et ne grandit pas, un peuple sans nourriture meurt). Personne ne choisira à ta place : sans réponse utilisable de ta part, ils n'avancent pas. Imagine dans "trails" jusqu'à ${TRAILS_PER_CROSSROADS} découvertes nouvelles, telles qu'ELLES leur viendraient, d'après leur île, leurs gestes et leurs soucis : un nom bien à eux, imagé, jamais le nom savant ou historique de la chose ; une phrase qui dit ce que c'est ; un emoji ; la capacité qu'elle leur donne dans "capacity" (un identifiant de la liste, une seule découverte par capacité, jamais une capacité déjà entrevue), ou "none" pour une invention qui ne donne qu'un effet ("effect" et "axis" sont alors à remplir) ; dans "requires", les noms exacts de ce qu'ils ont déjà acquis et sur quoi elle repose. Puis indique dans "choose" le nom de celle qu'ils cherchent maintenant, nouvelle ou déjà entrevue, et dans "why" pourquoi, en une phrase de 15 mots au plus à la troisième personne (« Ils… »). Quand ils souffrent (faim, froid), cherche d'abord ce qui les soulage. "trails" peut rester vide si une découverte entrevue leur convient.
 - "invention" : une technique, une science, un art ou une idée bien à lui, à entreprendre tout de suite.
 - "custom" : une coutume ou une institution (fête, conseil, loi, rite, usage…) : plus vite adoptée, d'effet plus léger.
 - "building" : un édifice ou un monument qu'il bâtit de ses mains, en bois et en pierre. Seulement s'il sait déjà s'abriter. Indique sa forme dans "building", parmi :
@@ -638,10 +638,7 @@ ${EFFECTS.map((e) => `- ${e} : ${EFFECT_LABELS[e]}`).join('\n')}
 ${AXES.map((a) => `- ${a} : ${AXIS_DEFS[a].name}. ${AXIS_DEFS[a].desc}`).join('\n')}`;
 
 /** What the people decided at a crossroads: a subject of the catalogue, or something of their own. */
-export type PathChoice =
-  | { learn: { id: SkillId; why: string } }
-  | { discover: { trails: TrailIdea[]; choose: string; why: string } }
-  | { idea: Direction };
+export type PathChoice = MindChoice;
 
 /** Reads a model's choice of path. Null when it names neither a subject on offer nor anything that can be undertaken. */
 export function parsePath(raw: string, options: readonly SkillId[], open: readonly Trail[] = []): PathChoice | null {
@@ -684,6 +681,15 @@ function readTrail(obj: Record<string, unknown>, options: readonly SkillId[]): T
   if (axis) trail.axis = axis;
   if (Array.isArray(obj.requires)) trail.requires = obj.requires.filter((v): v is string => typeof v === 'string').map((v) => cleanLine(v, 40));
   return [trail];
+}
+
+/** Where each lever of their life stands, for the model that chooses. */
+export function leversLine(state: GameState): string {
+  const rows = LEVERS.map((l) => {
+    const done = l.steps.filter((id) => state.known.includes(id)).length;
+    return `${l.name} ${done}/${l.steps.length}`;
+  });
+  return `Leurs leviers (paliers atteints) : ${rows.join(' ; ')}.`;
 }
 
 /** The discoveries they glimpsed and have not made yet, for the model that chooses or hears the creator. */
@@ -1275,12 +1281,16 @@ export class Mind {
   async path(state: GameState, options: readonly SkillId[], lessons = ''): Promise<PathChoice | null> {
     if (!this.model || this.busy || this.capped) return null;
     const free = options.filter((id) => !state.trails.open.some((t) => t.skill === id));
-    const list = free.length
-      ? `Capacités à leur portée, pour de nouvelles découvertes ("discover") :\n${free.map((id) => `- ${id} : ${SKILLS[id].desc}`).join('\n')}`
-      : 'Aucune capacité nouvelle à leur portée : seulement des découvertes "none", ou une découverte déjà entrevue.';
+    const list = `${leversLine(state)}\n${
+      free.length
+        ? `Capacités à leur portée, pour de nouvelles découvertes ("discover") :\n${free.map((id) => `- ${id} (${leverOf(id).lever.name}, palier ${leverOf(id).step + 1}) : ${SKILLS[id].desc}`).join('\n')}`
+        : 'Aucune capacité nouvelle à leur portée : seulement des découvertes "none", ou une découverte déjà entrevue.'
+    }`;
     const raw = await this.ask(
       DIRECTION_SYSTEM,
-      `${situation(state, this.effort)}\n${dreamsLine(state)}\n${crossroads(state)}${lessons ? `\n\n${lessons}` : ''}\n\n${list}\n${trailsLine(state)}\n\nQue font-ils maintenant ?`,
+      `${situation(state, this.effort)}\n${dreamsLine(state)}\n${crossroads(state)}${lessons ? `\n\n${lessons}` : ''}\n\n${list}\n${trailsLine(state)}${
+        state.run.refusal ? `\n\nAttention, ton choix précédent n'a rien donné : ${state.run.refusal}` : ''
+      }\n\nQue font-ils maintenant ?`,
       // Imagining several discoveries takes more words than naming one.
       this.effort.maxTokens + 320,
       true,

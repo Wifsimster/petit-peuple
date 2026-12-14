@@ -52,7 +52,7 @@ it('keeps only discoveries the game can stand behind', () => {
   const kept = addTrails(state, [
     { name: 'Les baies douces', desc: 'Les fruits rouges.', skill: 'forage', requires: ['Une chose inconnue'] },
     { name: 'Autres baies', desc: 'Deux fois la même capacité.', skill: 'forage' },
-    { name: 'La flamme', desc: 'Pas encore à leur portée.', skill: 'fire' },
+    { name: 'La flamme', desc: 'Pas encore à leur portée.', skill: 'cooking' },
     { name: 'Cuisson', desc: 'Un nom du catalogue pour une invention.', skill: null },
     // Beyond what one crossroads may bring.
     { name: 'De trop', desc: 'Une cinquième idée.', skill: null },
@@ -103,13 +103,13 @@ it('makes a capacity theirs under the name their mind gave it', () => {
 
 it('lets the next discovery stand on one of their own, under its name', () => {
   const state = fresh(5);
-  addTrails(state, [{ name: 'Les cailloux durs', desc: 'Ramasser les pierres.', skill: 'gather_stone' }]);
-  followTrail(state, 'Les cailloux durs', 'llm');
+  addTrails(state, [{ name: 'Le bois mort', desc: 'Ramasser les branches.', skill: 'gather_wood' }]);
+  followTrail(state, 'Le bois mort', 'llm');
   addIdeas(state, 1e6, []);
   step(state, 1, []);
-  const [next] = addTrails(state, [{ name: 'Le tranchant', desc: 'Casser la pierre pour qu’elle coupe.', skill: 'stone_tools', requires: ['Les cailloux durs'] }]);
-  expect(next?.requires).toEqual(['Les cailloux durs']);
-  expect(knowledgeTree(state).find((n) => n.name === 'Le tranchant')).toMatchObject({ parents: ['Les cailloux durs'], depth: 1, status: 'open' });
+  const [next] = addTrails(state, [{ name: 'Les cailloux durs', desc: 'Ramasser les pierres aussi.', skill: 'gather_stone', requires: ['Le bois mort'] }]);
+  expect(next?.requires).toEqual(['Le bois mort']);
+  expect(knowledgeTree(state).find((n) => n.name === 'Les cailloux durs')).toMatchObject({ parents: ['Le bois mort'], depth: 1, status: 'open' });
 });
 
 it('turns an invention they glimpsed into their undertaking', () => {

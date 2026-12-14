@@ -141,9 +141,10 @@ imagine ; le jeu vérifie prérequis, coûts et effets, toujours pris dans des l
 
 Les 32 savoirs du catalogue viennent de l'archéologie : chaque carte porte sa période, sa date, le
 fait qui la fonde et un lien vers sa source (`src/sim/catalog.ts`, `src/sim/sources.ts`). Les fiches
-ont été recoupées en ligne ; ce qui reste débattu est dit comme tel. Leurs prérequis restent la
-règle (pas de cuisson sans feu), mais **l'ordre et le choix appartiennent au peuple** : voir
-« Le peuple choisit sa voie dès le premier jour ».
+ont été recoupées en ligne ; ce qui reste débattu est dit comme tel. L'ordre de l'histoire
+(`history` dans chaque fiche) n'est **plus une règle** : chaque savoir est un palier d'un levier, et
+seul le palier précédent du même levier est exigé (voir « Une expérience : jusqu'où un esprit les
+mène »). La fiche dit encore ce que notre histoire avait trouvé d'abord.
 Avec un LLM, ils restent en coulisse sous des noms que le peuple invente : voir « Leur propre arbre
 de découvertes ».
 
@@ -176,18 +177,20 @@ les peintures de Sulawesi sont plus anciennes que la période où la carte « ar
 2. Tu leur **parles** (texte libre) ou tu utilises le panneau : un savoir coûte de
    l'inspiration ✨, qui remonte avec le temps, la population et l'humeur. Le premier câlin du
    jour à chaque colon en donne aussi.
-3. **Rien ne leur est réservé** : tout savoir à leur portée, ils finissent par le trouver seuls,
-   dès le premier jour. Enseigner leur fait gagner du temps.
+3. **Rien ne leur est réservé** : tout savoir à leur portée, leur esprit peut le chercher seul, dès
+   le premier jour. Enseigner leur fait gagner du temps, et chaque aide est notée dans la fiche du
+   peuple.
 4. La population plafonne tant qu'il leur manque un savoir vital : 4 sans feu, 10 sans
    agriculture. L'écriture est un savoir comme un autre : elle ne débloque ni n'attend rien.
 5. Le monde continue onglet fermé (rattrapage jusqu'à 2 h, sans malheur ni départ pendant ton
    absence).
 
 **Rythme mesuré** (`pnpm pacing`, robots sur plusieurs graines, le jeu choisissant à la place du
-LLM) : un joueur attentif atteint le feu vers 6 min, le langage articulé vers 20, les rites vers
-33, l'agriculture vers 59 et l'écriture vers 112 ; un joueur occasionnel, qui ne répond qu'aux
-prières, voit son peuple écrire seul vers 216 ; quelqu'un qui n'enseigne que six grands pas
-(cueillette, pierre taillée, feu, agriculture, roue, écriture) vers 181. Le nombre d'actions nécessaires par tranche de dix minutes baisse au fil
+LLM dans l'ordre de notre histoire) : un joueur attentif atteint le feu vers 3,5 min, le langage
+articulé vers 16, les rites vers 30, l'agriculture vers 56 et l'écriture vers 106 ; un joueur
+occasionnel, qui ne répond qu'aux prières, voit son peuple écrire seul vers 187 ; quelqu'un qui
+n'enseigne que six grands pas (cueillette, pierre taillée, feu, agriculture, roue, écriture) vers 178.
+Avec un LLM, le rythme dépend de ses choix : c'est ce que l'expérience mesure. Le nombre d'actions nécessaires par tranche de dix minutes baisse au fil
 de la partie. Un vrai joueur sera plus lent que le robot.
 
 ## Des colons qui sont quelqu'un
@@ -253,8 +256,10 @@ de listes fermées.
   pour trois ; au-delà, chacune coûte 20 % de plus que la précédente.
 - Leur histoire commence au premier jour : âges, pionniers, explorateurs et carte du monde ne
   dépendent d'aucun savoir, seulement de leur nombre, de leurs réserves et de ce qu'ils ont vu.
-- Si le LLM se tait une minute de jeu, le jeu choisit : une capacité qu'une découverte entrevue
-  promet, sinon le premier savoir à portée, puis, quand il n'en reste plus, ses propres listes.
+- **Personne ne choisit à sa place.** Dès qu'un LLM a mené le peuple, le jeu ne décide plus rien :
+  un LLM qui se tait, ou dont le choix est refusé, laisse son peuple attendre, les idées en
+  réserve. La raison d'un refus lui est donnée avant son choix suivant. Seul un monde qu'aucun LLM
+  n'a jamais mené (les robots qui mesurent le rythme) avance seul, dans l'ordre de notre histoire.
 
 ## Leur propre arbre de découvertes
 
@@ -271,14 +276,52 @@ fait pousser un arbre différent (`src/sim/trails.ts`).
   et dans le panneau, où le joueur peut les enseigner. Six au plus attendent à la fois.
 - **Le jeu vérifie tout.** Une capacité hors de portée, déjà promise par une autre piste ou
   inventée fait écarter la découverte ; une fondation inconnue est retirée ; un nom déjà pris est
-  refusé. Les prérequis et les prix restent ceux du catalogue : le feu ne vient toujours pas avant le
-  bois, et coûte toujours le même nombre d'idées.
+  refusé. Les prérequis (le palier précédent du levier) et les prix restent ceux du jeu.
 - **Des noms qui restent.** Une capacité trouvée par une piste garde son nom partout : journal,
   arbre, axes de la civilisation, prières, ce que le LLM sait d'eux. La fiche d'une découverte faite
   dit, en bas, comment notre histoire l'a appelée, avec sa date et sa source.
-- **Sans LLM**, ou quand il se tait, le catalogue historique sert de secours, noms compris. Le
-  panneau montre alors ses cartes datées, comme avant ; dès que le LLM a entrevu une piste, il ne
-  montre plus que les siennes.
+- **Sans LLM**, le catalogue historique sert de secours, noms compris. Le panneau montre alors ses
+  cartes datées, comme avant ; dès que le LLM a entrevu une piste, il ne montre plus que les siennes.
+
+## Une expérience : jusqu'où un esprit les mène
+
+Le jeu est une expérience de civilisation : selon le modèle qui pense pour eux, jusqu'où un peuple
+va-t-il avant de péricliter ? Pour que la réponse dise quelque chose du modèle, le jeu le laisse
+vraiment décider, et note tout (`src/sim/run.ts`).
+
+- **Des leviers, pas une route.** Les 32 savoirs se rangent en 12 leviers, qu'on monte palier par
+  palier (`LEVERS`, `src/sim/catalog.ts`) :
+
+  | Levier | Paliers |
+  | --- | --- |
+  | Cueillir et pêcher | cueillette, pêche |
+  | Cultiver et élever | agriculture, élevage |
+  | Bois et pierre | bois, pierres |
+  | Outils | pierre taillée, hache polie, roue |
+  | Feu | feu, cuisson |
+  | Conserver | poterie, greniers |
+  | S'abriter et se vêtir | abris, couture, brique crue |
+  | Parler | protolangage, langage articulé |
+  | Signes et écriture | symboles, entailles, jetons, écriture, rébus, alphabet |
+  | Transmettre | montrer le geste, apprentis, école |
+  | Croire | rites, sanctuaire de pierre, temple |
+  | Raconter et créer | récits, art |
+
+  Le premier palier de chaque levier est ouvert dès le premier jour. Un peuple peut dresser un temple
+  avant d'allumer un feu, et en vivre, ou en mourir : sans feu, il a froid et ne dépasse pas 4 âmes ;
+  sans bois, son feu n'a rien à brûler.
+- **Un prix unique.** La n-ième découverte coûte le n-ième plus petit prix du catalogue, quelle
+  qu'elle soit (`IDEA_STEPS`, et `LESSON_STEPS` pour l'inspiration d'une leçon). Aucun ordre n'est
+  plus rapide qu'un autre : seul le choix sépare les peuples.
+- **Pas de rattrapage** : voir « Le peuple choisit sa voie dès le premier jour ».
+- **Une fiche par peuple** : le temps passé par chaque modèle à le mener, ses choix appliqués, ses
+  réponses illisibles et ses choix refusés, le plus haut rang atteint, et **chaque aide du
+  créateur** (leçons, cadeaux, mannes, idées soufflées). Quand le peuple s'éteint, la fiche rejoint
+  la « Mémoire des mondes » (200 peuples au plus).
+- **Les esprits comparés.** La « Mémoire des mondes » montre le peuple en cours, puis un tableau par
+  modèle : peuples menés, jours vécus (médiane et record), âmes, rang, aides moyennes, part de
+  choix valides. Un peuple compte pour le modèle qui l'a mené le plus longtemps. Un peuple très aidé
+  en dit moins sur son esprit : pour une mesure propre, n'aide pas.
 
 ![Le village-fille et sa caravane](village-fille.png)
 

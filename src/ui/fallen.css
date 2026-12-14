@@ -32,3 +32,28 @@
   margin: 1rem 0 0.3rem;
   font-size: 0.95rem;
 }
+/* The minds compared: one row per model, scrolled sideways on a narrow screen. */
+.lore-table {
+  overflow-x: auto;
+}
+.lore-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.lore-table th,
+.lore-table td {
+  padding: 0.3rem 0.45rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.lore-table thead th {
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+}
+.lore-table tbody th {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

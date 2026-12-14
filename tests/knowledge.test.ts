@@ -12,7 +12,7 @@ it('grows a free branch chosen by the mind and preserves it through a save', () 
   syncAxes(state);
   const idea = parseDirection(JSON.stringify({ name: 'Braises portatives', desc: 'Garder la chaleur en voyage.', effect: 'ideas', axis: 'technology', requires: ['Maîtrise du feu'] }))!;
   expect(proposeQuest(state, idea)).toBe(true);
-  expect(knowledgeTree(state).find((n) => n.name === idea.name)).toMatchObject({ status: 'researching', parents: ['Maîtrise du feu'], depth: 2 });
+  expect(knowledgeTree(state).find((n) => n.name === idea.name)).toMatchObject({ status: 'researching', parents: ['Maîtrise du feu'], depth: 1 });
   addIdeas(state, 1e7, []);
   const saved = deserialize(serialize(state))!;
   expect(knowledgeTree(saved).find((n) => n.name === idea.name)).toMatchObject({ status: 'acquired', parents: ['Maîtrise du feu'] });

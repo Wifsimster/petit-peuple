@@ -1,4 +1,5 @@
 import { SKILLS, type SkillId } from './catalog';
+import { runRecord, type RunRecord } from './run';
 import { chronicle } from './history';
 import { childrenOf, parentsOf, partnerOf, remember, siblingsOf } from './people';
 import { DAY_LENGTH, SEASONS, seasonOf } from './seasons';
@@ -43,6 +44,8 @@ export interface Fall {
 /** Something that went wrong, noted for the worlds to come. */
 export interface Omen {
   kind: 'death' | 'collapse' | 'fall';
+  /** For a fall: the record of the people, for comparing the minds that led peoples. */
+  record?: RunRecord;
   cause: DeathCause;
   text: string;
   day: number;
@@ -163,8 +166,8 @@ export function backfillDoom(state: GameState): void {
 
 const peopleName = (state: GameState): string => state.people?.name ?? 'Un peuple sans nom';
 
-function note(state: GameState, kind: Omen['kind'], cause: DeathCause, text: string): void {
-  state.doom.news.push({ kind, cause, text, day: dayNumber(state), people: peopleName(state) });
+function note(state: GameState, kind: Omen['kind'], cause: DeathCause, text: string, record?: RunRecord): void {
+  state.doom.news.push({ kind, cause, text, day: dayNumber(state), people: peopleName(state), ...(record ? { record } : {}) });
   if (state.doom.news.length > MAX_NEWS) state.doom.news.splice(0, state.doom.news.length - MAX_NEWS);
 }
 
@@ -510,7 +513,7 @@ function fall(state: GameState, cause: DeathCause, events: GameEvent[]): void {
   const text = `🕯️ Il n’y a plus personne. ${peopleName(state)} a vécu ${doom.fallen.days} jours, a compté jusqu’à ${doom.best} âmes, et s’est éteint.`;
   pushLog(state, 'story', text);
   pushChat(state, 'system', text);
-  note(state, 'fall', main, `Ce peuple s’est éteint au jour ${doom.fallen.days}, après avoir compté ${doom.best} âmes. La plupart sont morts ${CAUSES[main].of}. ${lessonOf(state, main)}`);
+  note(state, 'fall', main, `Ce peuple s’est éteint au jour ${doom.fallen.days}, après avoir compté ${doom.best} âmes. La plupart sont morts ${CAUSES[main].of}. ${lessonOf(state, main)}`, runRecord(state));
   events.push({ type: 'fallen' });
 }
 

@@ -10,7 +10,7 @@ import { PROFILE_IDS, median, milestones, report, simulateAll, type ProfileId, t
  * PACING_SEEDS and PACING_MINUTES narrow it down). Without it, only the few assertions below run:
  * wide bands around the targets the numbers were tuned for, so that a change which wrecks the pace is caught.
  *
- * Targets, for a player who teaches all they can pay for: fire around minutes 5–8, articulate speech
+ * Targets, for a player who teaches all they can pay for: fire around minutes 3–8, articulate speech
  * 15–20, the sanctuary 25–35, farming 45–60, writing 100–130. Someone who only answers prayers every few
  * minutes takes about twice as long; someone who only teaches the six great steps still gets there, later.
  */
@@ -51,7 +51,7 @@ describe.skipIf(FULL)('the pace of a game', () => {
         expect(t, id).toBeLessThan(max);
       }
     };
-    band('fire', 3, 10);
+    band('fire', 2, 10);
     band('speech', 11, 23);
     band('ritual', 20, 37);
     band('farming', 40, 68);
