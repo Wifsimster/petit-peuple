@@ -12,7 +12,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 
 /** Inside the Windows application, the window says what it runs: its setup program is what updates it. */
 function shellSource(): UpdateSource | undefined {
-  const version = process.env.PETIT_PEUPLE_VERSION ?? '';
+  // PETIT_PEUPLE_PRETEND_VERSION lets the release pipeline make an installed copy look old, so that it updates itself.
+  const version = process.env.PETIT_PEUPLE_PRETEND_VERSION || process.env.PETIT_PEUPLE_VERSION || '';
   const arch = process.env.PETIT_PEUPLE_ARCH === 'arm64' ? 'arm64' : 'x64';
   if (process.env.PETIT_PEUPLE_SHELL !== 'tauri' || !parseVersion(version)) return undefined;
   return setupSource({ version, arch }, readFileSync(join(root, 'server', 'update.ps1'), 'utf8'));

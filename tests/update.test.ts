@@ -102,7 +102,7 @@ describe('the update inside the game', () => {
   };
   const make = (json: unknown, src: UpdateSource | null = source(), over: Record<string, unknown> = {}, file?: Uint8Array) => {
     const net = web(json, file);
-    const launch = vi.fn();
+    const launch = vi.fn(async (_script: string, _args: string[]) => 0);
     const exit = vi.fn();
     const updater = createUpdater(src ?? undefined, { fetch: net.fetch, platform: 'win32', disabled: false, launch, exit, tmp, pid: 4242, ...over });
     return { updater, launch, exit, asked: net.asked };
@@ -197,13 +197,33 @@ describe('the update inside the game', () => {
       expect(basename(pack)).toBe('PetitPeuple-x64-setup.exe');
       expect(dirname(pack)).toBe(dirname(script));
       expect(readFileSync(pack, 'utf8')).toBe('the new game');
-      // The game closes a moment later, once the page has heard the answer.
+      // The game closes a moment later, once the script has handed over and the page has heard the answer.
       expect(exit).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(1000);
+      await vi.advanceTimersByTimeAsync(1000);
       expect(exit).toHaveBeenCalledTimes(1);
       // And cannot be asked twice.
       expect(updater.install()).toBe(false);
       expect((await updater.check()).state).toBe('installing');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stays open when the installation could not be handed over, and can try again', async () => {
+    vi.useFakeTimers();
+    try {
+      const launch = vi.fn(async () => 1);
+      const { updater, exit } = make(release(), source(), { launch });
+      await updater.check();
+      await updater.settled();
+      expect(updater.install()).toBe(true);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(exit).not.toHaveBeenCalled();
+      expect(updater.status().state).toBe('error');
+      expect(updater.status().message).toContain('code 1');
+      expect(launch).toHaveBeenCalledTimes(1);
+      // Asking again finds the package already there.
+      expect((await updater.check()).state).toBe('ready');
     } finally {
       vi.useRealTimers();
     }

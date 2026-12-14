@@ -174,6 +174,41 @@ jobs:
           if (Test-Path (Join-Path $folder 'resources\node.exe')) { throw 'Its server is still there after uninstalling.' }
           Assert-Closed $game 'After uninstalling the open game'
           if ((Get-Entry).Count -ne 0) { throw 'Windows still lists the game after uninstalling.' }
+
+          # 5. The update from inside the game, the way a player gets it. Made to look old, the new game finds the
+          #    latest published release, downloads it and installs it when asked; it must come back in that version.
+          #    Whatever the game starts dies with its window: this is what the hand-over through WMI is for.
+          $setup = Start-Process release/PetitPeuple-x64-setup.exe -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer returned $($setup.ExitCode) before the update test" }
+          $env:NO_UPDATE = ''
+          $env:PETIT_PEUPLE_PRETEND_VERSION = '1.0.0'
+          try { $game = Start-Game } finally { $env:PETIT_PEUPLE_PRETEND_VERSION = ''; $env:NO_UPDATE = '1' }
+          $latest = $null
+          foreach ($try in 1..120) {
+            $st = Invoke-RestMethod "http://127.0.0.1:$($game.Port)/update"
+            if ($st.state -eq 'ready') { $latest = $st.latest; break }
+            if ($st.state -in 'error', 'manual', 'off') { throw "The update stopped: $($st | ConvertTo-Json -Compress)" }
+            if ($st.state -eq 'idle') { Invoke-RestMethod -Method Post "http://127.0.0.1:$($game.Port)/update/check" | Out-Null }
+            Start-Sleep -Seconds 1
+          }
+          if (-not $latest) { throw 'The update was never ready.' }
+          $answer = Invoke-RestMethod -Method Post "http://127.0.0.1:$($game.Port)/update/install"
+          if ($answer.state -ne 'installing') { throw "The install was refused: $($answer | ConvertTo-Json -Compress)" }
+          $back = $null
+          foreach ($try in 1..180) {
+            $entry = Get-Entry
+            $exe = Get-Program
+            $again = if ($exe) { Get-CimInstance Win32_Process -Filter "Name = '$($exe.Name)'" | Where-Object { $_.ProcessId -ne $game.App.Id } }
+            if ($entry.Count -eq 1 -and $entry[0].DisplayVersion -eq $latest) { $back = $entry; if ($again) { break } }
+            Start-Sleep -Seconds 1
+          }
+          if (-not $back) {
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'node|powershell|setup|petit' } | Format-Table ProcessId, ParentProcessId, Name, CommandLine -AutoSize | Out-String -Width 300 | Write-Host
+            throw "The game did not come back in version $latest (Windows lists $((Get-Entry).DisplayVersion))."
+          }
+          # Starting the game again goes through the desktop session, which a build machine may not have.
+          if ($again) { Write-Host "Updated from inside the game to $latest, and started again." } else { Write-Host "::warning::Updated to $latest, but the game was not seen starting again." }
+          $again | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
       - uses: actions/upload-artifact@v7
         with:
           name: windows-installer

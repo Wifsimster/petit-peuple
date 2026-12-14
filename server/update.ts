@@ -152,8 +152,8 @@ export interface UpdaterDeps {
   fetch: typeof fetch;
   platform: string;
   disabled: boolean;
-  /** Runs update.ps1, detached, with these arguments after the script's path. */
-  launch: (script: string, args: string[]) => void;
+  /** Runs update.ps1 with these arguments after the script's path; resolves with 0 once the installation is under way on its own. */
+  launch: (script: string, args: string[]) => Promise<number>;
   /** Ends this process so that its files can be replaced. */
   exit: () => void;
   tmp: string;
@@ -166,15 +166,35 @@ export interface Updater {
   check: () => Promise<UpdateStatus>;
   /** Resolves when the download under way, if any, has ended. */
   settled: () => Promise<void>;
-  /** Installs what is ready: true when the game is about to close. */
+  /** Installs what is ready: true when the game is about to close (once the installation is under way on its own). */
   install: () => boolean;
 }
 
-const launchScript = (script: string, args: string[]): void => {
-  const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args], { detached: true, stdio: 'ignore', windowsHide: true });
-  child.on('error', () => {});
-  child.unref();
-};
+/** How long the hand-over may take: Windows PowerShell can be slow to start, antivirus included. */
+const LAUNCH_TIMEOUT = 60_000;
+
+/**
+ * Starts update.ps1 with -Detach and resolves with its exit code once it has
+ * handed the work to a process of its own (0), or failed to. Its own process is
+ * not detached on purpose: it would die with the game's window anyway, which is
+ * why the script hands over through WMI, and the game waits for that first.
+ */
+const launchScript = (script: string, args: string[]): Promise<number> =>
+  new Promise((done) => {
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, ...args, '-Detach'], { stdio: 'ignore', windowsHide: true });
+    const timer = setTimeout(() => {
+      child.kill();
+      done(-1);
+    }, LAUNCH_TIMEOUT);
+    child.on('error', () => {
+      clearTimeout(timer);
+      done(-1);
+    });
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      done(code ?? -1);
+    });
+  });
 
 export function createUpdater(source: UpdateSource | undefined, over: Partial<UpdaterDeps> = {}): Updater {
   const deps: UpdaterDeps = {
@@ -269,14 +289,26 @@ export function createUpdater(source: UpdateSource | undefined, over: Partial<Up
 
   function install(): boolean {
     if (!on || !source || st.state !== 'ready' || !ready) return false;
+    const pack = ready;
     try {
       // The script runs from the temporary folder: its own copy in the game is about to be replaced.
-      const script = join(dirname(ready.file), 'update.ps1');
+      const script = join(dirname(pack.file), 'update.ps1');
       writeFileSync(script, source.script());
-      deps.launch(script, ['-Wait', String(deps.pid), '-Package', ready.file]);
       st.state = 'installing';
-      // Long enough for the game to hear the answer and say goodbye.
-      setTimeout(deps.exit, 800);
+      st.message = '';
+      void deps.launch(script, ['-Wait', String(deps.pid), '-Package', pack.file]).then(
+        (code) => {
+          if (code === 0) {
+            // Long enough for the game to hear the answer and say goodbye.
+            setTimeout(deps.exit, 800);
+            return;
+          }
+          // Nothing was started: the game stays open, and what is ready stays ready.
+          st.state = 'error';
+          st.message = `le programme d’installation n’a pas pu être lancé (code ${code})`;
+        },
+        fail,
+      );
       return true;
     } catch (err) {
       fail(err);
