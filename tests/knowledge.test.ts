@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest';
 import { parseDirection } from '../src/llm/mind';
 import { knowledgeCount, knowledgeTree } from '../src/sim/knowledge';
-import { knowledgeMapHtml, wantsTree } from '../src/ui/knowledge';
+import { AXES, AXIS_STAGES } from '../src/sim/axes';
+import { pictureFor } from '../src/sim/pictures';
+import type { Settler } from '../src/sim/types';
+import { PICTURED } from '../src/ui/icons';
+import { knowledgeMapHtml, knowledgeNowHtml, wantsTree } from '../src/ui/knowledge';
 import { addIdeas, createGame, proposeQuest } from '../src/sim/sim';
 import { syncAxes } from '../src/sim/civ';
 import { deserialize, serialize } from '../src/sim/save';
@@ -63,4 +67,61 @@ it('opens the tree on a bare S only', () => {
   for (const held of ['ctrlKey', 'metaKey', 'altKey'] as const) expect(wantsTree(key('s', { [held]: true }), false)).toBe(false);
   expect(wantsTree(key('s'), true)).toBe(false);
   expect(wantsTree(key('a'), false)).toBe(false);
+});
+
+it('tells what they are after, who has their mind on it and what they found last', () => {
+  const state = createGame(5);
+  state.known = ['gather_wood', 'fire'];
+  syncAxes(state);
+  state.settlers[0]!.name = '<b>Zoé</b>';
+  state.research = { ...state.research, id: 'forage', progress: 1, why: 'Le ventre vide.' };
+  // Everyone is busy elsewhere: nobody is said to think about it.
+  expect(knowledgeNowHtml(state)).toContain('Chacun est à ses tâches');
+  state.settlers[0]!.task = { kind: 'life', act: 'study', phase: 'do', path: [], x: 0, y: 0, timer: 5 } as Settler['task'];
+  const html = knowledgeNowHtml(state);
+  expect(html).toContain('&lt;b&gt;Zoé&lt;/b&gt; y réfléchit.');
+  expect(html).toContain(`data-meet="${state.settlers[0]!.id}"`);
+  expect(html).toContain('Le ventre vide.');
+  expect(html).not.toContain('<b>Zoé');
+  // The figures move all the time: they are written in place, never by drawing the strip again.
+  state.research.progress = 2;
+  expect(knowledgeNowHtml(state)).toBe(html);
+  // The latest find comes first.
+  const found = [...html.matchAll(/<li><button type="button" data-seek="([^"]*)"/g)].map((m) => m[1]);
+  expect(found).toHaveLength(2);
+  expect(found).toContain('Maîtrise du feu');
+  state.research = { ...state.research, id: null };
+  expect(knowledgeNowHtml(state)).toContain('Ils se demandent quoi chercher');
+});
+
+it('draws the lineage as a map and sets apart what stands on nothing', () => {
+  const state = createGame(6);
+  state.known = ['gather_wood', 'fire'];
+  syncAxes(state);
+  state.inventions.push({ name: 'Jardin clos', desc: 'Des fleurs.', by: 'llm', effect: 'mood' }, { name: 'Braises portatives', desc: 'Le feu voyage.', by: 'llm', effect: 'ideas', requires: ['Maîtrise du feu'] });
+  const [map, works] = knowledgeMapHtml(state).split('<section class="k-works">') as [string, string];
+  expect(map).toContain('data-know="Braises portatives"');
+  expect(map).not.toContain('Jardin clos');
+  expect(works).toContain('data-know="Jardin clos"');
+  // What carries a discovery stays on the map, even when it stands on nothing itself.
+  state.inventions.push({ name: 'Bouquet du soir', desc: 'Un présent.', by: 'llm', effect: 'mood', requires: ['Jardin clos'] });
+  expect(knowledgeMapHtml(state)).not.toContain('k-works');
+});
+
+it('gives each work of their own a picture its words call for', () => {
+  const name = (name: string): string => pictureFor({ name });
+  expect(['Fête des moissons', 'Tour des étoiles', 'Grand puits (2)', 'Étal du marché', 'Conseil des anciens'].map(name)).toEqual(['🌾', '🔭', '💧', '🛒', '🧓']);
+  // Whole words when they are short: a building site is no song, containers are no tale.
+  expect(name('Chantier commun')).not.toBe('🎶');
+  expect(name('Conteneurs')).not.toBe('🌙');
+  expect(name('Merveille')).toBe('💡');
+  // The domain speaks for words that say nothing, then their description, then the plain sign of its kind.
+  expect(pictureFor({ name: 'Zorglub', desc: 'On y pêche.', axis: 'science' })).toBe('🔭');
+  expect(pictureFor({ name: 'Zorglub', desc: 'Un poisson sauvé.' })).toBe('🐟');
+  expect(pictureFor({ name: 'Zorglub', desc: '' }, '🌿')).toBe('🌿');
+  // What our own history suggests to a people without words of its own is told apart at a glance.
+  const stages = AXES.flatMap((a) => AXIS_STAGES[a].map((s) => pictureFor({ name: s.name })));
+  expect(stages.filter((e) => e === '💡').length).toBeLessThan(stages.length / 5);
+  expect(new Set(stages).size).toBeGreaterThan(25);
+  for (const e of stages) expect(PICTURED).toContain(e.replace(/\uFE0F/g, ''));
 });

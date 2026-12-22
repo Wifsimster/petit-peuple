@@ -1,6 +1,7 @@
 import { KEY as SAVE_KEY, serialize } from '../sim/save';
 import { DAY_LENGTH } from '../sim/seasons';
 import type { GameState } from '../sim/types';
+import { headOf, leaveBeside } from '../ui/dialog';
 import './saves.css';
 
 /**
@@ -451,12 +452,6 @@ function buildUi(): void {
   dialog = el(
     'dialog',
     { id: 'saves' },
-    el('h2', {}, '💾 Sauvegarder et charger'),
-    el(
-      'p',
-      { className: 'note' },
-      'La partie en cours est enregistrée sur cet ordinateur toutes les quelques secondes et quand tu quittes. Trois sauvegardes automatiques tournent en plus, et tu peux en poser autant que tu veux.',
-    ),
     form,
     el('div', { className: 'saves-list' }),
     el('p', { className: 'note saves-dir' }),
@@ -467,9 +462,15 @@ function buildUi(): void {
       picker,
       el('span', { className: 'spacer' }),
       el('button', { type: 'button', className: 'saves-quit', hidden: true, textContent: 'Enregistrer et quitter', onclick: () => void quitGame() }),
-      el('button', { type: 'button', textContent: 'Fermer', onclick: () => dialog?.close() }),
     ),
   );
+  dialog.prepend(
+    headOf(dialog, {
+      title: '💾 Sauvegarder et charger',
+      note: 'La partie en cours est enregistrée sur cet ordinateur toutes les quelques secondes et quand tu quittes. Trois sauvegardes automatiques tournent en plus, et tu peux en poser autant que tu veux.',
+    }),
+  );
+  leaveBeside(dialog);
   document.body.append(dialog);
   const open = (): void => {
     dialog?.showModal();

@@ -1,10 +1,13 @@
 import { AXES, AXIS_DEFS, AXIS_STAGES, type AxisStage } from '../sim/axes';
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, leverOf, type SkillId } from '../sim/catalog';
 import { MONUMENTS } from '../sim/history';
+import { knowledgeTree } from '../sim/knowledge';
+import { pictureFor } from '../sim/pictures';
 import { knows } from '../sim/sim';
 import { SOURCES } from '../sim/sources';
 import { trailParents } from '../sim/trails';
 import type { GameState, Invention } from '../sim/types';
+import { leaveBeside, wayOut } from './dialog';
 import './explain.css';
 
 /**
@@ -99,8 +102,8 @@ function candidates(state: GameState): Array<[string, () => Topic]> {
     out.push([t.name, () => ({ emoji: t.emoji, title: t.name, kind: 'Outil offert', lines: [t.desc, 'Un cadeau du créateur : ils ne le fabriquent pas eux-mêmes, tu le leur donnes contre de l’inspiration.'] })]);
   }
   out.push(['manne', () => ({ emoji: '🍞', title: 'Manne', kind: 'Miracle', lines: [`${MANNA.food} rations tombent du ciel, pour les jours où les paniers sont vides.`, `Elle te coûte ${MANNA.inspirationCost} ✨ d’inspiration.`] })]);
-  for (const i of state.inventions) out.push([i.name, () => own(i, '💡', 'Invention de ton peuple')]);
-  for (const c of state.customs) out.push([c.name, () => own(c, '🌿', 'Coutume', ['Une coutume agit à demi-force, mais elle s’adopte vite et tout le monde la suit.'])]);
+  for (const i of state.inventions) out.push([i.name, () => own(i, pictureFor(i), 'Invention de ton peuple')]);
+  for (const c of state.customs) out.push([c.name, () => own(c, pictureFor(c, '🌿'), 'Coutume', ['Une coutume agit à demi-force, mais elle s’adopte vite et tout le monde la suit.'])]);
   for (const w of [...state.works, ...state.buildings.flatMap((b) => (b.monument ? [b.monument] : []))]) {
     out.push([w.name, () => own(w, MONUMENTS[w.shape].emoji, `Édifice (${MONUMENTS[w.shape].label.toLowerCase()})`)]);
   }
@@ -128,19 +131,29 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
   return node;
 }
 
-export function showTopic(topic: Topic): void {
+/** Opens the card of whatever these words name, if anything. Read outside the tree, it also leads to its place there. */
+export function explain(state: GameState, text: string): void {
+  const topic = topicOf(state, text);
+  if (topic) showTopic(topic, knowledgeTree(state).some((n) => n.name === topic.title));
+}
+
+export function showTopic(topic: Topic, inTree = false): void {
   document.getElementById('explain')?.remove();
   const dialog = el('dialog', { id: 'explain' });
-  dialog.append(el('div', { className: 'explain-art' }, topic.emoji), el('p', { className: 'explain-kind' }, topic.kind), el('h2', {}, topic.title), ...topic.lines.filter(Boolean).map((line) => el('p', {}, line)));
+  dialog.setAttribute('aria-labelledby', 'explain-title');
+  dialog.append(wayOut(dialog), el('div', { className: 'explain-art' }, topic.emoji), el('p', { className: 'explain-kind' }, topic.kind), el('h2', { id: 'explain-title' }, topic.title), ...topic.lines.filter(Boolean).map((line) => el('p', {}, line)));
   if (topic.fact) {
     const fact = el('div', { className: 'explain-fact' }, el('strong', {}, topic.fact.when), el('p', {}, topic.fact.text));
     const src = topic.fact.source;
     if (src && /^https?:\/\//i.test(src.url)) fact.append(el('a', { href: src.url, target: '_blank', rel: 'noopener noreferrer', textContent: `Source : ${src.label}` }));
     dialog.append(fact);
   }
-  dialog.append(el('div', { className: 'dialog-actions' }, el('span', { className: 'spacer' }), el('button', { type: 'button' as const, className: 'primary', textContent: 'Compris', onclick: () => dialog.close() })));
-  // A click outside the card closes it, like Escape.
-  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+  if (inTree) {
+    const place = el('button', { type: 'button' as const, textContent: '🌳 Sa place dans l’arbre', onclick: () => dialog.close() });
+    place.dataset.knowOpen = topic.title;
+    dialog.append(el('div', { className: 'dialog-actions' }, place));
+  }
+  leaveBeside(dialog);
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
   dialog.showModal();
@@ -151,8 +164,7 @@ export function initExplain(journal: HTMLElement, state: () => GameState): void 
   const open = (e: Event): void => {
     const entry = (e.target as HTMLElement).closest<HTMLElement>('.entry.more');
     if (!entry) return;
-    const topic = topicOf(state(), entry.dataset.text ?? entry.textContent ?? '');
-    if (topic) showTopic(topic);
+    explain(state(), entry.dataset.text ?? entry.textContent ?? '');
   };
   journal.addEventListener('click', open);
   journal.addEventListener('keydown', (e) => {

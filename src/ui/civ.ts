@@ -1,8 +1,12 @@
 import { AXES, AXIS_DEFS, type AxisId } from '../sim/axes';
 import { ERAS, SKILLS } from '../sim/catalog';
 import { ENCOURAGE_COST, leadingLevel, leanings, type CivStep } from '../sim/civ';
+import { pictureFor } from '../sim/pictures';
+import { DAY_LENGTH } from '../sim/seasons';
 import { SOURCES } from '../sim/sources';
+import { skillLook, skillName } from '../sim/trails';
 import type { GameState } from '../sim/types';
+import { headOf, leaveBeside } from './dialog';
 import './civ.css';
 
 /**
@@ -26,15 +30,17 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 }
 
 /** One step of the road already travelled. */
-function reached(step: CivStep): HTMLElement {
+function reached(state: GameState, step: CivStep): HTMLElement {
+  const day = `jour ${Math.floor(step.time / DAY_LENGTH) + 1}`;
   if (step.skill) {
     const skill = SKILLS[step.skill];
+    const look = skillLook(state, step.skill);
     const src = SOURCES[step.skill];
-    const fact = el('p', { className: 'echo' }, `${ERAS[skill.era]} · ${skill.date}. ${skill.fact} `);
+    const fact = el('p', { className: 'echo' }, `${ERAS[skill.era]} · ${skill.date.replace(/\.$/, '')}. ${skill.fact} `);
     if (src && /^https?:/i.test(src.url)) fact.append(el('small', {}, 'Source : ', el('a', { href: src.url, target: '_blank', rel: 'noopener noreferrer', textContent: src.label })));
-    return el('li', {}, el('strong', {}, `${skill.emoji} ${skill.name}`), el('em', {}, ' · savoir'), el('p', {}, skill.desc), fact);
+    return el('li', {}, el('strong', {}, `${look.emoji} ${look.name}`), el('em', {}, ` · savoir, ${day}`), el('p', {}, look.desc), fact);
   }
-  return el('li', { className: 'own' }, el('strong', {}, step.name), el('em', {}, ` · ${BY[step.by] ?? ''}`), el('p', {}, step.desc));
+  return el('li', { className: 'own' }, el('strong', {}, `${pictureFor(step)} ${step.name}`), el('em', {}, ` · ${BY[step.by] ?? ''}, ${day}`), el('p', {}, step.desc));
 }
 
 function signature(state: GameState): string {
@@ -43,16 +49,10 @@ function signature(state: GameState): string {
 
 export function initCivPanel(hooks: CivHooks): void {
   const list = el('div', { className: 'civ-list' });
-  const intro = el('p', { className: 'note' });
-  const dialog = el(
-    'dialog',
-    { id: 'civ' },
-    el('h2', {}, '🌍 Civilisation'),
-    intro,
-    list,
-    el('div', { className: 'dialog-actions' }, el('span', { className: 'spacer' }), el('button', { type: 'button' as const, textContent: 'Fermer', onclick: () => dialog.close() })),
-  );
-  dialog.setAttribute('aria-label', 'Civilisation');
+  const intro = el('span');
+  const dialog = el('dialog', { id: 'civ' });
+  dialog.append(headOf(dialog, { title: '🌍 Civilisation', note: intro, leave: 'Revenir au village (Échap ou C)' }), list);
+  leaveBeside(dialog);
   dialog.dataset.key = 'c';
   document.body.append(dialog);
   const open = new Set<AxisId>();
@@ -64,7 +64,7 @@ export function initCivPanel(hooks: CivHooks): void {
     if (sig === shown) return;
     shown = sig;
     const lean = leanings(state).map((a) => AXIS_DEFS[a].name.toLowerCase());
-    intro.textContent = `Voici le visage de ton peuple. Chaque savoir appris et chaque œuvre de son cru compte pour un pas dans son domaine. Rien ne l’oblige à avancer partout : c’est lui qui choisit ce qu’il devient.${
+    intro.textContent = `Chaque savoir appris et chaque œuvre de leur cru est un pas dans son domaine. Rien ne les oblige à avancer partout : c’est ton peuple qui choisit ce qu’il devient.${
       lean.length ? ` Pour l’instant, il penche vers ${lean.join(' et ')}.` : ''
     }`;
     list.replaceChildren();
@@ -73,13 +73,14 @@ export function initCivPanel(hooks: CivHooks): void {
       const def = AXIS_DEFS[axis];
       const steps = state.civ.steps.filter((s) => s.axis === axis);
       const level = state.civ.levels[axis];
+      const last = steps.at(-1);
       const bar = el('span', { className: 'civ-bar' }, el('span', {}));
       (bar.firstElementChild as HTMLElement).style.width = `${Math.min(100, (level / top) * 100)}%`;
       const summary = el(
         'summary',
         {},
         el('span', { className: 'civ-emoji' }, def.emoji),
-        el('span', { className: 'civ-name' }, def.name, el('small', {}, steps.length ? (steps[steps.length - 1] as CivStep).name : 'rien encore')),
+        el('span', { className: 'civ-name' }, def.name, el('small', {}, last ? (last.skill ? skillName(state, last.skill) : last.name) : 'rien encore')),
         bar,
         el('span', { className: 'civ-level' }, `${level} pas`),
       );
@@ -100,7 +101,7 @@ export function initCivPanel(hooks: CivHooks): void {
       details.append(el('p', { className: 'civ-next' }, 'La suite, c’est eux qui l’inventent. ', button));
       if (steps.length) {
         const road = el('ol', { className: 'civ-road' });
-        for (const step of [...steps].reverse()) road.append(reached(step));
+        for (const step of [...steps].reverse()) road.append(reached(state, step));
         details.append(road);
       }
       list.append(details);

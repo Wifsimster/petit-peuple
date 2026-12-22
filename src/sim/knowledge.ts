@@ -1,7 +1,9 @@
 import { SKILLS, TOOLS } from './catalog';
+import { MONUMENTS } from './history';
+import { pictureFor, questPicture } from './pictures';
 import { researchGoal } from './sim';
 import { skillLook, skillName, trailFor, trailParents } from './trails';
-import type { GameState } from './types';
+import type { GameState, Invention } from './types';
 
 export type KnowledgeKind = 'skill' | 'tool' | 'invention' | 'custom' | 'monument' | 'step';
 
@@ -15,6 +17,8 @@ export interface KnowledgeNode {
   /** Acquired, being sought, or only glimpsed by their mind (one of their own discoveries, not pursued yet). */
   status: 'acquired' | 'researching' | 'open';
   progress?: number;
+  /** When it became theirs, for what their civilisation remembers the hour of. */
+  time?: number;
 }
 
 /** How much of the tree is theirs already, how much is being sought, and what their mind only glimpsed. */
@@ -23,6 +27,7 @@ export function knowledgeCount(nodes: readonly KnowledgeNode[]): { done: number;
   return { done: count('acquired'), going: count('researching'), open: count('open') };
 }
 
+/** When neither their words nor their domain say what a thing looks like. */
 const EMOJI: Record<KnowledgeKind, string> = { skill: '🌱', tool: '🛠️', invention: '💡', custom: '🌿', monument: '🏛️', step: '🧭' };
 
 type Entry = Omit<KnowledgeNode, 'parents' | 'depth'> & { requires: readonly string[] };
@@ -46,14 +51,16 @@ export function knowledgeTree(state: GameState): KnowledgeNode[] {
   }
   // A step of their civilisation is drawn as what it was: an invention, a custom, a building.
   const built = state.buildings.flatMap((b) => (b.monument && b.progress >= 1 ? [b.monument] : []));
+  const shapes = new Map(built.map((m) => [m.name, MONUMENTS[m.shape].emoji]));
   const kinds = new Map<string, KnowledgeKind>([
     ...state.inventions.map((i) => [i.name, 'invention'] as const),
     ...state.customs.map((c) => [c.name, 'custom'] as const),
     ...built.map((m) => [m.name, 'monument'] as const),
   ]);
-  const own = (i: { name: string; desc: string; requires?: unknown }, fallback: KnowledgeKind): void => {
+  const own = (i: Pick<Invention, 'name' | 'desc' | 'axis'> & { requires?: unknown }, fallback: KnowledgeKind): void => {
     const kind = kinds.get(i.name) ?? fallback;
-    add(i.name, i.desc, EMOJI[kind], kind, Array.isArray(i.requires) ? i.requires : []);
+    // A building looks like what stands on the island; the rest, like what its words say.
+    add(i.name, i.desc, shapes.get(i.name) ?? pictureFor(i, EMOJI[kind]), kind, Array.isArray(i.requires) ? i.requires : []);
   };
   for (const step of state.civ.steps) if (!step.skill) own(step, 'step');
   for (const i of state.inventions) own(i, 'invention');
@@ -72,10 +79,16 @@ export function knowledgeTree(state: GameState): KnowledgeNode[] {
   if (state.quest) {
     const q = state.quest;
     const kind = q.kind === 'building' ? 'monument' : q.kind === 'custom' ? 'custom' : q.kind === 'colony' ? 'step' : 'invention';
-    add(q.name, q.desc, EMOJI[kind], kind, q.requires ?? [], 'researching', q.progress / q.cost);
+    add(q.name, q.desc, questPicture(q), kind, q.requires ?? [], 'researching', q.progress / q.cost);
   }
   // What their mind glimpsed and they have not set out after: the next branches of their own tree.
   for (const t of state.trails.open) add(t.name, t.desc, t.emoji, t.skill ? 'skill' : 'invention', trailParents(state, t), 'open');
+
+  const times = new Map(state.civ.steps.map((s) => [s.skill ? skillName(state, s.skill) : s.name, s.time]));
+  for (const e of entries) {
+    const time = e.status === 'acquired' ? times.get(e.name) : undefined;
+    if (time !== undefined) e.time = time;
+  }
 
   const acquired = new Set(entries.filter((e) => e.status === 'acquired').map((e) => e.name));
   const byName = new Map(entries.map((e) => [e.name, e]));

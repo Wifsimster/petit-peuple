@@ -1,3 +1,4 @@
+import { headOf, leaveBeside } from './dialog';
 import { raiseSheet } from './sheet';
 import './guide.css';
 
@@ -41,15 +42,18 @@ export function openIntro(onStart: (withTour: boolean) => void, playing = false)
     dialog.close();
   };
   dialog.append(
-    el('h2', {}, 'Bienvenue dans Petit Peuple'),
-    el('p', { className: 'lead' }, 'Un jeu de civilisation tout doux : tu veilles sur un petit peuple, de ses premiers pas jusqu’à ses grandes villes.'),
+    headOf(dialog, {
+      title: playing ? 'Comment jouer' : 'Bienvenue dans Petit Peuple',
+      note: 'Un jeu de civilisation tout doux : tu veilles sur un petit peuple, de ses premiers pas jusqu’à ses grandes villes.',
+      leave: playing ? 'Fermer (Échap)' : 'Commencer sans visite (Échap)',
+    }),
     el('ul', { className: 'intro-points' }, ...POINTS.map(([emoji, title, text]) => el('li', {}, el('span', { className: 'intro-emoji' }, emoji), el('div', {}, el('strong', {}, title), el('p', {}, text))))),
     el('p', { className: 'note' }, 'Pour regarder autour de toi : glisse pour te déplacer, molette pour approcher, clic droit (ou les touches A et E) pour tourner autour du village.'),
     el('p', { className: 'note' }, 'Tout est enregistré tout seul. Tu peux aussi leur parler : si un assistant (Claude, Codex, Copilot, Ollama…) est disponible sur cet ordinateur, ce sont eux qui te répondent.'),
     el(
       'div',
       { className: 'dialog-actions' },
-      el('button', { type: 'button' as const, textContent: playing ? 'Fermer' : 'Commencer sans visite', onclick: () => close(false) }),
+      ...(playing ? [] : [el('button', { type: 'button' as const, textContent: 'Commencer sans visite', onclick: () => close(false) })]),
       el('span', { className: 'spacer' }),
       el('button', { type: 'button' as const, className: 'primary big', textContent: playing ? 'Faire la visite guidée' : 'Commencer avec la visite guidée', onclick: () => close(true) }),
     ),
@@ -59,6 +63,8 @@ export function openIntro(onStart: (withTour: boolean) => void, playing = false)
     dialog.remove();
     onStart(tour);
   });
+  // A help sheet is left like any other; the welcome is not swept away by a stray press.
+  if (playing) leaveBeside(dialog);
   document.body.append(dialog);
   dialog.showModal();
 }

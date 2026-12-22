@@ -455,7 +455,13 @@ document.getElementById('home-lore')?.addEventListener('click', () =>
   ),
 );
 initExplain(document.getElementById('journal') as HTMLElement, () => state);
-initKnowledge(() => state);
+initKnowledge(
+  () => state,
+  (id) => {
+    sound.ui('open');
+    meet(id);
+  },
+);
 initCivPanel({ state: () => state, encourage: (axis) => report(encourage(state, axis), `Encourager ${AXIS_DEFS[axis].name}`, ENCOURAGE_COST) });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) saveToStorage(state);

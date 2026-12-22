@@ -1,5 +1,5 @@
 import { Composer, MessageScroller, chatLine, emptyState, escapeHtml, gallery, journalLine, prayerLine, relay, typing } from './chat';
-import { showTopic, topicOf } from './explain';
+import { explain, topicOf } from './explain';
 import { Herald, newsOf } from './herald';
 import { pictureOf, portraitOf } from './icons';
 import { capitalize, personBody, personHead } from './person';
@@ -11,11 +11,12 @@ import type { UiSound } from '../audio/sound';
 import { TALKING, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
-import { AXIS_DEFS } from '../sim/axes';
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, leverOf, type SkillId, type ToolId } from '../sim/catalog';
 import { ownTree, skillLook, trailFor } from '../sim/trails';
 import { knowledgeCount, knowledgeTree } from '../sim/knowledge';
+import { pictureFor, questPicture } from '../sim/pictures';
 import { syncKnowledgeMap } from './knowledge';
+import { leaveBeside } from './dialog';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, harbour, monumentCost, monuments } from '../sim/history';
 import { of } from '../sim/people';
 import { LAST_RANK, PIONEER_FACT, RANKS, formatPop, missingNeeds, needLabel, population, rankDef } from '../sim/ranks';
@@ -266,6 +267,7 @@ export class Hud {
     });
     this.toShrine.addEventListener('click', () => this.openShrine());
     el('shrine-close').addEventListener('click', () => this.shrine.close());
+    leaveBeside(this.shrine);
     this.shrineTabs.addEventListener('click', (e) => {
       const tab = (e.target as HTMLElement).closest('button')?.dataset.tab;
       if (!tab) return;
@@ -406,8 +408,7 @@ export class Hud {
 
   private follow(what: { topic: string } | 'map'): void {
     if (what === 'map') return this.openMap();
-    const topic = this.state && topicOf(this.state, what.topic);
-    if (topic) showTopic(topic);
+    if (this.state) explain(this.state, what.topic);
   }
 
   /** The population chip: its card shows under the pointer, and a click (or a tap, or Enter) keeps it open. */
@@ -440,6 +441,7 @@ export class Hud {
       });
     }
     el('atlas-close').addEventListener('click', () => this.atlas.close());
+    leaveBeside(this.atlas);
     el('atlas-card-close').addEventListener('click', () => this.pick(null));
     // Escape first puts the open card away, then leaves the map.
     this.atlas.addEventListener('cancel', (e) => {
@@ -853,7 +855,7 @@ export class Hud {
     const notion = state.notion;
     const customs = state.customs.length
       ? `<div class="customs">${state.customs
-          .map((c) => `<span title="${escapeHtml(`${c.desc} (${EFFECT_LABELS[c.effect]})`)}">🌿 ${escapeHtml(c.name)}</span>`)
+          .map((c) => `<span title="${escapeHtml(`${c.desc} (${EFFECT_LABELS[c.effect]})`)}">${pictureFor(c, '🌿')} ${escapeHtml(c.name)}</span>`)
           .join('')}</div>`
       : '';
     this.set(
@@ -1231,8 +1233,7 @@ function seekHtml(state: GameState): string {
   const quest = state.quest;
   if (quest && !needsResearch(state)) {
     const kind = quest.kind ?? 'invention';
-    const emoji = kind === 'building' ? (quest.shape ? MONUMENTS[quest.shape].emoji : '📐') : kind === 'custom' ? '🌿' : kind === 'colony' ? '🏘️' : quest.axis ? AXIS_DEFS[quest.axis].emoji : '💡';
-    return seek(emoji, quest.name, QUEST_LEADS[kind], `${escapeHtml(quest.desc)}${kind === 'colony' ? '' : ` <b>${escapeHtml(capitalize(EFFECT_LABELS[quest.effect]))}.</b>`}`, quest.progress / quest.cost);
+    return seek(questPicture(quest), quest.name, QUEST_LEADS[kind], `${escapeHtml(quest.desc)}${kind === 'colony' ? '' : ` <b>${escapeHtml(capitalize(EFFECT_LABELS[quest.effect]))}.</b>`}`, quest.progress / quest.cost);
   }
   return `<div class="seeking idle"><span class="art" aria-hidden="true">💭</span><strong>${needsResearch(state) ? 'Ils se demandent quoi faire' : 'Ils cherchent leur propre voie'}</strong><span class="lead">Ils choisiront bientôt</span></div>`;
 }

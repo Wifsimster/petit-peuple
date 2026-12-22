@@ -2,6 +2,7 @@ import { EFFECT_LABELS } from '../sim/catalog';
 import { CALAMITIES, CAUSES } from '../sim/doom';
 import { formatPop, population, rankDef } from '../sim/ranks';
 import { MONUMENTS } from '../sim/history';
+import { pictureFor } from '../sim/pictures';
 import { HAPPENINGS } from '../sim/seasons';
 import { skillLook } from '../sim/trails';
 import type { GameEvent, GameState } from '../sim/types';
@@ -41,11 +42,11 @@ export function newsOf(state: GameState, events: readonly GameEvent[]): News[] {
       const made = custom ?? work ?? state.inventions.find(named);
       // A direction may also lead away: a village to found, still a wish until the pioneers set off.
       const [emoji, said] = custom
-        ? ['🌿', 'Une coutume est née']
+        ? [pictureFor(custom, '🌿'), 'Une coutume est née']
         : work
           ? [MONUMENTS[work.shape].emoji, 'Les plans sont prêts, reste à bâtir']
           : made
-            ? ['💡', 'Leur propre invention']
+            ? [pictureFor(made), 'Leur propre invention']
             : ['🎒', 'Des pionniers se préparent à le fonder'];
       out.push({ emoji, title: e.name, text: `${said}${made ? ` : ${EFFECT_LABELS[made.effect]}` : ''}.`, tone: 'find', weight: 1, ...(made ? { opens: { topic: e.name } } : {}) });
     } else if (e.type === 'birth') {

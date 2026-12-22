@@ -4,6 +4,7 @@ import { RANKS } from '../sim/ranks';
 import { compareModels, runRecord, type RunRecord } from '../sim/run';
 import { dayNumber } from '../sim/sim';
 import type { GameState } from '../sim/types';
+import { headOf, leaveBeside } from './dialog';
 import './fallen.css';
 
 /**
@@ -95,13 +96,12 @@ export function showFallen(state: GameState, lessons: readonly string[], onNew: 
 /** Everything the game has learnt from the worlds that ended. */
 export function showLore(lore: Lore, forget: () => void, alive?: GameState): void {
   document.getElementById('lore')?.remove();
-  const dialog = el('dialog', { id: 'lore' }, el('h2', {}, '📚 Mémoire des mondes'));
+  const dialog = el('dialog', { id: 'lore' });
   dialog.append(
-    el(
-      'p',
-      { className: 'note' },
-      'Le jeu se souvient de chaque peuple disparu. Un nouveau peuple naît en se méfiant de ce qui a tué les précédents, et son esprit relit ces leçons avant chacun de ses choix.',
-    ),
+    headOf(dialog, {
+      title: '📚 Mémoire des mondes',
+      note: 'Le jeu se souvient de chaque peuple disparu. Un nouveau peuple naît en se méfiant de ce qui a tué les précédents, et son esprit relit ces leçons avant chacun de ses choix.',
+    }),
   );
   if (alive && !alive.doom.fallen) {
     const r = runRecord(alive);
@@ -166,25 +166,26 @@ export function showLore(lore: Lore, forget: () => void, alive?: GameState): voi
       dialog.append(lessons);
     }
   }
-  dialog.append(
-    el(
-      'div',
-      { className: 'dialog-actions' },
-      el('button', {
-        type: 'button' as const,
-        textContent: 'Tout oublier',
-        disabled: !lore.lessons.length && !lore.falls.length,
-        onclick: () => {
-          if (!confirm('Effacer toute la mémoire des mondes ? Le prochain peuple ne saura plus rien des précédents.')) return;
-          forget();
-          dialog.close();
-        },
-      }),
-      el('span', { className: 'spacer' }),
-      el('button', { type: 'button' as const, className: 'primary', textContent: 'Fermer', onclick: () => dialog.close() }),
-    ),
-  );
-  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+  // Nothing to forget before something was learnt.
+  if (lore.lessons.length || lore.falls.length) {
+    dialog.append(
+      el(
+        'div',
+        { className: 'dialog-actions' },
+        el('button', {
+          type: 'button' as const,
+          className: 'danger',
+          textContent: 'Tout oublier',
+          onclick: () => {
+            if (!confirm('Effacer toute la mémoire des mondes ? Le prochain peuple ne saura plus rien des précédents.')) return;
+            forget();
+            dialog.close();
+          },
+        }),
+      ),
+    );
+  }
+  leaveBeside(dialog);
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
   dialog.showModal();

@@ -157,13 +157,13 @@
       </form>
     </dialog>
 
-    <dialog id="shrine">
-      <header class="shrine-head">
+    <dialog id="shrine" aria-labelledby="shrine-title">
+      <header class="sheet-head">
         <div>
           <h1 id="shrine-title"></h1>
           <p id="shrine-desc" class="note"></p>
         </div>
-        <button type="button" id="shrine-close" title="Quitter le sanctuaire (Échap)">✕</button>
+        <button type="button" id="shrine-close" class="sheet-close" aria-label="Fermer" title="Quitter le sanctuaire (Échap)">✕</button>
       </header>
       <div id="shrine-tabs" class="segmented" role="tablist" aria-label="Au sanctuaire" hidden>
         <button type="button" role="tab" data-tab="talk" class="on" aria-selected="true">💬 Parler</button>
@@ -202,12 +202,12 @@
         </aside>
       </div>
       <aside id="atlas-side">
-        <header class="shrine-head">
+        <header class="sheet-head">
           <div>
             <h1 id="atlas-title">🗺️ Carte du monde</h1>
             <p id="atlas-lead" class="note"></p>
           </div>
-          <button type="button" id="atlas-close" title="Revenir au village (Échap)">✕</button>
+          <button type="button" id="atlas-close" class="sheet-close" aria-label="Fermer" title="Revenir au village (Échap)">✕</button>
         </header>
         <div id="atlas-summary"></div>
         <div id="atlas-steer"></div>

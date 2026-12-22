@@ -1,6 +1,7 @@
 import { affinity, backfillBonds, bestFriend, fallInLove, fallOut, makeUp, mayLove, sweetheart, tickBonds, tie, unite, warm, warmth, TENDER, UNITED } from './bonds';
 import { CHORES, choreDone, choresFor } from './chores';
 import { CRAFTS, SOURCE_WORK, childrenOf, countWork, milestone, of, parentsOf, partnerOf, related, remember, siblingsOf, traitFactor } from './people';
+import { questPicture } from './pictures';
 import { BEDTIME, DAY_LENGTH, DUSK, HAPPENINGS, MIDDAY, NIGHT_START, SUPPER, seasonOf } from './seasons';
 import {
   ADULT_AGE,
@@ -138,7 +139,7 @@ export function subject(state: GameState): { name: string; emoji: string; study:
   const id = state.research.id;
   if (id) return { ...skillLook(state, id), study: STUDIES[id] };
   // The second of its kind is still « la tour » to those who dream of it, not « tour (2) ».
-  if (state.quest) return { name: state.quest.name.replace(/ \(\d+\)$/, ''), emoji: '💡', study: OWN_STUDY };
+  if (state.quest) return { name: state.quest.name.replace(/ \(\d+\)$/, ''), emoji: questPicture(state.quest), study: OWN_STUDY };
   return null;
 }
 

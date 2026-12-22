@@ -224,6 +224,9 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
 | `H` | Cache l'interface, pour regarder ; `H` ou `Échap` la ramène |
 | `Échap` | Referme ce qui est ouvert, puis ouvre le menu |
 
+Toutes les fenêtres se quittent de la même façon (`src/ui/dialog.ts`) : la croix en haut à droite,
+toujours à portée même quand on a fait défiler, `Échap`, ou un clic à côté.
+
 Sur un téléphone ou une fenêtre étroite (760 px et moins), le quai devient une barre d'onglets et ce
 qui se transmet une feuille que l'onglet « Enseigner » lève et range. La liste et la fiche y sont aussi
 des feuilles : la personne que l'on suit se tient au-dessus.
@@ -797,11 +800,26 @@ instant à chaque nouvelle acquisition. Dans le panneau de droite, la recherche 
 est elle-même un bouton : il ouvre l'arbre centré sur ce nœud, cerclé d'or, sa lignée
 éclairée.
 
-L'arbre est une carte, une colonne par profondeur, où chaque fondation est un lien et
-où la recherche courante porte sa barre de progression ; survoler une découverte (ou
-l'atteindre au clavier) éclaire sa lignée, cliquer ouvre sa fiche, faire glisser déplace
-la carte. La teinte dit la nature : savoir, outil, invention,
-coutume, édifice, voie ; un bord en pointillé, une découverte seulement entrevue. Les savoirs
+En haut, **ce qu'ils cherchent aujourd'hui** : le sujet, pourquoi, où ils en sont, et les visages
+de celles et ceux qui y réfléchissent à cet instant (cliquer sur un visage mène auprès de la
+personne). À côté, leurs quatre dernières trouvailles et le jour où elles sont venues ; cliquer
+sur l'une d'elles la montre à sa place dans l'arbre.
+
+Dessous, l'arbre est une carte, une colonne par profondeur, où chaque fondation est un lien ;
+survoler une découverte (ou l'atteindre au clavier) éclaire sa lignée, cliquer ouvre sa fiche,
+faire glisser déplace la carte. Ce qui ne repose sur rien et ne porte rien (les créations sans
+`requires`) ne s'empile plus au bord de l'arbre : c'est la liste « Leurs propres idées », sous la
+carte, la plus récente d'abord. La teinte dit la nature (savoir, outil, invention, coutume,
+édifice, voie), un bord en pointillé, une découverte seulement entrevue ; les pastilles comptent
+chaque nature et ne montrent qu'elle quand on en choisit une. La fiche d'une découverte ouverte
+depuis le journal ou une annonce mène aussi à « Sa place dans l'arbre ».
+
+Chaque œuvre de leur cru a son image, tirée de ses mots (`src/sim/pictures.ts`) : une « Fête des
+moissons » montre des épis, une « Tour des étoiles » une longue-vue. Le nom parle d'abord, puis
+le domaine de civilisation, puis la description ; un édifice a l'image de ce qui est bâti sur
+l'île. Rien n'est enregistré ni demandé au LLM : les mêmes mots donnent toujours la même image.
+
+Les savoirs
 archéologiques conservent leurs prérequis, sous les noms que le peuple leur a donnés ; pour ses
 découvertes et créations libres, le LLM choisit les noms des fondations déjà acquises dans
 `requires`. Pour une entreprise, une fondation inconnue ou une auto-dépendance fait refuser la

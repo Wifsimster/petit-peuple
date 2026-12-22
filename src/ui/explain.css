@@ -2,6 +2,17 @@
   width: min(500px, 94vw);
   text-align: center;
 }
+#explain > .sheet-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  font-size: 0.95rem;
+}
+#explain .dialog-actions {
+  justify-content: center;
+}
 /* The thing itself first, in the light. */
 .explain-art {
   display: grid;

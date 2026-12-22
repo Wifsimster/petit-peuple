@@ -1,3 +1,4 @@
+import { headOf, leaveBeside } from './dialog';
 import './update.css';
 
 /**
@@ -192,7 +193,7 @@ export function initUpdate(hooks: UpdateHooks): void {
   function fill(d: HTMLDialogElement): void {
     const s = status;
     const current = s.current ?? __APP_VERSION__;
-    const body: Array<Node | string> = [el('h2', {}, '⬆️ Mises à jour'), el('p', { className: 'update-now' }, 'Version installée : ', el('strong', {}, `v${current}`))];
+    const body: Array<Node | string> = [headOf(d, { title: '⬆️ Mises à jour', note: el('span', { className: 'update-now' }, 'Version installée : ', el('strong', {}, `v${current}`)) })];
     const actions = el('div', { className: 'dialog-actions' });
     const check = el('button', { type: 'button' as const, textContent: 'Vérifier maintenant', onclick: () => void (async () => {
       status = { ...status, state: 'checking' };
@@ -241,9 +242,14 @@ export function initUpdate(hooks: UpdateHooks): void {
       body.push(box);
     }
     if (s.state !== 'off' && s.state !== 'checking' && s.state !== 'downloading' && s.state !== 'installing') actions.append(check);
-    actions.append(el('span', { className: 'spacer' }), el('button', { type: 'button' as const, textContent: s.state === 'ready' ? 'Plus tard' : 'Fermer', onclick: () => d.close() }));
-    if (s.state === 'ready') actions.append(el('button', { type: 'button' as const, className: 'primary', textContent: 'Installer et relancer', onclick: () => void install() }));
-    body.push(actions);
+    if (s.state === 'ready') {
+      actions.append(
+        el('span', { className: 'spacer' }),
+        el('button', { type: 'button' as const, textContent: 'Plus tard', onclick: () => d.close() }),
+        el('button', { type: 'button' as const, className: 'primary', textContent: 'Installer et relancer', onclick: () => void install() }),
+      );
+    }
+    if (actions.childElementCount) body.push(actions);
     // Rebuilding under the pointer would swallow clicks: only when something visible changed.
     const key = JSON.stringify([s.state, s.latest, Math.round(s.progress * 100), s.message, s.checkedAt, current]);
     if (d.dataset.key === key) return;
@@ -254,8 +260,7 @@ export function initUpdate(hooks: UpdateHooks): void {
   const open = (): void => {
     document.getElementById('update')?.remove();
     const d = el('dialog', { id: 'update' });
-    d.setAttribute('aria-label', 'Mises à jour');
-    d.addEventListener('click', (e) => e.target === d && d.close());
+    leaveBeside(d);
     d.addEventListener('close', () => {
       d.remove();
       if (dialog === d) dialog = null;
