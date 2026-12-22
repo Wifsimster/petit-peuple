@@ -109,7 +109,7 @@ nécessaire, sans aucune dépendance à l'exécution.
 Tout le paramétrage se fait depuis le menu (« Paramètres »), jamais pendant la partie. Le bouton
 « ☰ Accueil » y ramène.
 
-![Le menu](menu.png)
+![Le menu](menu.webp)
 
 - **L'esprit de ton peuple** : le jeu repère les abonnements déjà connectés sur la machine et
   s'en sert tels quels, sans clé d'API : Claude Code (Claude Pro/Max), Codex (ChatGPT) et GitHub
@@ -136,6 +136,46 @@ Tout le paramétrage se fait depuis le menu (« Paramètres »), jamais pendant 
 
 Le LLM ne décide jamais des règles : il comprend ta phrase, parle pour les colons, nomme et
 imagine ; le jeu vérifie prérequis, coûts et effets, toujours pris dans des listes fermées.
+
+## L'image
+
+Le monde est modelé en 3D par un moteur écrit pour lui (`src/render/engine/`, WebGL 2, aucune
+bibliothèque) : maisons à colombages, arbres, bêtes et colons sont construits par le code, au
+lancement. Il n'y a toujours aucun fichier d'image dans le jeu.
+
+![Une ville à la tombée de la nuit](nuit.webp)
+
+- **Lumière** : le soleil tourne avec l'heure, les ombres s'allongent le soir ; la nuit, chaque
+  fenêtre, lanterne et foyer éclaire ce qui l'entoure.
+- **Terrain** : la côte serpente, la plage descend dans l'eau, l'intérieur ondule. La simulation, elle,
+  garde ses cases : le centre de chacune reste ce qu'il est, personne ne marche sur l'eau.
+- **Saisons** : les feuillages virent un arbre après l'autre, la neige se pose sur ce qui regarde le
+  ciel, la mer se prend en glace au bord. Pluie, brume, sécheresse et gel changent la lumière.
+- **Ville** (`town.ts`) : dès le rang de ville, les maisons de la foule, ses cours, ses vergers et ses
+  étals remplissent les parcelles vides entre les murs ; à la métropole, des quartiers bordent la mer.
+
+| Geste | Effet |
+| --- | --- |
+| Glisser, ou flèches | Se déplacer |
+| Molette, `+` et `−` du pavé numérique, ou pincer | S'approcher |
+| Clic droit (ou Maj) et glisser, touches `A` et `E`, ou deux doigts qui tournent | Tourner autour du village |
+| `Début` (↖) | Remettre la vue droite |
+
+**La qualité** se règle dans « Paramètres › Image » (`src/render/quality.ts`). En automatique, le jeu
+part de ce que la carte graphique annonce, surveille le rythme des images et baisse d'un cran sous
+38 images par seconde ; au dernier cran, c'est la finesse de l'image qui se resserre.
+
+| | Ombres | Herbe | Contact, halos, flou | Modèles en entier |
+| --- | --- | --- | --- | --- |
+| **Basse** | une image sur deux | non | non | jamais |
+| **Moyenne** | douces | clairsemée | halos | de très près |
+| **Haute** | douces | fournie | tous | de près |
+| **Ultra** | les plus fines | la plus dense | tous | dès la mi-distance |
+
+De loin, chaque modèle laisse place à son **croquis** (`sketch`) : les mêmes dés, moitié moins de
+feuilles et des arêtes sans biseau. Une métropole tient en 1 à 1,8 million de triangles et
+200 appels de dessin ; ce qui sort du cadre, ombre comprise, n'est pas dessiné. Il faut une carte
+graphique, même intégrée : sans accélération, le jeu le dit et ne démarre pas.
 
 ## Des savoirs datés, un chemin libre
 
@@ -200,7 +240,7 @@ ce qu'il fait vraiment, une **famille** et une **mémoire** courte de ce qui com
 que tu lui as dit, un câlin, la naissance d'un enfant. Le LLM reçoit ce portrait quand il parle
 pour lui. Un clic sur un colon le câline et ouvre sa fiche.
 
-![La fiche d'un colon](colon.png)
+![La fiche d'un colon](colon.webp)
 
 ## Un monde qui résiste, doucement
 
@@ -349,7 +389,7 @@ puis par jours vécus (médiane) ; il donne aussi les âmes et le rang record, l
 choix valides et les requêtes faites. **Chaque requête est un vrai appel au serveur** : modèles ×
 îles peuples, jusqu'à `BENCH_CALLS` requêtes chacun.
 
-![Le village-fille et sa caravane](village-fille.png)
+![Le village-fille et sa caravane](village-fille.webp)
 
 ## Le visage d'une civilisation, sur huit axes
 
@@ -375,7 +415,7 @@ sous les nuages (`state.seen`, `tickFog` et `startExplore` dans `src/sim/sim.ts`
 - Le jour où tout est vu, le journal le dit et le brouillard disparaît. Les mondes d'avant cette
   version sont considérés comme déjà parcourus.
 
-![Le brouillard au premier jour](brouillard.png)
+![Le brouillard au premier jour](brouillard.webp)
 
 ## Un monde immense à découvrir
 
@@ -554,7 +594,9 @@ même pas : le créateur guide et bénit, il ne presse pas.
 | `src/llm/` | Détection, client, esprit (`Mind`), répliques par lots (`chatter.ts`), chronique (`scribe.ts`), consommation (`usage.ts`). |
 | `server/` | Relais LLM (`relay.ts`), outils en ligne de commande (`cli-agents.ts`), serveur autonome (`standalone.ts`). |
 | `src-tauri/` | L'application à fenêtre (Rust, Tauri) : elle lance le serveur de `server/` avec le Node embarqué, ouvre la fenêtre dessus, et se met à jour (`src/main.rs`). |
-| `src/render/` | Rendu isométrique Canvas 2D, entièrement dessiné en code ; la carte du monde (`worldmap.ts`). |
+| `src/render/engine/` | Moteur 3D WebGL 2 : maillages en code (`mesh.ts`), nuanceurs (`shaders.ts`), ombres, eau, herbe et post-traitement (`stage.ts`). |
+| `src/render/assets/` | Les modèles : maisons, monuments, nature, objets, colons et bêtes. |
+| `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra, bulles et noms (`overlay.ts`) ; la carte du monde (`worldmap.ts`, Canvas 2D). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/ui/` | Interface DOM autour du canvas. |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
