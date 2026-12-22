@@ -4,7 +4,7 @@
 
 # Petit Peuple
 
-**Un jeu de civilisation tout doux, isométrique, de plus en plus *idle*.**
+**Un jeu de civilisation tout doux, en 3D, de plus en plus *idle*.**
 Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 
 [![Dernière version](https://img.shields.io/github/v/release/Wifsimster/petit-peuple?label=version&color=e0a322)](https://github.com/Wifsimster/petit-peuple/releases/latest)
@@ -16,7 +16,7 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 
 <sub>🧠 **Il faut un assistant (LLM)** : Claude, ChatGPT, GitHub Copilot, Ollama, LM Studio… Le jeu le trouve tout seul.</sub>
 
-![Une ville de Petit Peuple](docs/ville.png)
+![Une ville de Petit Peuple](docs/ville.webp)
 
 </div>
 
@@ -33,9 +33,11 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 
 | | |
 | :-: | :-: |
-| ![Le menu](docs/menu.png) | ![L'introduction](docs/introduction.png) |
+| ![Un village en automne](docs/automne.webp) | ![Une ville la nuit](docs/nuit.webp) |
+| **Un monde miniature en 3D** : tourne autour, approche-toi, suis les saisons | **Le jour et la nuit** : chaque fenêtre s'allume |
+| ![Le menu](docs/menu.webp) | ![L'introduction](docs/introduction.png) |
 | **Un vrai menu** (touche Échap) : continuer, nouvelle partie, sauvegarder, paramètres | **Une introduction** courte, puis une visite guidée facultative |
-| ![L'hiver](docs/hiver.png) | ![La fiche d'un colon](docs/colon.png) |
+| ![L'hiver](docs/hiver.webp) | ![La fiche d'un colon](docs/colon.webp) |
 | **Un monde qui résiste** : saisons, aléas, cataclysmes | **Des colons qui sont quelqu'un** : caractère, rêve, métier, famille, mémoire |
 | ![Le sanctuaire](docs/sanctuaire.png) | ![La civilisation](docs/civilisation.png) |
 | **Le sanctuaire** : leur parler, à l'écrit ou à la voix, leur souffler des idées | **Le visage de leur civilisation** : huit axes, aucun chemin imposé |

@@ -25,13 +25,25 @@ import { TOOLS, MANNA } from './sim/catalog';
 import { bless, steer } from './sim/realm';
 import type { GameEvent, GameState, Settler } from './sim/types';
 import { pick } from './sim/world';
+import { Hands } from './ui/hands';
 import { Hud, colonyTip, monumentTip } from './ui/hud';
 
 const STEP = 1 / 30;
 const CHOICE_KEY = 'petit-peuple-mind';
 
 const canvas = document.getElementById('world') as HTMLCanvasElement;
-const renderer = new Renderer(canvas);
+const renderer = ((): Renderer => {
+  try {
+    return new Renderer(canvas);
+  } catch (e) {
+    // Without a graphics card to talk to there is nothing to show: say so rather than leave a blank page.
+    const why = document.createElement('p');
+    why.id = 'no-picture';
+    why.textContent = 'Petit Peuple a besoin de l’accélération graphique (WebGL 2). Active-la dans les réglages de ton navigateur, ou mets ton navigateur et le pilote de ta carte graphique à jour.';
+    document.body.replaceChildren(why);
+    throw e;
+  }
+})();
 const events: GameEvent[] = [];
 /** Every sound of the game. Silent and harmless where the browser has no audio. */
 const sound = new Sound();
@@ -380,7 +392,7 @@ mind.onModel = (model, previous) => {
 setInterval(() => started && saveToStorage(state), 10_000);
 addEventListener('pagehide', () => saveToStorage(state));
 startSaves({ state: () => state, started: () => started });
-initMenu();
+initMenu({ now: () => renderer.graphics, choose: (q) => renderer.setQuality(q) });
 initUpdate({
   save: () => {
     saveToStorage(state);
@@ -418,57 +430,33 @@ function landmarkTip(x: number, y: number): string | null {
   return !mark ? null : 'building' in mark ? monumentTip(mark.building) : colonyTip(state);
 }
 
-let drag: { x: number; y: number; moved: boolean } | null = null;
-canvas.addEventListener('pointerdown', (e) => {
-  drag = { x: e.clientX, y: e.clientY, moved: false };
-  canvas.setPointerCapture(e.pointerId);
-});
-canvas.addEventListener('pointermove', (e) => {
-  if (!drag) {
-    const settler = renderer.settlerAt(state, e.clientX, e.clientY);
-    const tip = settler ? null : landmarkTip(e.clientX, e.clientY);
-    canvas.classList.toggle('pointing', !!settler || tip !== null || renderer.shrineAt(state, e.clientX, e.clientY));
+const hands = new Hands(canvas, renderer, {
+  hover(at) {
+    if (!at) {
+      hud.showTip(null);
+      return;
+    }
+    const settler = renderer.settlerAt(state, at.x, at.y);
+    const tip = settler ? null : landmarkTip(at.x, at.y);
+    canvas.classList.toggle('pointing', !!settler || tip !== null || renderer.shrineAt(state, at.x, at.y));
     // Under a finger there is no hovering: a tap shows the card, and it stays until the next one.
-    if (e.pointerType === 'mouse') hud.showTip(tip, e.clientX, e.clientY);
-    return;
-  }
-  hud.showTip(null);
-  const dx = e.clientX - drag.x;
-  const dy = e.clientY - drag.y;
-  if (!drag.moved && Math.hypot(dx, dy) < 5) return;
-  drag = { x: e.clientX, y: e.clientY, moved: true };
-  canvas.classList.add('dragging');
-  renderer.pan(dx, dy);
-});
-const release = (e: PointerEvent): void => {
-  if (drag && !drag.moved && e.type === 'pointerup') {
-    const settler = renderer.settlerAt(state, e.clientX, e.clientY);
+    if (!at.touch) hud.showTip(tip, at.x, at.y);
+  },
+  tap(x, y) {
+    const settler = renderer.settlerAt(state, x, y);
     if (settler) {
       // A cuddle, and a closer look at who they are.
       pet(state, settler.id, events);
       if (hud.person !== settler.id) sound.ui('open');
       hud.showPerson(settler.id);
-    } else if (renderer.shrineAt(state, e.clientX, e.clientY)) hud.openShrine();
+    } else if (renderer.shrineAt(state, x, y)) hud.openShrine();
     else {
       hud.closePerson();
       // A building of their own, or the daughter village: its name and its story.
-      hud.showTip(landmarkTip(e.clientX, e.clientY), e.clientX, e.clientY);
+      hud.showTip(landmarkTip(x, y), x, y);
     }
-  }
-  drag = null;
-  canvas.classList.remove('dragging');
-};
-canvas.addEventListener('pointerleave', () => hud.showTip(null));
-canvas.addEventListener('pointerup', release);
-canvas.addEventListener('pointercancel', release);
-canvas.addEventListener(
-  'wheel',
-  (e) => {
-    e.preventDefault();
-    renderer.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015));
   },
-  { passive: false },
-);
+});
 
 // ---------------------------------------------------------------- loop
 
@@ -522,6 +510,8 @@ function frame(now: number): void {
     if (namer.due && !document.hidden) void namer.name(state, mind);
   }
   if (started) voices();
+  if (started) hands.tick(elapsed);
+  renderer.cinematic = !started;
   renderer.selected = hud.person;
   renderer.draw(state, elapsed);
   hudTimer -= elapsed;

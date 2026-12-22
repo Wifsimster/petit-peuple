@@ -43,6 +43,7 @@ export function openIntro(onStart: (withTour: boolean) => void, playing = false)
     el('h2', {}, 'Bienvenue dans Petit Peuple'),
     el('p', { className: 'lead' }, 'Un jeu de civilisation tout doux : tu veilles sur un petit peuple, de ses premiers pas jusqu’à ses grandes villes.'),
     el('ul', { className: 'intro-points' }, ...POINTS.map(([emoji, title, text]) => el('li', {}, el('span', { className: 'intro-emoji' }, emoji), el('div', {}, el('strong', {}, title), el('p', {}, text))))),
+    el('p', { className: 'note' }, 'Pour regarder autour de toi : glisse pour te déplacer, molette pour approcher, clic droit (ou les touches A et E) pour tourner autour du village.'),
     el('p', { className: 'note' }, 'Tout est enregistré tout seul. Tu peux aussi leur parler : si un assistant (Claude, Codex, Copilot, Ollama…) est disponible sur cet ordinateur, ce sont eux qui te répondent.'),
     el(
       'div',

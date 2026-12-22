@@ -98,6 +98,7 @@
             <button type="button" role="tab" id="settings-tab-mind" data-pane="mind" aria-controls="settings-mind" aria-selected="true" class="on"><span aria-hidden="true">🧠 </span>Esprit</button>
             <button type="button" role="tab" id="settings-tab-usage" data-pane="usage" aria-controls="settings-usage" aria-selected="false" tabindex="-1"><span aria-hidden="true">📊 </span>Consommation</button>
             <button type="button" role="tab" id="settings-tab-sound" data-pane="sound" aria-controls="settings-sound" aria-selected="false" tabindex="-1"><span aria-hidden="true">🔊 </span>Son</button>
+            <button type="button" role="tab" id="settings-tab-image" data-pane="image" aria-controls="settings-image" aria-selected="false" tabindex="-1"><span aria-hidden="true">🎨 </span>Image</button>
           </div>
           <section id="settings-mind" class="settings-pane" role="tabpanel" aria-labelledby="settings-tab-mind">
             <p class="settings-intro">Qui pense et parle pour tes colons.</p>
@@ -124,6 +125,13 @@
               <span class="setting-text"><b>Volume</b></span>
               <input type="range" id="home-volume" min="0" max="100" step="5" />
             </label>
+          </section>
+          <section id="settings-image" class="settings-pane" role="tabpanel" aria-labelledby="settings-tab-image" hidden>
+            <label class="setting">
+              <span class="setting-text"><b>Qualité de l’image</b><small id="home-quality-note"></small></span>
+              <select id="home-quality"></select>
+            </label>
+            <p class="note">Glisse pour te déplacer, molette pour approcher. Clic droit, ou les touches A et E, pour tourner autour du village ; la touche Début (↖) remet la vue droite. Au doigt : pince pour approcher, tourne deux doigts pour pivoter.</p>
           </section>
         </div>
       </form>

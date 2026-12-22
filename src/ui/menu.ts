@@ -1,13 +1,47 @@
+import type { Quality, TierId } from '../render/quality';
 import { openIntro, wishTour } from './guide';
 import './menu.css';
 
+/** What the settings need to know of the picture, and to change in it. */
+export interface Picture {
+  now(): { choice: Quality; tier: TierId };
+  choose(q: Quality): void;
+}
+
+const QUALITIES: Record<Quality, string> = { auto: 'Automatique', low: 'Légère', medium: 'Moyenne', high: 'Haute', ultra: 'Ultra' };
+const WHAT: Record<TierId, string> = {
+  low: 'L’essentiel, pour les machines modestes ou pour économiser la batterie.',
+  medium: 'De l’herbe, des ombres plus douces et des halos de lumière.',
+  high: 'Herbe fournie, ombres de contact et profondeur de champ.',
+  ultra: 'Tout au maximum, pour une bonne carte graphique.',
+};
+
+function initImage(image: Picture): void {
+  const select = document.getElementById('home-quality') as HTMLSelectElement | null;
+  const note = document.getElementById('home-quality-note');
+  if (!select || !note) return;
+  for (const [id, name] of Object.entries(QUALITIES)) select.append(new Option(name, id));
+  const show = (): void => {
+    const { choice, tier } = image.now();
+    select.value = choice;
+    note.textContent = choice === 'auto' ? `Le jeu s’adapte à ton ordinateur ; pour l’instant : ${QUALITIES[tier].toLowerCase()}.` : WHAT[tier];
+  };
+  select.addEventListener('change', () => {
+    image.choose(select.value as Quality);
+    show();
+  });
+  document.getElementById('settings-tab-image')?.addEventListener('click', show);
+  show();
+}
+
 /**
  * The main menu the game opens on: continue, new game, load, settings, quit.
- * The settings are a second page of the same dialog, cut into three tabs; the
+ * The settings are a second page of the same dialog, cut into tabs; the
  * buttons themselves are wired where their meaning lives (hud.ts for play and
  * new game, saves.ts for loading and quitting).
  */
-export function initMenu(): void {
+export function initMenu(image: Picture): void {
+  initImage(image);
   const main = document.getElementById('menu-main');
   const settings = document.getElementById('menu-settings');
   const dialog = document.getElementById('home') as HTMLDialogElement | null;
