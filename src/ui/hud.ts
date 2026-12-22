@@ -1,16 +1,11 @@
-import { Composer, MessageScroller, chatLine, emptyState, escapeHtml, journalLine, prayerLine, typing } from './chat';
+import { Composer, MessageScroller, chatLine, emptyState, escapeHtml, gallery, journalLine, prayerLine, typing } from './chat';
 import { topicOf } from './explain';
+import { portraitOf } from './icons';
 import type { UiSound } from '../audio/sound';
 import { TALKING, describeTask, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, leverOf, type SkillId, type ToolId } from '../sim/catalog';
-
-/** The lever a skill raises, and its step on it, for its card. */
-const leverTag = (id: SkillId): string => {
-  const { lever, step } = leverOf(id);
-  return `${lever.emoji} ${lever.name} · palier ${step + 1}/${lever.steps.length}`;
-};
 import { ownTree, skillLook, skillName, trailFor } from '../sim/trails';
 import { knowledgeCount, knowledgeTree } from '../sim/knowledge';
 import { syncKnowledgeMap } from './knowledge';
@@ -23,6 +18,7 @@ import {
   ADULT_AGE,
   averageMood,
   dayNumber,
+  dayPhase,
   hasTool,
   housing,
   MAX_INSPIRATION,
@@ -42,6 +38,16 @@ import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, localDaughter, re
 import { SOURCES } from '../sim/sources';
 import type { Building, GameState, Party, Scout, Settlement, Settler, Site, SiteKind } from '../sim/types';
 import { WorldMap, sameTarget, type MapTarget } from '../render/worldmap';
+
+/** The lever a skill raises, and its step on it, for its card. */
+const leverTag = (id: SkillId): string => {
+  const { lever, step } = leverOf(id);
+  return `${lever.emoji} ${lever.name} · palier ${step + 1}/${lever.steps.length}`;
+};
+
+/** The top of a card: the thing itself in its small window, its name, and what kind of offer it is. */
+const cardHead = (emoji: string, name: string, tag = '', tone = ''): string =>
+  `<header><span class="art${tone ? ` ${tone}` : ''}">${emoji}</span><span class="name">${name}${tag}</span></header>`;
 
 export interface HudActions {
   teach(id: SkillId): void;
@@ -172,6 +178,11 @@ export class Hud {
     private readonly actions: HudActions,
     private readonly sound: SoundSettings,
   ) {
+    // Whoever speaks in the journal or at the sanctuary is seen beside their words.
+    gallery.of = (name) => {
+      const who = this.state?.settlers.find((s) => s.name === name);
+      return who ? portraitOf(who) : null;
+    };
     this.teachable.addEventListener('click', (e) => {
       const button = (e.target as HTMLElement).closest('button');
       if (!button || button.disabled) return;
@@ -667,7 +678,7 @@ export class Hud {
       return;
     }
     const place = knows(state, 'temple') ? '🛕' : knows(state, 'megaliths') ? '🗿' : '🙏';
-    this.set(this.toShrine, `${place} ${escapeHtml(state.belief?.name ?? 'Sanctuaire')}`);
+    this.set(this.toShrine, `${place}<span class="cut">${escapeHtml(state.belief?.name ?? 'Sanctuaire')}</span>`);
     const where = `${state.belief?.name ?? 'Sanctuaire'} : converser avec ton peuple, lui souffler des idées${state.chronicle.length ? ', lire sa chronique' : ''}`;
     if (this.toShrine.title !== where) this.toShrine.title = where;
     if (!this.shrine.open) {
@@ -683,7 +694,7 @@ export class Hud {
     );
     const cost = whisperCost(state);
     const label = `💡 Idée · ${cost} ✨`;
-    if (this.shrineIdea.textContent !== label) this.shrineIdea.textContent = label;
+    this.set(this.shrineIdea, label);
     this.shrineIdea.disabled = !!state.notion || state.inspiration < cost;
     if (this.shrineIdea.disabled && this.asIdea) this.shrineIdea.setAttribute('aria-pressed', 'false');
     const notion = state.notion;
@@ -769,7 +780,7 @@ export class Hud {
     this.set(
       this.resources,
       [
-        `<span class="chip" title="Nourriture">🍓 ${n(state.stock.food)}<small>/${cap}</small></span>`,
+        `<span class="chip" title="Nourriture">🍓 ${n(state.stock.food)}<small class="cap">/${cap}</small></span>`,
         `<span class="chip" title="Bois">🪵 ${n(state.stock.wood)}</span>`,
         `<span class="chip" title="Pierre">🪨 ${n(state.stock.stone)}</span>`,
         `<span class="chip" title="Humeur du village">${averageMood(state) > 60 ? '😊' : averageMood(state) > 40 ? '😐' : '😢'} ${n(averageMood(state))}</span>`,
@@ -800,7 +811,12 @@ export class Hud {
     this.updateShrine(state);
     const hint = knows(state, 'forage') ? 'Parle à ton peuple…' : 'Parle à ton peuple… « Cueillez les baies des buissons »';
     if (this.input.placeholder !== hint) this.input.placeholder = hint;
-    this.set(this.clock, `${isNight(state) ? '🌙' : SEASONS[seasonOf(state)].emoji} ${SEASONS[seasonOf(state)].name} · Jour ${dayNumber(state)}`);
+    // A mark goes around the dial with the sun, in steps small enough to look smooth and large enough to redraw rarely.
+    const turn = 180 + Math.round(dayPhase(state) * 90) * 4;
+    this.set(
+      this.clock,
+      `<span class="dial" style="--turn:${turn}deg" aria-hidden="true">${isNight(state) ? '🌙' : SEASONS[seasonOf(state)].emoji}</span>${SEASONS[seasonOf(state)].name} <small>Jour ${dayNumber(state)}</small>`,
+    );
     for (const button of this.speedBox.querySelectorAll('button')) {
       button.classList.toggle('on', Number(button.dataset.speed) === speed);
     }
@@ -883,7 +899,7 @@ export class Hud {
       if (trail) {
         const tag = `<span class="tag alone" title="Une découverte qu’ils ont entrevue d’eux-mêmes. L’enseigner leur fait gagner du temps.">${state.research.id === id ? 'ils cherchent' : 'leur piste'}</span>`;
         cards.push(
-          `<div class="card"><header>${trail.emoji} ${escapeHtml(trail.name)}${tag}</header><p>${escapeHtml(trail.desc)}</p>
+          `<div class="card">${cardHead(trail.emoji, escapeHtml(trail.name), tag, 'wonder')}<p>${escapeHtml(trail.desc)}</p>
            <p class="fact">${leverTag(id)}</p>
            <button data-teach="${id}"${can(lesson)}>Enseigner · ${price(lesson)}</button></div>`,
         );
@@ -896,7 +912,7 @@ export class Hud {
       if (status === 'available') {
         const tag = `<span class="tag alone" title="Ils finiront par le trouver seuls. L’enseigner leur fait gagner du temps.">${state.research.id === id ? 'ils cherchent' : 'ils y viendront'}</span>`;
         cards.push(
-          `<div class="card"><header>${def.emoji} ${def.name}${tag}</header><p>${escapeHtml(def.desc)}</p>
+          `<div class="card">${cardHead(def.emoji, def.name, tag)}<p>${escapeHtml(def.desc)}</p>
            <p class="fact">${leverTag(id)}<br><strong>${ERAS[def.era]} · ${escapeHtml(def.date)}</strong><br>${escapeHtml(def.fact)}${sourceLink(id)}</p>
            <button data-teach="${id}"${can(lesson)}>Enseigner · ${price(lesson)}</button></div>`,
         );
@@ -906,7 +922,7 @@ export class Hud {
       const missing = missingFor(state, def.requires);
       if (missing.every((m) => skillStatus(state, m) === 'available')) {
         locked.push(
-          `<div class="card locked"><header>🔒 ${def.name}</header><p>Il leur faut d’abord : ${missing.map((m) => SKILLS[m].name).join(', ')}.</p></div>`,
+          `<div class="card locked">${cardHead('🔒', def.name)}<p>Il leur faut d’abord : ${missing.map((m) => SKILLS[m].name).join(', ')}.</p></div>`,
         );
       } else {
         hidden++;
@@ -916,13 +932,13 @@ export class Hud {
       const def = TOOLS[id];
       if (hasTool(state, id) || missingFor(state, def.requires).length) continue;
       cards.push(
-        `<div class="card"><header>${def.emoji} ${def.name}<span class="tag">cadeau</span></header><p>${escapeHtml(def.desc)}</p>
+        `<div class="card">${cardHead(def.emoji, def.name, '<span class="tag">cadeau</span>', 'gift')}<p>${escapeHtml(def.desc)}</p>
          <button data-gift="${id}"${can(def.inspirationCost)}>Offrir · ${price(def.inspirationCost)}</button></div>`,
       );
     }
     if (knows(state, 'forage')) {
       cards.push(
-        `<div class="card"><header>🍞 Manne<span class="tag">miracle</span></header><p>${MANNA.food} rations tombent du ciel, pour les jours de disette.</p>
+        `<div class="card">${cardHead('🍞', 'Manne', '<span class="tag">miracle</span>', 'gift')}<p>${MANNA.food} rations tombent du ciel, pour les jours de disette.</p>
          <button data-manna="1"${can(MANNA.inspirationCost)}>Faire pleuvoir · ${price(MANNA.inspirationCost)}</button></div>`,
       );
     }
@@ -1335,6 +1351,12 @@ function siteHtml(state: GameState, s: Site): string {
   ].join('');
 }
 
+/** How they are, at a glance: one gauge, out of a hundred, in steps of five. */
+function meter(emoji: string, label: string, value: number): string {
+  const v = Math.round(Math.max(0, Math.min(100, value)) / 5) * 5;
+  return `<span title="${label} : ${v} %">${emoji}<span class="bar ${v > 60 ? 'good' : v > 30 ? '' : 'low'}"><i style="width:${v}%"></i></span></span>`;
+}
+
 /** Who a settler is, for their card. Everything that comes from the game state is escaped. */
 function personHtml(state: GameState, s: Settler): string {
   const child = s.age < ADULT_AGE;
@@ -1351,19 +1373,24 @@ function personHtml(state: GameState, s: Settler): string {
   if (parents.length) family.push(`<dt>Parents</dt><dd>${parents.map((p) => escapeHtml(p.name)).join(' et ')}</dd>`);
   if (siblings.length) family.push(`<dt>Fratrie</dt><dd>${names(siblings)}</dd>`);
   const mood = s.mood > 80 ? '😄 rayonne de joie' : s.mood > 60 ? '😊 le cœur léger' : s.mood > 40 ? '😐 d’humeur tranquille' : s.mood > 20 ? '😟 le cœur gros' : '😢 au plus bas';
+  const face = portraitOf(s);
   const hunger = s.hunger > 70 ? 'le ventre plein' : s.hunger > 40 ? 'un petit creux' : s.hunger > 15 ? 'faim' : 'le ventre qui crie';
   const memory = s.memory.length
     ? `<ul>${[...s.memory].reverse().map((m) => `<li>${escapeHtml(m)}</li>`).join('')}</ul>`
     : '<p class="empty">Rien de marquant encore. Un câlin, peut-être ?</p>';
   return [
     // « ancien·ne » : nobody here is a « il » or an « elle », and every other word on the card is invariable.
-    `<header><strong>${escapeHtml(s.name)}</strong><span class="tag${s.elder ? ' elder' : ''}">${child ? 'enfant' : s.elder ? 'ancien·ne' : 'adulte'}</span></header>`,
+    `<header>${face ? `<span class="portrait"><img src="${face}" alt=""></span>` : ''}<span class="who"><strong>${escapeHtml(s.name)}</strong><span class="tag${s.elder ? ' elder' : ''}">${child ? 'enfant' : s.elder ? 'ancien·ne' : 'adulte'}</span></span></header>`,
     `<p class="now">${escapeHtml(capitalize(describeTask(s)))} · ${mood} · ${hunger}${s.cold ? ' · 🥶 a froid' : ''}${s.sick > 0 ? ' · 🤧 a un rhume, se repose' : ''}</p>`,
+    `<div class="meters">${meter('😊', 'Humeur', s.mood)}${meter('🍞', 'Ventre plein', s.hunger)}${meter('❤️', 'Santé', s.health)}</div>`,
     s.elder
       ? `<div class="row"><span class="glyph">🧓</span><div><strong>Parmi les anciens du village</strong><p>Cheveux blancs et longue mémoire : laisse les lourdes charges aux plus jeunes, et raconte le passé aux petits.</p><p class="bonus">Ses idées comptent pour ${ELDER_WISDOM}, et les enfants grandissent plus vite à ses côtés.</p></div></div>`
       : '',
     `<div class="row" title="${escapeHtml(trait.bonus)}"><span class="glyph">${trait.emoji}</span><div><strong>${escapeHtml(trait.label)}</strong><p>${escapeHtml(trait.desc)}</p><p class="bonus">${escapeHtml(trait.bonus)}</p></div></div>`,
-    `<div class="row"><span class="glyph">${s.health > 70 ? '❤️' : s.health > 35 ? '🧡' : '💔'}</span><div><strong>Santé : ${Math.max(0, Math.round(s.health))} %</strong><p>${s.health > 70 ? 'En pleine forme.' : s.health > 35 ? 'Affaibli : la faim, le froid ou la maladie l’usent.' : 'En danger de mort : il lui faut manger et se réchauffer.'}</p></div></div>`,
+    // In good health there is nothing to add to the gauge.
+    s.health > 70
+      ? ''
+      : `<div class="row"><span class="glyph">${s.health > 35 ? '🧡' : '💔'}</span><div><strong>Santé : ${Math.max(0, Math.round(s.health))} %</strong><p>${s.health > 35 ? 'Affaibli : la faim, le froid ou la maladie l’usent.' : 'En danger de mort : il lui faut manger et se réchauffer.'}</p></div></div>`,
     `<div class="row"><span class="glyph">${DREAMS[s.dream].emoji}</span><div><strong>${escapeHtml(DREAMS[s.dream].label)}</strong><p>${escapeHtml(DREAMS[s.dream].desc)}</p><p class="bonus">${s.fulfilled ? '✨ Ce rêve s’est réalisé.' : `Son rêve : ${escapeHtml(DREAMS[s.dream].goal)}`}</p></div></div>`,
     craft
       ? `<div class="row"><span class="glyph">${craft.emoji}</span><div><strong>${escapeHtml(craft.title)}</strong><p>${escapeHtml(craft.desc)}</p><p class="bonus">Un peu plus d’aisance dans cet ouvrage, qui l’attire avant les autres.</p></div></div>`

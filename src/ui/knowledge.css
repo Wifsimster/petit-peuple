@@ -1,32 +1,32 @@
 /* One look for a discovery, on the map and in its legend: the tint says what it is. */
 .k-node {
-  --tint: #e8f3df; --edge: #a9c48d;
+  --tint: #e6f2d8; --edge: #9dbf7c;
   display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); cursor: pointer;
-  background: var(--tint); border: 1.5px solid var(--edge); border-radius: 10px; padding: 5px 9px; box-shadow: none;
+  background: var(--tint); border: 1.5px solid var(--edge); border-radius: 12px; padding: 5px 9px; box-shadow: none;
 }
-.k-tool { --tint: #fdf0cf; --edge: #e2c684; }
-.k-invention { --tint: #e3ecfb; --edge: #a9bfe6; }
+.k-tool { --tint: #ffefc6; --edge: #dfb968; }
+.k-invention { --tint: #dcebfa; --edge: #96b8de; }
 .k-custom { --tint: var(--paper-2); --edge: var(--line); }
-.k-monument { --tint: #f3e3f6; --edge: #d3b0da; }
+.k-monument { --tint: #f1e2f5; --edge: #c9a3d3; }
 .k-step { --tint: #f1ede4; --edge: var(--line); }
 .k-node.researching { background: var(--paper); border-style: dashed; border-color: var(--gold); }
 /* Glimpsed by their mind, not sought yet: a faint promise. */
 .k-node.open { background: var(--paper); border-style: dotted; }
 button.k-node:hover, button.k-node:focus-visible { border-color: var(--ink-soft); outline: none; }
 button.k-node:focus-visible { box-shadow: 0 0 0 2px var(--gold); }
-.k-name { display: block; font-size: 0.8rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
-.k-node small { display: block; font-size: 0.68rem; font-weight: 500; color: var(--ink-soft); line-height: 1.3; }
+.k-name { display: block; font-family: var(--display); font-size: 0.88rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.k-node small { display: block; font-family: 'Nunito', sans-serif; font-size: 0.72rem; font-weight: 600; color: var(--ink-soft); line-height: 1.3; }
 .k-bar { display: block; height: 4px; margin-top: 4px; background: #e7d8b6; border-radius: 99px; overflow: hidden; }
 .k-bar > i { display: block; height: 100%; background: var(--gold); border-radius: 99px; transition: width 0.3s; }
 
 /* The wide map. */
-#knowledge-map { width: min(1180px, calc(100vw - 20px)); max-width: none; max-height: calc(100vh - 20px); padding: 16px 18px 18px; }
+#knowledge-map { width: min(1180px, calc(100vw - 20px)); max-width: none; max-height: calc(100vh - 20px); padding: 18px 20px 20px; }
 #knowledge-map[open] { display: flex; flex-direction: column; gap: 10px; }
 #knowledge-map header { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
-#knowledge-map h1 { font-size: 1.35rem; }
+#knowledge-map h1 { font-size: 1.55rem; }
 #knowledge-map header .note { margin: 4px 0 0; }
 #knowledge-map .k-actions { display: flex; flex: none; gap: 6px; }
-#knowledge-map .k-actions button { width: 30px; height: 30px; padding: 0; }
+#knowledge-map .k-actions button { width: 34px; height: 34px; padding: 0; }
 #knowledge-map .k-fullscreen-toggle { font-size: 1.1rem; line-height: 1; }
 #knowledge-map.k-fullscreen {
   position: fixed; inset: 10px; width: calc(100vw - 20px); height: calc(100vh - 20px);
@@ -37,20 +37,22 @@ button.k-node:focus-visible { box-shadow: 0 0 0 2px var(--gold); }
   margin: 0; border: 0; border-radius: 0;
 }
 .k-legend { display: flex; flex-wrap: wrap; gap: 5px; }
-.k-legend .k-node { width: auto; cursor: default; padding: 1px 9px; border-radius: 99px; font-size: 0.7rem; font-weight: 700; }
-.k-scroll { flex: 1; min-height: 120px; overflow: auto; background: #fffdf6; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px; cursor: grab; }
+.k-legend .k-node { width: auto; cursor: default; padding: 2px 11px; border-radius: 99px; font-size: 0.78rem; font-weight: 700; }
+.k-scroll { flex: 1; min-height: 120px; overflow: auto; background: radial-gradient(circle, rgb(196 164 114 / 32%) 1.3px, transparent 1.6px) 0 0 / 24px 24px, #fffcf3; border: 1.5px solid var(--line); border-radius: 16px; padding: 14px; cursor: grab; box-shadow: inset 0 2px 6px rgb(110 76 32 / 12%); }
 /* Held and pulled, the map follows the hand. */
 .k-scroll.dragging, .k-scroll.dragging .k-node { cursor: grabbing; user-select: none; }
 .k-map { position: relative; margin: auto; }
 .k-map svg { position: absolute; inset: 0; pointer-events: none; }
-.k-map path { fill: none; stroke: #b9a67e; stroke-width: 2; transition: opacity 0.15s; }
+.k-map path { fill: none; stroke: #c4ab7a; stroke-width: 2.5; stroke-linecap: round; transition: opacity 0.15s; }
 .k-map path.researching { stroke: var(--gold); stroke-dasharray: 5 4; }
 .k-map path.open { stroke-dasharray: 2 4; opacity: 0.6; }
 .k-map ol { list-style: none; margin: 0; padding: 0; }
-#knowledge-map .k-map .k-node { position: absolute; width: 196px; height: 50px; padding: 5px 9px; border-radius: 10px; background: var(--tint); color: var(--ink); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.08); transition: opacity 0.15s; }
+#knowledge-map .k-map .k-node { position: absolute; width: 214px; height: 50px; padding: 4px 9px 5px 46px; border-radius: 14px; background: var(--tint); color: var(--ink); text-shadow: none; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.65), 0 2.5px 0 color-mix(in srgb, var(--edge) 80%, #6b4a20); transition: opacity 0.15s, transform 0.12s; }
+.k-art { position: absolute; left: 5px; top: 50%; width: 36px; height: 36px; margin-top: -18px; display: grid; place-items: center; font-size: 1.5rem; }
+.k-art .ico { width: 34px; height: 34px; filter: drop-shadow(0 2px 1px rgba(80, 52, 20, 0.22)); }
 #knowledge-map .k-map .k-node.researching, #knowledge-map .k-map .k-node.open { background: var(--paper); }
 /* The one the player came for, from the panel. */
-#knowledge-map .k-map .k-node.seek { box-shadow: 0 0 0 3px var(--gold), 0 0 0 7px rgba(224, 164, 31, 0.3); }
+#knowledge-map .k-map .k-node.seek { box-shadow: 0 0 0 3px var(--gold), 0 0 0 8px rgba(238, 172, 51, 0.34); }
 .k-map .k-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .k-map .k-bar { margin-top: 2px; height: 3px; }
 /* Pointing at a discovery leaves only what it stands on. */

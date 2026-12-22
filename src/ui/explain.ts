@@ -131,7 +131,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 export function showTopic(topic: Topic): void {
   document.getElementById('explain')?.remove();
   const dialog = el('dialog', { id: 'explain' });
-  dialog.append(el('p', { className: 'explain-kind' }, topic.kind), el('h2', {}, `${topic.emoji} ${topic.title}`), ...topic.lines.filter(Boolean).map((line) => el('p', {}, line)));
+  dialog.append(el('div', { className: 'explain-art' }, topic.emoji), el('p', { className: 'explain-kind' }, topic.kind), el('h2', {}, topic.title), ...topic.lines.filter(Boolean).map((line) => el('p', {}, line)));
   if (topic.fact) {
     const fact = el('div', { className: 'explain-fact' }, el('strong', {}, topic.fact.when), el('p', {}, topic.fact.text));
     const src = topic.fact.source;

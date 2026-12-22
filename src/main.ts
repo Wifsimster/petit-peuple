@@ -27,6 +27,7 @@ import type { GameEvent, GameState, Settler } from './sim/types';
 import { pick } from './sim/world';
 import { Hands } from './ui/hands';
 import { Hud, colonyTip, monumentTip } from './ui/hud';
+import { startIcons } from './ui/icons';
 
 const STEP = 1 / 30;
 const CHOICE_KEY = 'petit-peuple-mind';
@@ -44,6 +45,7 @@ const renderer = ((): Renderer => {
     throw e;
   }
 })();
+startIcons();
 const events: GameEvent[] = [];
 /** Every sound of the game. Silent and harmless where the browser has no audio. */
 const sound = new Sound();

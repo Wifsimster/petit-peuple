@@ -1,27 +1,57 @@
 #explain {
-  width: min(480px, 94vw);
+  width: min(500px, 94vw);
+  text-align: center;
+}
+/* The thing itself first, in the light. */
+.explain-art {
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 132px;
+  margin: 2px auto 12px;
+  border-radius: 50%;
+  font-size: 5rem;
+  background: radial-gradient(circle at 50% 34%, #fffbe9, #ffe7a6 58%, #f6cf78);
+  box-shadow: inset 0 0 0 2px rgb(196 140 40 / 28%), 0 0 0 7px rgb(255 224 141 / 38%);
+}
+.explain-art .ico {
+  width: 98px;
+  height: 98px;
+  filter: drop-shadow(0 5px 4px rgb(90 58 18 / 30%));
 }
 #explain h2 {
-  font-size: 1.35rem;
+  font-size: 1.65rem;
+  line-height: 1.15;
+  margin-bottom: 4px;
 }
-.explain-kind {
-  margin: 0 0 2px;
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  opacity: 0.7;
+#explain .explain-kind {
+  display: inline-block;
+  margin: 0 0 6px;
+  padding: 2px 11px;
+  border-radius: 99px;
+  background: var(--green-soft);
+  color: #3f7327;
+  font-size: 0.8rem;
+  font-weight: 800;
 }
 .explain-fact {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-left: 3px solid var(--gold, #e0a322);
-  background: rgb(0 0 0 / 5%);
-  border-radius: 0 10px 10px 0;
-  font-size: 0.88rem;
+  margin-top: 14px;
+  padding: 11px 15px 13px;
+  background: var(--paper-2);
+  border: 1.5px solid var(--line);
+  border-radius: 15px;
+  font-size: 0.9rem;
+  text-align: left;
+}
+.explain-fact strong {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1rem;
 }
 .explain-fact p {
   margin: 4px 0 6px;
 }
 .explain-fact a {
-  font-size: 0.8rem;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
 }

@@ -5,36 +5,25 @@
   white-space: nowrap;
 }
 #update .bar {
-  height: 10px;
-  border-radius: 999px;
-  background: rgb(0 0 0 / 10%);
-  overflow: hidden;
-}
-#update .bar i {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--gold, #e0a51f);
-  transition: width 0.4s;
+  height: 14px;
 }
 .update-notes {
   margin-top: 0.9rem;
-  padding: 0.6rem 0.9rem;
-  border-radius: 14px;
-  background: rgb(0 0 0 / 5%);
+  padding: 0.7rem 1rem;
+  border-radius: 15px;
+  border: 1.5px solid var(--line);
+  background: var(--paper-2);
   max-height: 38vh;
   overflow: auto;
 }
 .update-notes h3 {
   margin: 0 0 0.3rem;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
 }
 .update-notes h4 {
   margin: 0.6rem 0 0.2rem;
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  opacity: 0.7;
+  font-size: 0.92rem;
+  color: var(--ink-soft);
 }
 .update-notes ul {
   margin: 0;
@@ -51,13 +40,14 @@
 #menu-version:focus-visible {
   text-decoration: underline;
 }
-#menu-version.update-news,
-#to-update.update-news {
-  color: #8a5a00;
-  font-weight: 700;
+#menu-version.update-news {
+  color: #ffcf6b;
+  font-weight: 800;
 }
 #to-update.update-news {
-  background: #ffe9a8;
+  color: #6f4700;
+  border-color: var(--gold-deep);
+  background: linear-gradient(180deg, #fff3cd, #ffdf8c);
 }
 .update-leaving {
   position: fixed;

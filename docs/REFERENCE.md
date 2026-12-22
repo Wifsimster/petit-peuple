@@ -28,7 +28,7 @@ bouton **Installer et relancer**. Le jeu enregistre alors la partie, se ferme, s
 revient tout seul, la page se recharge d'elle-même. « Vérifier maintenant » redemande à GitHub
 sans attendre.
 
-![La fenêtre des mises à jour](mise-a-jour.png)
+![La fenêtre des mises à jour](mise-a-jour.webp)
 
 Le jeu télécharge l'installeur de la nouvelle version (`server/update.ts`), puis
 `server/update.ps1` le lance une fois le jeu fermé, en mode passif (`/P /R`) : il installe par-dessus
@@ -61,8 +61,11 @@ Une nouvelle partie commence par une introduction en quatre points, puis, si on 
 visite guidée de l'écran en onze étapes (flèches du clavier, Échap pour passer). Les deux se rouvrent
 depuis « Comment jouer ».
 
-Le logo est dessiné dans `public/logo.svg` ; `pnpm icons` en tire le favicon, l'icône Windows des
-raccourcis (`favicon.ico`, 16 à 256 px) et les PNG.
+![La visite guidée](visite.webp)
+
+Le logo est la photo d'une habitante du jeu devant sa maison (`scripts/logo.ts`). `pnpm icons` la
+prend avec Chrome et en tire le favicon, l'icône Windows des raccourcis (`favicon.ico`, 16 à 256 px ;
+en dessous de 40 px, il ne reste que le visage) et les PNG.
 
 ## Sauvegardes
 
@@ -141,7 +144,7 @@ imagine ; le jeu vérifie prérequis, coûts et effets, toujours pris dans des l
 
 Le monde est modelé en 3D par un moteur écrit pour lui (`src/render/engine/`, WebGL 2, aucune
 bibliothèque) : maisons à colombages, arbres, bêtes et colons sont construits par le code, au
-lancement. Il n'y a toujours aucun fichier d'image dans le jeu.
+lancement. Aucun modèle ni aucune texture n'est chargé depuis un fichier.
 
 ![Une ville à la tombée de la nuit](nuit.webp)
 
@@ -176,6 +179,21 @@ De loin, chaque modèle laisse place à son **croquis** (`sketch`) : les mêmes 
 feuilles et des arêtes sans biseau. Une métropole tient en 1 à 1,8 million de triangles et
 200 appels de dessin ; ce qui sort du cadre, ombre comprise, n'est pas dessiné. Il faut une carte
 graphique, même intégrée : sans accélération, le jeu le dit et ne démarre pas.
+
+## L'interface
+
+Tout ce que l'interface montre vient du monde lui-même.
+
+- **Icônes** (`src/ui/icons.ts`) : les textes du jeu parlent en émojis, ce qui passe partout, y compris
+  dans les réponses du LLM. À l'écran, chacun est remplacé par la **photo du modèle 3D** qu'on voit sur
+  l'île (une bûche, un puits, une hutte…), ou par un petit dessin (`src/ui/drawn.ts`) quand il n'y a pas
+  de modèle. Un émoji que personne n'a dessiné reste tel quel.
+- **Portraits** : fiche d'un colon et journal montrent son vrai visage, avec son âge, le chapeau de son
+  métier et sa mine du jour.
+- **Le studio** (`src/render/studio.ts`) prend ces photos au lancement, dans un second petit contexte
+  WebGL ; rien n'est enregistré.
+- **Polices** : Fredoka pour les titres, Nunito pour le texte, toutes deux sous licence libre (OFL) et
+  servies par le jeu (`public/fonts/`), sans appel au réseau.
 
 ## Des savoirs datés, un chemin libre
 
@@ -274,8 +292,8 @@ ouvre une interface dédiée, par le bouton en haut à droite ou en cliquant sur
 - la **chronique** : dès qu'ils écrivent, ils tiennent leurs annales, réécrites dans leur voix
   par le LLM quand il y en a un.
 
-![Le sanctuaire](sanctuaire.png)
-![La chronique](chronique.png)
+![Le sanctuaire](sanctuaire.webp)
+![La chronique](chronique.webp)
 
 **Le peuple se nomme lui-même**, puis se renomme à chaque grande étape : premiers mots, langage
 articulé, agriculture, puis chaque rang à partir du village.
@@ -481,7 +499,7 @@ Le monde n'est plus seulement doux : un peuple peut **s'effondrer et s'éteindre
 - Mesure sans LLM, avec un créateur attentif : un peuple bien tenu traverse dix heures de jeu et
   atteint encore le rang de cité (vers 9 h 50), les pillards étant alors la première cause de mort.
 
-![La fin d'un peuple](fin.png)
+![La fin d'un peuple](fin.webp)
 
 ## La mémoire des mondes
 
@@ -598,10 +616,12 @@ même pas : le créateur guide et bénit, il ne presse pas.
 | `src/render/assets/` | Les modèles : maisons, monuments, nature, objets, colons et bêtes. |
 | `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra, bulles et noms (`overlay.ts`) ; la carte du monde (`worldmap.ts`, Canvas 2D). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
-| `src/ui/` | Interface DOM autour du canvas. |
+| `src/render/studio.ts` | Photographie les modèles pour les icônes et les portraits. |
+| `src/ui/` | Interface DOM autour du canvas ; icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
 
-TypeScript strict, Vite, Vitest. Aucun fichier d'image ni de son.
+TypeScript strict, Vite, Vitest. Aucun fichier de modèle, de texture ni de son : seuls le logo, deux
+polices et le grain du papier sont des fichiers.
 
 ## Sources
 

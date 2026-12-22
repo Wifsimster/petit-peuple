@@ -1,87 +1,140 @@
 #civ {
-  width: min(720px, calc(100vw - 24px));
+  width: min(760px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
   overflow: auto;
 }
+.civ-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .civ-list details {
-  border-top: 1px solid rgb(0 0 0 / 10%);
-  padding: 6px 0;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: 15px;
+  box-shadow: 0 2px 0 rgb(150 112 58 / 16%);
+}
+.civ-list details[open] {
+  border-color: var(--edge);
 }
 .civ-list summary {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  padding: 7px 14px 7px 8px;
   cursor: pointer;
   list-style: none;
+  border-radius: 14px;
+}
+.civ-list summary:hover {
+  background: #fffaeb;
+}
+.civ-list summary:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--gold) 72%, transparent);
 }
 .civ-list summary::-webkit-details-marker {
   display: none;
 }
+.civ-list details > :not(summary) {
+  margin-inline: 14px;
+}
 .civ-emoji {
-  font-size: 1.4rem;
-  width: 1.6em;
-  text-align: center;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 30%, #fff5d8, #f3dba4);
+  box-shadow: inset 0 0 0 1.5px rgb(196 140 40 / 30%);
+  font-size: 1.6rem;
 }
 .civ-name {
-  flex: 0 0 38%;
+  flex: 0 0 36%;
   min-width: 0;
-  font-weight: 700;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 1.05rem;
+  line-height: 1.2;
 }
 .civ-name small {
   display: block;
-  font-weight: 400;
-  opacity: 0.75;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-soft);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .civ-bar {
   flex: 1;
-  height: 10px;
+  height: 13px;
   border-radius: 999px;
-  background: rgb(0 0 0 / 10%);
+  background: #e3d0a6;
+  box-shadow: inset 0 1px 2px rgb(110 76 32 / 32%);
   overflow: hidden;
 }
 .civ-bar span {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #d9a441, #c9772b);
+  background: repeating-linear-gradient(115deg, rgb(255 255 255 / 18%) 0 8px, transparent 8px 16px), linear-gradient(180deg, #f7bd49, #dd8f22);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 42%);
   transition: width 0.4s;
 }
 .civ-level {
   flex: none;
   width: 4.2em;
   text-align: right;
+  font-family: var(--display);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  opacity: 0.8;
 }
-.civ-road {
-  margin: 6px 0 4px;
-  padding-left: 2.6em;
+.civ-list .civ-road {
+  margin: 8px 14px 12px 28px;
+  padding-left: 0;
   list-style: none;
-  border-left: 2px solid rgb(0 0 0 / 12%);
-  margin-left: 1.1em;
+  border-left: 2px dotted var(--edge);
 }
 .civ-road li {
-  padding: 4px 0 4px 12px;
+  position: relative;
+  padding: 4px 0 6px 18px;
   font-size: 0.9rem;
+}
+.civ-road li::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 11px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 3px var(--card);
+}
+.civ-road li.own::before {
+  background: var(--accent);
 }
 .civ-road li p {
   margin: 2px 0 0;
 }
 .civ-road li.own strong {
-  color: #9a4a12;
+  color: #9a4412;
 }
 .civ-road .echo {
-  opacity: 0.75;
+  color: var(--ink-soft);
   font-size: 0.85rem;
 }
 .civ-road em {
-  opacity: 0.7;
+  color: var(--ink-soft);
 }
 .civ-next {
-  margin: 6px 0 2px 2.6em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 0.9rem;
 }
 .civ-worry {

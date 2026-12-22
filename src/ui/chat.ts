@@ -31,6 +31,8 @@ export interface MessageParts {
   align?: Align;
   /** A short mark for who speaks: an emoji or an initial. */
   avatar?: string;
+  /** Address of a portrait, shown instead of the mark. */
+  face?: string | null;
   /** The tint of the avatar, in degrees: each speaker keeps their own. */
   hue?: number;
   /** Who speaks, above the bubble. Plain text. */
@@ -43,10 +45,14 @@ export interface MessageParts {
 }
 
 /** One turn of the conversation: avatar, name and bubble, on the side of whoever speaks. */
-export function message({ align = 'start', avatar, hue, header, content, className, attrs }: MessageParts): string {
+export function message({ align = 'start', avatar, face, hue, header, content, className, attrs }: MessageParts): string {
   return (
     `<div class="message${className ? ` ${className}` : ''}" data-align="${align}"${attrs ? ` ${attrs}` : ''}>` +
-    (avatar ? `<span class="message-avatar" aria-hidden="true"${hue === undefined ? '' : ` style="--hue:${hue}"`}>${escapeHtml(avatar)}</span>` : '') +
+    (face
+      ? `<span class="message-avatar face" aria-hidden="true"${hue === undefined ? '' : ` style="--hue:${hue}"`}><img src="${escapeHtml(face)}" alt=""></span>`
+      : avatar
+        ? `<span class="message-avatar" aria-hidden="true"${hue === undefined ? '' : ` style="--hue:${hue}"`}>${escapeHtml(avatar)}</span>`
+        : '') +
     `<div class="message-content">${header ? `<div class="message-header">${escapeHtml(header)}</div>` : ''}${content}</div></div>`
   );
 }
@@ -77,11 +83,14 @@ export function hueOf(name: string): number {
   return h;
 }
 
-/** A settler speaking: their initial, their name, their words. A line that names nobody still gets a bubble. */
+/** Finds the portrait of whoever bears a name; the HUD, which knows the people, sets it. */
+export const gallery: { of(name: string): string | null } = { of: () => null };
+
+/** A settler speaking: their portrait or their initial, their name, their words. A line that names nobody still gets a bubble. */
 function settlerMessage(text: string, className = '', attrs = ''): string {
   const said = spoken(text);
   return said
-    ? message({ avatar: initial(said.who), hue: hueOf(said.who), header: said.who, content: bubble(richText(said.words)), className, attrs })
+    ? message({ avatar: initial(said.who), face: gallery.of(said.who), hue: hueOf(said.who), header: said.who, content: bubble(richText(said.words)), className, attrs })
     : message({ avatar: '💬', content: bubble(richText(text)), className, attrs });
 }
 

@@ -4,8 +4,8 @@ import type { Hat, Tool } from './assets/people';
 import { HAND, HIP, NECK, SHOULDER } from './assets/people';
 import { ink, type Look } from './engine/gl';
 import { clamp, compose, ease, hash, lerp, placed, rotX, rotY, rotZ, smoothstep, translation, type Affine } from './engine/math';
-import type { Stage } from './engine/stage';
 import type { Land } from './land';
+import type { Shelf } from './studio';
 
 /**
  * The people, as they are seen. The simulation moves them from tile to tile;
@@ -26,7 +26,8 @@ export const CHILD = 0.66;
 /** Seconds between two blows of a tool. */
 const BLOW = 0.95;
 
-const HATS: Partial<Record<WorkKind, Hat>> = { forage: 'wreath', wood: 'felt', stone: 'helmet', farm: 'straw', fish: 'bucket', build: 'helmet', shrine: 'hood' };
+/** What each trade wears on its head. */
+export const HATS: Partial<Record<WorkKind, Hat>> = { forage: 'wreath', wood: 'felt', stone: 'helmet', farm: 'straw', fish: 'bucket', build: 'helmet', shrine: 'hood' };
 
 export type Pose = 'stand' | 'walk' | 'swing' | 'reach' | 'fish' | 'sit' | 'lie';
 
@@ -83,7 +84,7 @@ export class Folk {
   readonly drawn = new Map<number, { x: number; y: number; z: number; tall: number }>();
 
   constructor(
-    private readonly stage: Stage,
+    private readonly stage: Shelf,
     private land: Land,
   ) {}
 

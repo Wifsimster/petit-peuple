@@ -121,7 +121,9 @@ export function startTour(): void {
     const stop = stops[at] as Stop;
     const found = visible(stop);
     if (!found) return;
-    const r = found[0].getBoundingClientRect();
+    const box = found[0].getBoundingClientRect();
+    // What is still empty keeps a place one can see: a day without prayers, a journal not begun.
+    const r = new DOMRect(box.x, box.y, box.width, Math.max(box.height, 48));
     const pad = 6;
     Object.assign(ring.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
     title.textContent = stop.title;

@@ -292,6 +292,8 @@ export class Renderer {
     const margin = 3;
     camera.limits = { x0: -margin, y0: -margin, x1: state.w - 1 + margin, y1: state.h - 1 + margin };
     if (this.cinematic && !this.calm.matches) camera.goal.yaw += dt * 0.035;
+    // The title screen keeps its left side for the menu.
+    camera.goal.aside = this.cinematic && innerWidth > 760 ? Math.min(0.3, 300 / innerWidth) : 0;
     camera.step(dt, (x, y) => scene.land?.height(x, y) ?? 0, this.calm.matches);
 
     const light = lightAt(phase, { season, rain: this.rain, dry: this.dry, frost: this.frost });

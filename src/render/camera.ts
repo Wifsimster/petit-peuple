@@ -20,8 +20,10 @@ export class Camera {
   y = 20;
   zoom = 1.4;
   yaw = DEFAULT_YAW;
-  readonly goal = { x: 20, y: 20, zoom: 1.4, yaw: DEFAULT_YAW, tilt: 0 };
+  readonly goal = { x: 20, y: 20, zoom: 1.4, yaw: DEFAULT_YAW, tilt: 0, aside: 0 };
   tilt = 0;
+  /** How far the lens is shifted: what it looks at stands that much to the right of the middle, in half widths. */
+  aside = 0;
   /** Height of the ground at the target. */
   private floor = 0;
   /** Seconds the picture still trembles, after a tremor or a blow. */
@@ -108,6 +110,7 @@ export class Camera {
     this.zoom *= Math.exp(Math.log(this.goal.zoom / this.zoom) * f);
     this.yaw += (this.goal.yaw - this.yaw) * (still ? 1 : ease(7, dt));
     this.tilt += (this.goal.tilt - this.tilt) * (still ? 1 : ease(7, dt));
+    this.aside += (this.goal.aside - this.aside) * (still ? 1 : ease(3, dt));
     this.floor += (Math.max(0, floor(this.x, this.y)) - this.floor) * (still ? 1 : ease(3, dt));
     this.tremor = Math.max(0, this.tremor - dt);
     this.view = this.look();
@@ -126,14 +129,16 @@ export class Camera {
     const eye: Vec3 = [target[0] + back[0] * distance, target[1] + back[1] * distance, target[2] + back[2] * distance];
     const near = Math.max(0.6, distance * 0.3);
     const far = distance * 4 + 40;
-    const matrix = multiply(perspective(FOV, width / height, near, far), lookAt(eye, target));
+    const lens = perspective(FOV, width / height, near, far);
+    lens[8] = -this.aside;
+    const matrix = multiply(lens, lookAt(eye, target));
     const right = unit(cross([0, 1, 0], back));
     const up = cross(back, right);
     // The farthest corner of the picture on the ground, seen from the middle.
     const half = Math.tan(FOV / 2);
     const drop = Math.max(0.12, Math.sin(pitch) - half * Math.cos(pitch));
     const reach = eye[1] / drop;
-    const wide = reach * half * (width / height);
+    const wide = reach * half * (width / height) * (1 + Math.abs(this.aside));
     const deep = reach * (Math.cos(pitch) + half * Math.sin(pitch)) - distance * Math.cos(pitch);
     return { eye, target, matrix, near, far, radius: Math.hypot(wide, deep), zoom, scale, right, up };
   }

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/logo.svg" alt="" width="120" />
+<img src="public/icon-192.png" alt="" width="120" />
 
 # Petit Peuple
 
@@ -35,13 +35,13 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 | :-: | :-: |
 | ![Un village en automne](docs/automne.webp) | ![Une ville la nuit](docs/nuit.webp) |
 | **Un monde miniature en 3D** : tourne autour, approche-toi, suis les saisons | **Le jour et la nuit** : chaque fenêtre s'allume |
-| ![Le menu](docs/menu.webp) | ![L'introduction](docs/introduction.png) |
+| ![Le menu](docs/menu.webp) | ![L'introduction](docs/introduction.webp) |
 | **Un vrai menu** (touche Échap) : continuer, nouvelle partie, sauvegarder, paramètres | **Une introduction** courte, puis une visite guidée facultative |
 | ![L'hiver](docs/hiver.webp) | ![La fiche d'un colon](docs/colon.webp) |
 | **Un monde qui résiste** : saisons, aléas, cataclysmes | **Des colons qui sont quelqu'un** : caractère, rêve, métier, famille, mémoire |
-| ![Le sanctuaire](docs/sanctuaire.png) | ![La civilisation](docs/civilisation.png) |
+| ![Le sanctuaire](docs/sanctuaire.webp) | ![La civilisation](docs/civilisation.webp) |
 | **Le sanctuaire** : leur parler, à l'écrit ou à la voix, leur souffler des idées | **Le visage de leur civilisation** : huit axes, aucun chemin imposé |
-| ![La carte du monde](docs/carte.png) | ![Les parties](docs/parties.png) |
+| ![La carte du monde](docs/carte.png) | ![Les parties](docs/parties.webp) |
 | **Des pionniers** fondent des villages, jusqu'à la mégalopole | **Des sauvegardes sur ton disque**, automatiques et manuelles |
 
 ## Ce que tu y trouves
@@ -62,7 +62,7 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 - 💾 **Rien ne se perd** : la partie s'enregistre sur ton ordinateur toutes les 5 secondes, avec trois sauvegardes automatiques et autant de manuelles que tu veux (`Ctrl+S`).
 - 🫶 **Un jeu tendre, plus inoffensif** : on s'attache à eux, et c'est bien pour cela qu'on veille sur eux.
 
-![L'arbre de savoirs et ses branches inventées](docs/arbre-savoirs.png)
+![L'arbre de savoirs et ses branches inventées](docs/arbre-savoirs.webp)
 
 ## Installer
 

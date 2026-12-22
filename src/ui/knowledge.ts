@@ -16,9 +16,9 @@ const KINDS: Record<KnowledgeKind, string> = { skill: 'Savoir', tool: 'Outil', i
 const percent = (n: KnowledgeNode): number => Math.round(Math.max(0, Math.min(1, n.progress ?? 0)) * 100);
 const meter = (n: KnowledgeNode): string => (n.status === 'researching' ? `<span class="k-bar" role="img" aria-label="En cours : ${percent(n)} %"><i style="width:${percent(n)}%"></i></span>` : '');
 
-const W = 196;
+const W = 214;
 const H = 50;
-const COL = 232;
+const COL = 252;
 const ROW = 64;
 
 /** The wide map: one column per depth, each discovery level with its foundations. `seek` names the one the player came for. */
@@ -59,7 +59,7 @@ export function knowledgeMapHtml(state: GameState, seek = ''): string {
     .map((n, i) => {
       const p = at(n.name);
       const sub = n.status === 'researching' ? `En cours · ${percent(n)} %` : n.status === 'open' ? 'Entrevue' : KINDS[n.kind];
-      return `<li><button type="button" class="k-node k-${n.kind} ${n.status}${n.name === seek ? ' seek' : ''}" style="left:${p.x}px;top:${p.y}px" data-i="${i}" data-line="${[...line.get(n.name)!].join(' ')}" data-know="${escape(n.name)}" title="${escape(n.desc)}"><span class="k-name"><span aria-hidden="true">${n.emoji}</span> ${escape(n.name)}</span><small>${sub}</small>${meter(n)}</button></li>`;
+      return `<li><button type="button" class="k-node k-${n.kind} ${n.status}${n.name === seek ? ' seek' : ''}" style="left:${p.x}px;top:${p.y}px" data-i="${i}" data-line="${[...line.get(n.name)!].join(' ')}" data-know="${escape(n.name)}" title="${escape(n.desc)}"><span class="k-art" aria-hidden="true">${n.emoji}</span><span class="k-name">${escape(n.name)}</span><small>${sub}</small>${meter(n)}</button></li>`;
     })
     .join('');
   return `<div class="k-map" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}" aria-hidden="true">${edges}</svg><ol>${cards}</ol></div>`;
