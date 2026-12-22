@@ -136,7 +136,8 @@ Tout le paramétrage se fait depuis le menu (« Paramètres »), jamais pendant 
 - **Bavardage** (Discret / Normal / Bavard) : combien les colons parlent d'eux-mêmes. Leurs
   répliques spontanées sont demandées par lots (une requête pour plusieurs colons), ce qui coûte
   près de trois fois moins par réplique. Quand c'est toi qui parles, ils répondent toujours.
-- **Son** : volume et sourdine.
+- **Son** : volume et sourdine, puis trois curseurs pour doser la **musique**, la **nature** (vent, oiseaux,
+  grillons, feu) et le **village** (bruitages, voix). De quoi ne garder que les oiseaux pendant des heures.
 - **Un assistant est requis** : sans LLM, le jeu ne démarre pas (le bouton attend, et dit quoi
   connecter). S'il tombe en cours de partie, ou si la limite du jour est atteinte, le monde se
   met en pause, l'annonce à l'écran, et reprend seul dès que l'assistant répond de nouveau.
@@ -211,7 +212,7 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
 | En haut à droite | La saison et le jour, la vitesse, 🔭 **Flâner**, le menu |
 | À droite | L'**inspiration**, puis tout ce qu'elle achète. « Dans l'histoire » déplie le récit et la source d'un savoir |
 | En bas à droite | Le **quai** : Habitants, Savoirs, Civilisation, Sanctuaire, Carte |
-| À gauche | Leurs prières, la liste des **habitants** ou la fiche de l'un d'eux, les dernières lignes du **journal** (elles s'effacent au bout de deux minutes) et le champ pour leur parler |
+| À gauche | Leurs prières, la liste des **habitants** ou la fiche de l'un d'eux, les dernières lignes du **journal** (elles s'effacent au bout de deux minutes ; un visage mène à la personne, un ⓘ à la fiche de la découverte) et le champ pour leur parler |
 | Au centre, un instant | Les **grands moments** : savoir acquis, rang franchi, village fondé, malheur. Un clic en dit plus |
 
 | Touche | Effet |
@@ -221,6 +222,7 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
 | `P` `S` `C` `M` | Habitants, Savoirs, Civilisation, Carte (la même touche referme) |
 | `F` | Flâner : le regard va tout seul de l'un à l'autre ; `→` passe à la suite, `F` ou `Échap` quitte |
 | `J` | Tout le journal, jour après jour |
+| `G` | La gazette : ce qui s'est passé pendant ton absence, ou ces derniers jours |
 | `H` | Cache l'interface, pour regarder ; `H` ou `Échap` la ramène |
 | `Échap` | Referme ce qui est ouvert, puis ouvre le menu |
 
@@ -230,6 +232,29 @@ toujours à portée même quand on a fait défiler, `Échap`, ou un clic à côt
 Sur un téléphone ou une fenêtre étroite (760 px et moins), le quai devient une barre d'onglets et ce
 qui se transmet une feuille que l'onglet « Enseigner » lève et range. La liste et la fiche y sont aussi
 des feuilles : la personne que l'on suit se tient au-dessus.
+
+![Le menu, la gazette et le premier jour sur un téléphone](telephone.webp)
+
+Un monde commence auprès d'eux : le regard se pose sur les deux premiers êtres et reste avec l'un d'eux
+jusqu'à ce qu'une main fasse glisser le sol.
+
+### La gazette
+
+![La gazette du village](gazette.webp)
+
+Ce qui s'est passé pendant qu'on regardait ailleurs, sur une page (`src/sim/gazette.ts`, `src/ui/gazette.ts`).
+
+- **Quand elle vient** : elle s'ouvre d'elle-même quand on reprend une partie et qu'il y a de quoi raconter.
+  Après dix minutes sans toucher au jeu, ou au retour d'une longue flânerie, une annonce la propose sans
+  rien interrompre. Le reste du temps, la touche `G` ou le bouton du journal.
+- **Ce qu'elle retient** : chaque ligne du journal sait ce qu'elle raconte (une naissance, une dispute, une
+  découverte…) et de qui elle parle. Chaque sorte de nouvelle a un poids : la plus lourde fait la une, les
+  autres se rangent en quatre rubriques, dans l'ordre des jours. « Et n autres nouvelles » déplie le reste.
+- **Où elle mène** : un visage conduit à la personne, une découverte à sa fiche.
+- **Une mémoire plus longue** : le journal garde 240 lignes. Quand il est plein, les petites choses anciennes
+  s'effacent d'abord ; naissances, unions, deuils et découvertes restent.
+- Les parties d'avant n'ont pas ces repères : la gazette y cite les lignes du journal telles quelles, et se
+  remplit à mesure que la vie continue.
 
 ### Les regarder vivre
 
@@ -768,7 +793,7 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
-| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`), promenade du regard (`stroll.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
+| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
 
 TypeScript strict, Vite, Vitest. Aucun fichier de modèle, de texture ni de son : seuls le logo, deux

@@ -325,7 +325,7 @@ function promote(state: GameState, events: GameEvent[]): void {
   const who = state.people?.name ?? 'Le peuple';
   const pop = formatPop(population(state));
   const text = `${def.emoji} ${who} n’est plus ${former.a} : avec ses ${pop} habitants, c’est désormais ${def.a} !`;
-  pushLog(state, 'story', `${text} ${def.fact}`);
+  pushLog(state, 'story', `${text} ${def.fact}`, { what: 'rank' });
   if (state.rank >= BOROUGH) pushChat(state, 'system', text);
   if (state.rank >= BOROUGH) chronicle(state, 'rank', `${who} est devenu ${def.a} de ${pop} habitants.`);
   events.push({ type: 'rank', rank: state.rank, name: def.name });

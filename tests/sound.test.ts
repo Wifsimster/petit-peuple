@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Sound } from '../src/audio/sound';
+import { CHANNELS, Sound } from '../src/audio/sound';
 import { DAY_LENGTH, createGame } from '../src/sim/sim';
 import type { GameEvent } from '../src/sim/types';
 
@@ -199,10 +199,17 @@ describe('volume and mute', () => {
     const first = new Sound();
     first.volume = 0.25;
     first.muted = true;
-    expect(JSON.parse(store.get('petit-peuple-sound') ?? '{}')).toEqual({ volume: 0.25, muted: true });
+    expect(JSON.parse(store.get('petit-peuple-sound') ?? '{}')).toEqual({ volume: 0.25, muted: true, music: 1, nature: 1, village: 1 });
+    first.setLevel('music', 0.3);
+    first.setLevel('nature', 7);
+    first.setLevel('village', NaN);
     const second = new Sound();
     expect(second.volume).toBe(0.25);
     expect(second.muted).toBe(true);
+    expect(CHANNELS.map((c) => second.level(c))).toEqual([0.3, 1, 1]);
+    // What was saved before there were three of them.
+    store.set('petit-peuple-sound', '{"volume":0.5,"muted":false,"music":"loud"}');
+    expect(CHANNELS.map((c) => new Sound().level(c))).toEqual([1, 1, 1]);
   });
 });
 

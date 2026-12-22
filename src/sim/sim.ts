@@ -48,6 +48,7 @@ import { RANK_PEOPLE_NAMES, VILLAGE, extraBeds, popCap, population, rankPrayer, 
 import { HAMLET_RADIUS, localDaughter, makeRealm, pioneerPrayers } from './realm';
 import { doomPrayers, emptyDoom, tickDoom, waryChoice, type Toll } from './doom';
 import { CUDDLE_CURE, ELDER_EARSHOT, ELDER_TEACHING, ELDER_WISDOM, MANNA_CURE, eldersHelp, firstHappening, happeningPrayer, tickLife } from './life';
+import { lasting } from './gazette';
 import { DAY_LENGTH, NIGHT_START, SEASONS, SEASON_LENGTH, climate, seasonProgress, type Climate } from './seasons';
 import { WORLD_H, WORLD_W, findPath, generateWorld, idx, isShore, pathTo, pick, rand, randInt, tileAt, walkable } from './world';
 
@@ -223,7 +224,7 @@ export function foundBelief(state: GameState, belief: Belief): boolean {
   if (state.belief || name.length < 2) return false;
   state.belief = { name, desc: tidy(belief.desc, 160), by: belief.by };
   state.beliefWait = 0;
-  pushLog(state, 'story', `Une croyance naît au sanctuaire : ${name}. ${state.belief.desc}`);
+  pushLog(state, 'story', `Une croyance naît au sanctuaire : ${name}. ${state.belief.desc}`, { what: 'belief' });
   for (const s of state.settlers) s.mood = Math.min(100, s.mood + 5);
   return true;
 }
@@ -254,7 +255,7 @@ export function namePeople(state: GameState, name: string, by: 'llm' | 'game'): 
   if (former) state.formerNames.push(former);
   state.people = { name: clean, rank: nameRank(state), by };
   state.nameWait = 0;
-  pushLog(state, 'story', former ? `Ils ont grandi : « ${former} » se nomme désormais « ${clean} ».` : `Ils se donnent un nom : « ${clean} ».`);
+  pushLog(state, 'story', former ? `Ils ont grandi : « ${former} » se nomme désormais « ${clean} ».` : `Ils se donnent un nom : « ${clean} ».`, { what: 'name' });
   if (former) chronicle(state, 'name', `Le peuple a grandi et change de nom : « ${former} » se nomme désormais « ${clean} ».`);
   return true;
 }
@@ -328,7 +329,7 @@ function spreadNotion(state: GameState, events: GameEvent[]): void {
   const first = state.settlers.find((s) => s.id === notion.holders[0]);
   if (first) milestone(state, first, `Son idée « ${notion.name} » est devenue une coutume du village`);
   const text = `Tout le village a fait sienne ton idée : ${notion.name} (${EFFECT_LABELS[notion.effect]}).`;
-  pushLog(state, 'story', text);
+  pushLog(state, 'story', text, { what: 'custom', who: first ? [first.id] : [] });
   pushChat(state, 'system', text);
   chronicle(state, 'custom', `Une idée soufflée par le créateur est devenue la coutume de tous : ${notion.name}. ${notion.desc}`);
   events.push({ type: 'invent', name: notion.name });
@@ -774,9 +775,11 @@ function spawnSettler(state: GameState, x: number, y: number, age: number, paren
   return settler;
 }
 
-export function pushLog(state: GameState, kind: LogEntry['kind'], text: string): void {
-  state.log.push({ id: state.nextId++, time: state.time, kind, text });
-  if (state.log.length > LOG_SIZE) state.log.splice(0, state.log.length - LOG_SIZE);
+/** Writes a line in the journal. `about` says what it tells and of whom, when someone who looked away would want to know. */
+export function pushLog(state: GameState, kind: LogEntry['kind'], text: string, about: Pick<LogEntry, 'what' | 'who'> = {}): void {
+  state.log.push({ id: state.nextId++, time: state.time, kind, text, ...about });
+  // Beyond the last few days, ordinary lines fade first: a birth is remembered longer than a gift.
+  while (state.log.length > LOG_SIZE) state.log.splice(Math.max(0, state.log.findIndex((e, i) => i < LOG_SIZE - LOG_RECENT && !lasting(e))), 1);
 }
 
 /** Same, for what happens again and again: said once, then not for a few days. */
@@ -785,7 +788,9 @@ function logOnce(state: GameState, kind: LogEntry['kind'], text: string): void {
 }
 
 /** Lines the journal keeps: their days fill more of them than great events do. */
-export const LOG_SIZE = 160;
+export const LOG_SIZE = 240;
+/** The last lines are all kept, whatever they tell. */
+export const LOG_RECENT = 110;
 
 /**
  * Adds goods to the stock, up to what can be kept. A stock already above the
@@ -911,6 +916,7 @@ function learn(state: GameState, id: SkillId, events: GameEvent[], byCreator: bo
       : author
         ? `${author.name} a trouvé, à force d’y penser : ${def.emoji} ${def.name} !`
         : `Ils ont découvert seuls : ${def.emoji} ${def.name} !`,
+    { what: 'find', who: author && !byCreator ? [author.id] : [] },
   );
   const speaker = byCreator ? voiceOf(state, speakerId) : (author ?? voiceOf(state));
   remember(state, speaker, byCreator ? `Leçon du créateur : ${def.name}` : `A trouvé avant tout le monde : ${def.name}`);
@@ -1049,7 +1055,7 @@ function tickDreams(state: GameState, events: GameEvent[]): void {
   for (const s of state.settlers) {
     // A child has all the time in the world: dreams come true for those who have waited for them.
     if (s.fulfilled || s.age < ADULT_AGE || !dreamCameTrue(state, s) || !fulfil(state, s)) continue;
-    pushLog(state, 'settler', `✨ ${s.name} voit son rêve se réaliser (${DREAMS[s.dream].label.toLowerCase()}) : ${DREAMS[s.dream].goal.toLowerCase()}`);
+    pushLog(state, 'settler', `✨ ${s.name} voit son rêve se réaliser (${DREAMS[s.dream].label.toLowerCase()}) : ${DREAMS[s.dream].goal.toLowerCase()}`, { what: 'dream', who: [s.id] });
     events.push({ type: 'sparkle', x: s.x, y: s.y });
   }
 }
@@ -1070,9 +1076,9 @@ export function addIdeas(state: GameState, amount: number, events: GameEvent[]):
       if (quest.kind && quest.kind !== 'invention') return achieve(state, quest, events);
       state.inventions.push({ name: quest.name, desc: quest.desc, effect: quest.effect, by: quest.by, requires: quest.requires, ...(quest.axis ? { axis: quest.axis } : {}) });
       advanceAxis(state, quest);
-      pushLog(state, 'learn', `Ils ont inventé : ${quest.name} !`);
-      chronicle(state, 'invention', `Le peuple a inventé seul : ${quest.name}. ${quest.desc}`);
       const speaker = finder(state) ?? pick(state, state.settlers);
+      pushLog(state, 'learn', `Ils ont inventé : ${quest.name} !`, { what: 'find', who: [speaker.id] });
+      chronicle(state, 'invention', `Le peuple a inventé seul : ${quest.name}. ${quest.desc}`);
       state.minds = {};
       remember(state, speaker, `A trouvé avant tout le monde : ${quest.name}`);
       say(speaker, `${quest.name} ! C’est nous qui l’avons trouvé !`, 6);
@@ -1301,7 +1307,7 @@ function birth(state: GameState, parents: [Settler, Settler], events: GameEvent[
   for (const p of parents) milestone(state, p, `La naissance ${of(baby.name)}, son enfant`);
   for (const o of childrenOf(state, a)) if (o !== baby) remember(state, o, `La naissance ${of(baby.name)}, de sa fratrie`);
   baby.diary.push({ time: state.time, text: `Ouvre les yeux, dans les bras ${of(a.name)} et ${of(b.name)}`, big: true });
-  pushLog(state, 'birth', `${baby.name} est né·e, enfant ${of(a.name)} et ${of(b.name)} ! La famille compte ${state.settlers.length} membres.`);
+  pushLog(state, 'birth', `${baby.name} est né·e, enfant ${of(a.name)} et ${of(b.name)} ! La famille compte ${state.settlers.length} membres.`, { what: 'birth', who: [baby.id, a.id, b.id] });
   say(baby, 'Areuh ?', 4);
   events.push({ type: 'birth', name: baby.name });
   events.push({ type: 'heart', x: baby.x, y: baby.y });
@@ -1326,7 +1332,7 @@ function arrival(state: GameState, events: GameEvent[]): boolean {
   s.task = { kind: 'wander' };
   const trait = TRAITS[s.trait];
   milestone(state, s, 'Est arrivé·e par la mer, en suivant une fumée');
-  pushLog(state, 'birth', `👣 Quelqu’un remonte de la plage : ${s.name}, ${trait.label.toLowerCase()}. On lui fait une place près du feu : ${state.settlers.length} membres.`);
+  pushLog(state, 'birth', `👣 Quelqu’un remonte de la plage : ${s.name}, ${trait.label.toLowerCase()}. On lui fait une place près du feu : ${state.settlers.length} membres.`, { what: 'arrival', who: [s.id] });
   say(s, voiced(state, [['Hou… hou ?', '*tend ses mains vides*'], ['Ami. Fatigue. Feu ?'], ['J’ai vu votre fumée, de très loin. Je peux rester un peu ?', 'Est-ce que… il y aurait de la place pour quelqu’un ?']]), 6);
   events.push({ type: 'arrival', name: s.name });
   for (const o of state.settlers) if (o !== s) o.mood = Math.min(100, o.mood + 4);
@@ -1575,11 +1581,11 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
         } else if (renewal === 'move') {
           logOnce(state, 'build', 'Le champ a été déplacé : on le cultive maintenant au-delà des maisons.');
         } else if (renewal === 'rebuild') {
-          pushLog(state, 'build', `Reconstruction terminée : à la place de l’ancien, un nouveau bâtiment (${BUILDINGS[b.kind].name}).`);
+          pushLog(state, 'build', `Reconstruction terminée : à la place de l’ancien, un nouveau bâtiment (${BUILDINGS[b.kind].name}).`, { what: 'build', who: [s.id] });
         } else if (b.monument) {
           inaugurate(state, b, s);
         } else {
-          pushLog(state, 'build', `Un nouveau bâtiment : ${BUILDINGS[b.kind].name}.`);
+          pushLog(state, 'build', `Un nouveau bâtiment : ${BUILDINGS[b.kind].name}.`, { what: 'build', who: [s.id] });
         }
         say(s, voiced(state, [['Oh !', 'Ha !'], ['Fini !', 'Beau !'], ['Et voilà !', 'C’est joli, non ?', 'Fini !']]), 3);
         events.push({ type: 'built', kind: b.kind });
@@ -1639,7 +1645,7 @@ const SICK_WALK = 0.7;
 function practise(state: GameState, s: Settler, kind: Exclude<WorkKind, 'shrine'>, amount = 1): void {
   if (!countWork(s, kind, amount, state.settlers)) return;
   const craft = CRAFTS[kind];
-  pushLog(state, 'story', `${s.name} a trouvé sa place : ${craft.emoji} ${craft.title}. ${craft.desc}`);
+  pushLog(state, 'story', `${s.name} a trouvé sa place : ${craft.emoji} ${craft.title}. ${craft.desc}`, { what: 'trade', who: [s.id] });
 }
 
 export function walk(state: GameState, s: Settler, dt: number): boolean {

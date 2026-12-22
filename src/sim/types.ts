@@ -228,7 +228,38 @@ export interface LogEntry {
   time: number;
   kind: 'story' | 'learn' | 'build' | 'birth' | 'bond' | 'craft' | 'creator' | 'settler' | 'system';
   text: string;
+  /** What it tells, for those worth finding again once one has looked away; absent for the small talk of the days. */
+  what?: Deed;
+  /** Ids of those it is about, the first one first. */
+  who?: number[];
 }
+
+/** What can happen in a village that one would be sorry to have missed: see `gazette.ts`. */
+export type Deed =
+  | 'birth'
+  | 'arrival'
+  | 'union'
+  | 'love'
+  | 'friend'
+  | 'quarrel'
+  | 'peace'
+  | 'gift'
+  | 'grown'
+  | 'elder'
+  | 'dream'
+  | 'trade'
+  | 'death'
+  | 'find'
+  | 'custom'
+  | 'build'
+  | 'first'
+  | 'rank'
+  | 'age'
+  | 'name'
+  | 'belief'
+  | 'voyage'
+  | 'colony'
+  | 'trouble';
 
 /** Something the people came up with on their own, once history has begun. */
 export interface Invention {

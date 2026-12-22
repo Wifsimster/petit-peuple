@@ -384,20 +384,128 @@
   line-height: 1.35;
 }
 .setting select {
+  appearance: none;
   flex: none;
-  padding: 7px 10px;
-  border-radius: 11px;
+  min-width: 150px;
+  padding: 8px 38px 9px 15px;
+  border-radius: 12px;
   border: 1.5px solid var(--edge);
-  background: linear-gradient(180deg, #fffaf0, #f5e8cb);
-  font-weight: 700;
-  font-size: 0.9rem;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237c6350' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E") no-repeat right 14px center,
+    linear-gradient(180deg, #fffdf6, #f6e6c2);
+  box-shadow: 0 1.5px 0 #c7a873;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 0.95rem;
   cursor: pointer;
 }
+.setting select:hover {
+  filter: brightness(1.03);
+}
+/* Where the browser lets the list itself be dressed, it is a sheet of the same paper. */
+@supports (appearance: base-select) {
+  .setting select,
+  .setting select::picker(select) {
+    appearance: base-select;
+  }
+  .setting select::picker-icon {
+    display: none;
+  }
+  .setting select::picker(select) {
+    margin-top: 6px;
+    padding: 6px;
+    border: 1.5px solid var(--edge);
+    border-radius: 15px;
+    background: linear-gradient(180deg, #fffbf2, var(--paper));
+    box-shadow: var(--rim), var(--lift-high);
+    font-family: var(--display);
+    font-weight: 500;
+    color: var(--ink);
+  }
+  .setting option {
+    gap: 10px;
+    padding: 8px 14px 9px 10px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .setting option:is(:hover, :focus-visible) {
+    background: #f6e6c2;
+    outline: none;
+  }
+  .setting option:checked {
+    font-weight: 600;
+  }
+  .setting option::checkmark {
+    color: var(--gold-deep);
+  }
+}
+/* A groove filled up to the thumb: `--at` is where it stands, from 0 to 1 (hud.ts). */
 .setting input[type='range'] {
+  --fill: calc(11px + (100% - 22px) * var(--at, 0));
+  appearance: none;
   flex: 2;
   min-width: 0;
-  accent-color: var(--gold);
+  height: 30px;
+  margin: 0;
+  background: linear-gradient(90deg, #f3b740 var(--fill), #dcc697 var(--fill)) center / 100% 9px no-repeat;
+  border-radius: 99px;
   cursor: pointer;
+}
+.setting input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #fff, #ffeec3);
+  box-shadow: 0 0 0 1.5px var(--gold-deep), 0 2px 4px rgb(90 52 8 / 35%);
+}
+.setting input[type='range']::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #fff, #ffeec3);
+  box-shadow: 0 0 0 1.5px var(--gold-deep), 0 2px 4px rgb(90 52 8 / 35%);
+}
+/* The volume, then what the mix is made of. */
+.setting.mix {
+  display: grid;
+  gap: 8px;
+  cursor: default;
+}
+.mix label {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1.35fr);
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.mix label:first-child {
+  padding-bottom: 9px;
+  border-bottom: 2px dotted var(--line);
+}
+.mix label > span {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.mix label > span .ico {
+  width: 28px;
+  height: 28px;
+}
+.mix b {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 0.98rem;
+  line-height: 1.2;
+}
+.mix small {
+  display: block;
+  font-family: 'Nunito', sans-serif;
+  font-weight: 500;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  line-height: 1.3;
 }
 .switch {
   appearance: none;
@@ -511,21 +619,63 @@
     transition: none;
   }
 }
+/* On a phone the village keeps the middle of the picture: its name above it, the ways in under it. */
 @media (max-width: 760px) {
   #home {
-    background: linear-gradient(180deg, rgb(44 27 10 / 62%), rgb(44 27 10 / 40%));
+    background: linear-gradient(180deg, rgb(44 27 10 / 66%) 0, rgb(44 27 10 / 30%) 24%, transparent 36%, transparent 48%, rgb(44 27 10 / 72%) 78%);
   }
   #home > form {
-    margin-inline: auto;
+    display: flex;
+    min-height: 100%;
+    margin: 0 auto;
+    padding: 26px 14px max(12px, env(safe-area-inset-bottom));
+  }
+  .menu-page {
+    flex: 1;
+    min-width: 0;
+  }
+  #menu-settings {
+    align-self: center;
+  }
+  .menu-hero {
+    margin-bottom: auto;
+    padding-bottom: 150px;
+    justify-content: center;
+    text-align: center;
+  }
+  .menu-logo {
+    display: none;
+  }
+  #menu-main h1 {
+    font-size: clamp(2.6rem, 13.4vw, 3.6rem);
+  }
+  #menu-main .lead {
+    margin-top: 14px;
+    font-size: 1rem;
+  }
+  .menu-tiles {
+    gap: 9px;
+    margin-top: 14px;
+  }
+  #home .menu-tiles button {
+    flex: 1 1 calc(33% - 9px);
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 4px;
+    min-height: 78px;
+    padding: 9px 5px 8px;
+    text-align: center;
+    font-size: 0.9rem;
+  }
+  .menu-foot {
+    justify-content: center;
+    margin: 15px 0 4px;
+  }
+  #menu-version {
+    text-align: center;
   }
 }
 @media (max-width: 420px) {
-  #menu-main h1 {
-    font-size: 2.7rem;
-  }
-  #home .menu-tiles button {
-    flex-basis: 100%;
-  }
   .usage-tiles {
     grid-template-columns: 1fr;
   }

@@ -5,6 +5,7 @@ import { MONUMENTS } from '../sim/history';
 import { pictureFor } from '../sim/pictures';
 import { HAPPENINGS } from '../sim/seasons';
 import { skillLook } from '../sim/trails';
+import { headline, type Gazette } from '../sim/gazette';
 import type { GameEvent, GameState } from '../sim/types';
 import './herald.css';
 
@@ -21,8 +22,10 @@ export interface News {
   tone: 'find' | 'joy' | 'grief';
   /** When several come at once, the heavier ones are said. */
   weight: number;
-  /** What a click opens: the card of a discovery, by its name, or the world map. */
-  opens?: { topic: string } | 'map';
+  /** What a click opens: the card of a discovery, by its name, the gazette since a given moment, or the world map. */
+  opens?: { topic: string } | { since: number } | 'map';
+  /** Milliseconds it stays, when it is not for its tone to say. */
+  stay?: number;
 }
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -74,6 +77,11 @@ export function newsOf(state: GameState, events: readonly GameEvent[]): News[] {
   if (one && deaths.length === 1) out.push({ emoji: CAUSES[one.cause].emoji, title: one.name, text: `${capital(CAUSES[one.cause].died)}.`, tone: 'grief', weight: 4 });
   else if (one) out.push({ emoji: '🕯️', title: `${deaths.length} des leurs ne sont plus`, text: deaths.map((d) => d.name).join(', '), tone: 'grief', weight: 4 });
   return out;
+}
+
+/** For whoever comes back to a village that went on without them: it leaves time to sit down again. */
+export function returnOf(g: Gazette): News {
+  return { emoji: '🗞️', title: 'Pendant ton absence', text: headline(g), tone: 'joy', weight: 6, opens: { since: g.since }, stay: 30_000 };
 }
 
 /** Said one at a time; no more than this wait their turn. */
@@ -135,9 +143,9 @@ export class Herald {
     words.append(Object.assign(document.createElement('strong'), { textContent: news.title }), Object.assign(document.createElement('span'), { textContent: news.text }));
     this.card.replaceChildren(art, words);
     this.card.className = news.tone;
-    this.card.title = news.opens === 'map' ? 'Voir sur la carte du monde' : news.opens ? 'En savoir plus' : 'Fermer';
+    this.card.title = news.opens === 'map' ? 'Voir sur la carte du monde' : !news.opens ? 'Fermer' : 'since' in news.opens ? 'Ouvrir la gazette' : 'En savoir plus';
     this.card.hidden = false;
-    this.timer = window.setTimeout(() => this.leave(), STAY[news.tone]);
+    this.timer = window.setTimeout(() => this.leave(), news.stay ?? STAY[news.tone]);
   }
 
   private leave(): void {

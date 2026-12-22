@@ -231,7 +231,7 @@ export function achieve(state: GameState, quest: Quest, events: GameEvent[]): vo
     say(speaker, `${quest.name} ! Au travail, tout le monde !`, 6);
   } else if (quest.kind === 'custom') {
     state.customs.push({ name: quest.name, desc: quest.desc, effect: quest.effect, by: quest.by });
-    pushLog(state, 'learn', `Une coutume est née parmi eux : ${quest.name} (${EFFECT_LABELS[quest.effect]}).`);
+    pushLog(state, 'learn', `Une coutume est née parmi eux : ${quest.name} (${EFFECT_LABELS[quest.effect]}).`, { what: 'custom', who: [speaker.id] });
     chronicle(state, 'custom', `Le village adopte une coutume : ${quest.name}. ${quest.desc}`);
     advanceAxis(state, quest);
     remember(state, speaker, `A vu naître la coutume « ${quest.name} »`);
@@ -256,7 +256,7 @@ export function inaugurate(state: GameState, b: Building, builder: Settler): voi
   const m = b.monument;
   if (!m) return;
   const def = MONUMENTS[m.shape];
-  pushLog(state, 'build', `${def.emoji} Le village inaugure ${m.name} (${def.label.toLowerCase()}) : ${EFFECT_LABELS[m.effect]}.`);
+  pushLog(state, 'build', `${def.emoji} Le village inaugure ${m.name} (${def.label.toLowerCase()}) : ${EFFECT_LABELS[m.effect]}.`, { what: 'build', who: [builder.id] });
   chronicle(state, 'monument', `Le village a bâti de ses mains ${m.name}. ${m.desc}`);
   advanceAxis(state, m);
   milestone(state, builder, `A posé la dernière pierre : ${m.name}`);
@@ -794,7 +794,7 @@ export function foundColony(state: GameState, events: GameEvent[]): boolean {
     const text =
       `${who} ${verb} le village ${way}, les bras chargés de provisions, pour fonder ${colony.name} : un ${SPECIALITIES[speciality].label}. ` +
       'On s’embrasse, on se promet des nouvelles : une caravane fera bientôt l’aller-retour.';
-    pushLog(state, 'story', `🏘️ ${text}`);
+    pushLog(state, 'story', `🏘️ ${text}`, { what: 'colony' });
     pushChat(state, 'system', text);
     chronicle(state, 'colony', `${who} ont fondé ${colony.name}, ${SPECIALITIES[speciality].label}, ${site.overseas ? 'de l’autre côté de l’eau' : 'à l’autre bout de l’île'}. ${colony.desc}`);
     for (const [o, name] of kin) milestone(state, o, `${name}, de sa famille, est parti·e fonder ${colony.name}`);
@@ -816,7 +816,7 @@ export function foundColony(state: GameState, events: GameEvent[]): boolean {
   const text = numbers
     ? `🎒 ${who} ${verb} ${state.people?.name ?? 'la ville'} ${way} pour ${goal}.`
     : `🎒 ${who} ${verb} le village ${way}, les bras chargés de provisions, pour ${goal}. On s’embrasse longuement au bord de l’eau : la route est longue, mais ils donneront des nouvelles.`;
-  pushLog(state, 'story', text);
+  pushLog(state, 'story', text, { what: 'voyage' });
   chronicle(state, 'pioneers', `${who} ${names.length ? 'sont partis' : 'sont partis de la ville'} ${kind.toward} pour ${goal}.`);
   if (numbers) return true;
   pushChat(state, 'system', text);
@@ -931,7 +931,7 @@ export function mergeHamlet(state: GameState, colony: Colony, events: GameEvent[
   const text =
     `À force de grandir, ${home} et ${colony.name} se touchent : on ne sait plus où finit l’un et où commence l’autre. ` +
     `${colony.name} devient un quartier du village, et ses ${heads} habitants sont désormais des nôtres.`;
-  pushLog(state, 'story', `🏘️ ${text}`);
+  pushLog(state, 'story', `🏘️ ${text}`, { what: 'colony' });
   pushChat(state, 'system', text);
   chronicle(state, 'colony', `${colony.name}, fondé au jour ${Math.floor(colony.founded / DAY_LENGTH) + 1}, et ${home} n’ont plus fait qu’un : le hameau est devenu un quartier du village.`);
   for (const s of state.settlers) s.mood = Math.min(100, s.mood + 4);
@@ -1069,7 +1069,7 @@ export function tickHistory(state: GameState, events: GameEvent[]): void {
   if (era > state.era) {
     state.era = era;
     const name = (HISTORY_AGES[era] as { name: string }).name;
-    pushLog(state, 'story', `📜 Une page se tourne : ${state.people?.name ?? 'le peuple'} entre dans ${name}.`);
+    pushLog(state, 'story', `📜 Une page se tourne : ${state.people?.name ?? 'le peuple'} entre dans ${name}.`, { what: 'age' });
     chronicle(state, 'age', `Une page se tourne : le peuple entre dans ${name}.`);
     for (const s of state.settlers) s.mood = Math.min(100, s.mood + 4);
   }

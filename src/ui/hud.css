@@ -182,6 +182,7 @@ button.seeking:hover { background: rgba(255, 255, 255, 0.75); }
 .prayer p { margin: 0; font-size: 0.92rem; font-weight: 700; line-height: 1.32; text-wrap: pretty; }
 .prayer em { display: block; margin-top: 2px; color: #74563f; font-size: 0.83rem; font-weight: 600; font-style: normal; }
 @keyframes pop { from { transform: scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
+#more-prayers { display: none; }
 #talk { flex: 0 0 auto; width: 100%; display: flex; flex-direction: column; gap: 7px; pointer-events: none; }
 #person[hidden] + #talk { margin-top: auto; }
 
@@ -195,6 +196,17 @@ button.seeking:hover { background: rgba(255, 255, 255, 0.75); }
   background: url('/paper.png'), linear-gradient(180deg, #fffaf0, var(--paper) 120px); border: 1.5px solid var(--edge); border-radius: 18px; box-shadow: var(--rim), var(--lift-high); animation: pop 0.2s ease-out;
 }
 #talk.open #journal > * { flex: none; }
+/* Its name, and the way to the same days sorted out: in view however far one reads back. */
+.journal-head { position: sticky; top: -12px; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -12px -12px 0; padding: 9px 10px 8px 16px; background: linear-gradient(180deg, #fffaf0 calc(100% - 8px), rgba(255, 250, 240, 0)); }
+.journal-head strong { font-family: var(--display); font-weight: 600; font-size: 1.12rem; }
+#to-gazette {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 1px 8px; border: 1.5px solid var(--edge); border-radius: 99px; cursor: pointer; white-space: nowrap;
+  font-family: var(--display); font-weight: 600; font-size: 0.88rem; color: var(--ink); background: linear-gradient(180deg, #fffdf6, #f6e6c2); box-shadow: 0 1.5px 0 #c7a873; transition: filter 0.12s, transform 0.08s;
+}
+#to-gazette:hover { filter: brightness(1.04); }
+#to-gazette:active { transform: translateY(1.5px); }
+#to-gazette .ico { width: 21px; height: 21px; }
+#to-gazette:focus-visible { outline: 3px solid color-mix(in srgb, var(--gold) 72%, transparent); outline-offset: 1px; }
 .journal-day { margin: 9px 4px 1px; font-family: var(--display); font-weight: 600; font-size: 0.95rem; }
 .journal-day:first-child { margin-top: 0; }
 
@@ -259,7 +271,16 @@ body.bare::after {
   body.sheet #talk { visibility: hidden; }
   #talk:not(.open) #journal { padding-top: 0; mask-image: none; }
   #talk:not(.open) #journal > :is(.old, :nth-last-child(n + 3)) { display: none; }
-  #prayers { position: fixed; left: 8px; right: 8px; top: calc(var(--top-h, 100px) + 16px); width: auto; max-height: calc(52vh - 96px - var(--top-h, 100px)); }
+  #prayers { position: fixed; left: 8px; right: 8px; top: calc(var(--top-h, 100px) + 16px); width: auto; max-height: calc(64vh - 96px - var(--top-h, 100px)); }
+  #prayers:has(#more-prayers) { pointer-events: auto; gap: 0; cursor: pointer; }
+  #prayers.all:has(#more-prayers) { gap: 7px; }
+  #prayers:not(.all) .prayer ~ .prayer { display: none; }
+  /* The next ones peep out from under the first. */
+  #more-prayers {
+    align-self: center; display: block; margin-top: -2px; padding: 5px 16px 6px; border: 1.5px solid #d99a7e; border-top: 0; border-radius: 0 0 14px 14px; background: #ffe2d2; box-shadow: var(--lift); cursor: pointer; font: inherit; font-size: 0.82rem; font-weight: 700; color: #74563f;
+  }
+  #prayers.all #more-prayers { display: none; }
+  body:has(#talk.open) #prayers { visibility: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {

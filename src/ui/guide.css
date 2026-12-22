@@ -4,8 +4,8 @@
   overflow: auto;
 }
 #intro h2 {
-  font-size: 1.85rem;
-  line-height: 1.12;
+  margin: 18px 0 9px;
+  font-size: 1.15rem;
 }
 .intro-points {
   list-style: none;
@@ -43,6 +43,69 @@
   margin: 1px 0 0;
   font-size: 0.89rem;
   line-height: 1.42;
+}
+/* The welcome says little, and its buttons are never below the fold. */
+#intro.welcome {
+  width: min(560px, 94vw);
+}
+#intro .dialog-actions {
+  position: sticky;
+  bottom: -20px;
+  margin: 14px -22px -20px;
+  padding: 12px 22px 18px;
+  background: linear-gradient(180deg, rgb(255 246 227 / 0%), var(--paper) 14px);
+}
+.welcome .intro-points li {
+  padding: 5px 12px 6px 6px;
+  border: 0;
+  background: none;
+}
+.welcome .intro-points {
+  gap: 4px;
+  margin: 10px 0 12px;
+}
+.intro-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 5px 18px;
+  margin: 0 0 12px;
+}
+.intro-keys > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.intro-keys dt {
+  display: flex;
+  gap: 3px;
+}
+.intro-keys kbd {
+  min-width: 27px;
+  padding: 3px 7px 4px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #fffdf6, #f0dfb8);
+  box-shadow: 0 0 0 1.5px var(--edge), 0 2.5px 0 1px #c7a873;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  text-align: center;
+}
+.intro-keys dd {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .intro-emoji {
+    width: 48px;
+    height: 48px;
+    font-size: 1.8rem;
+  }
+  .welcome .intro-points li {
+    padding-inline: 0;
+    align-items: flex-start;
+  }
 }
 /* The visit speaks alone. */
 body:has(#tour) #herald {

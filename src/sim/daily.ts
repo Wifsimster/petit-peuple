@@ -473,7 +473,7 @@ function finish(state: GameState, s: Settler, task: Life, events: GameEvent[]): 
   const def = THINGS[id];
   if (!state.firsts[id]) {
     state.firsts[id] = { by: s.name, time: state.time };
-    pushLog(state, 'craft', `${def.emoji} Une première au village : ${s.name} ${def.first}`);
+    pushLog(state, 'craft', `${def.emoji} Une première au village : ${s.name} ${def.first}`, { what: 'first', who: [s.id] });
     milestone(state, s, `A fait ${def.name}, le jamais-vu du village`);
     addIdeas(state, 4, events);
   } else if (rand(state) < 0.5) remember(state, s, `A fait ${def.name} de ses mains`);
@@ -505,7 +505,7 @@ function offer(state: GameState, s: Settler, o: Settler, task: Life, events: Gam
   remember(state, s, `A offert ${def.name} à ${o.name}`);
   bond.given = (bond.given ?? 0) + 1;
   // The first present between two people is news; what a couple gives each other every other day is their own business.
-  if (bond.given === 1 || rand(state) < 0.2) pushLog(state, 'bond', `${def.emoji} ${s.name} offre ${def.name} à ${o.name}.`);
+  if (bond.given === 1 || rand(state) < 0.2) pushLog(state, 'bond', `${def.emoji} ${s.name} offre ${def.name} à ${o.name}.`, { what: 'gift', who: [s.id, o.id] });
 }
 
 /** Whom one is with, and still there, or nobody: the scene then ends. */
@@ -795,7 +795,7 @@ export function comeOfAge(state: GameState, s: Settler): void {
   let kind: WorkKind | null = null;
   for (const k of Object.keys(s.work) as WorkKind[]) if (k !== 'shrine' && s.work[k] >= 1.5 && (!kind || s.work[k] > s.work[kind])) kind = k;
   if (kind) s.craft = kind;
-  pushLog(state, 'bond', `🌱 ${s.name} n’est plus un enfant.${kind ? ` À force de regarder les grands : ${CRAFTS[kind].emoji} ${CRAFTS[kind].title.toLowerCase()}.` : ''}`);
+  pushLog(state, 'bond', `🌱 ${s.name} n’est plus un enfant.${kind ? ` À force de regarder les grands : ${CRAFTS[kind].emoji} ${CRAFTS[kind].title.toLowerCase()}.` : ''}`, { what: 'grown', who: [s.id] });
   milestone(state, s, 'A quitté l’enfance');
   for (const p of parentsOf(state, s)) milestone(state, p, `A vu grandir ${s.name}, jusqu’au bout`);
   celebrate(state, `${s.name}, qui a grandi`);

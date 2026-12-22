@@ -819,7 +819,7 @@ function arrive(state: GameState, party: Party, events: GameEvent[]): void {
   const who = party.founders.length ? listNames(party.founders) : mother ? `Des pionniers ${of(mother.name)}` : 'Les pionniers';
   const where = `${def.emoji} ${def.label}`;
   const text = `${who} ${party.founders.length === 1 ? 'a' : 'ont'} fondé ${d.name} (${where}) : un ${SPECIALITIES[speciality].label} de ${formatPop(d.pop)} âmes.`;
-  pushLog(state, 'story', `🏘️ ${text}`);
+  pushLog(state, 'story', `🏘️ ${text}`, { what: 'colony' });
   if (fromHome) pushChat(state, 'system', text);
   chronicle(state, 'colony', `${text} ${d.desc}`.trim());
   events.push({ type: 'colony', name: d.name });
@@ -1031,6 +1031,7 @@ function homeExplorers(state: GameState): void {
     who
       ? `🧭 ${who.name} ne parle plus que de l’horizon : ${COUNTS[SCOUT_SIZE] ?? SCOUT_SIZE} explorateurs prennent la mer ${toward}, pour voir ce qu’il y a au-delà.`
       : `🧭 Quelques curieux prennent la mer ${toward}, pour voir ce qu’il y a au-delà.`,
+    { what: 'voyage', who: who ? [who.id] : [] },
   );
 }
 
@@ -1074,13 +1075,13 @@ function scoutsReturn(state: GameState, scout: Scout, lost: boolean, events: Gam
   if (who) who.scouted = (who.scouted ?? 0) + SCOUT_CREDIT + SCOUT_SITE_CREDIT * scout.found.length;
   if (lost) {
     const text = `🌊 Une tempête a pris les explorateurs sur le chemin du retour : une seule barque est rentrée${seen ? `, avec ce qu’ils avaient vu (${seen})` : ''}. On allume un grand feu sur la grève pour les autres.`;
-    pushLog(state, 'story', text);
+    pushLog(state, 'story', text, { what: 'trouble' });
     pushChat(state, 'system', text);
     for (const s of state.settlers) s.mood = Math.max(0, s.mood - 5);
     if (who) remember(state, who, 'La mer a gardé des explorateurs partis à son appel');
     return;
   }
-  pushLog(state, 'story', `🧭 Les explorateurs reviennent : ${seen ? `ils ont vu ${seen}` : 'ils n’ont vu que la mer, à perte de vue'}.${who ? ` ${who.name} les attendait sur la grève, et veut tout savoir.` : ''}`);
+  pushLog(state, 'story', `🧭 Les explorateurs reviennent : ${seen ? `ils ont vu ${seen}` : 'ils n’ont vu que la mer, à perte de vue'}.${who ? ` ${who.name} les attendait sur la grève, et veut tout savoir.` : ''}`, { what: 'voyage', who: who ? [who.id] : [] });
   if (who) remember(state, who, seen ? `Ses explorateurs ont vu ${seen} au-delà de la mer` : 'Ses explorateurs sont revenus de la mer sans avoir vu de terre');
   if (!seen) return;
   for (const s of state.settlers) s.mood = Math.min(100, s.mood + 2);

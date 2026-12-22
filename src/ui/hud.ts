@@ -1,13 +1,13 @@
 import { Composer, MessageScroller, chatLine, emptyState, escapeHtml, gallery, journalLine, prayerLine, relay, typing } from './chat';
-import { explain, topicOf } from './explain';
-import { Herald, newsOf } from './herald';
+import { explain, topics } from './explain';
+import { Herald, newsOf, returnOf } from './herald';
 import { pictureOf, portraitOf } from './icons';
 import { capitalize, personBody, personHead } from './person';
 import { Roster } from './roster';
 import { raiseSheet } from './sheet';
 import { Stores } from './stores';
 import './hud.css';
-import type { UiSound } from '../audio/sound';
+import { CHANNELS, type Channel, type UiSound } from '../audio/sound';
 import { TALKING, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
@@ -18,6 +18,7 @@ import { pictureFor, questPicture } from '../sim/pictures';
 import { syncKnowledgeMap } from './knowledge';
 import { leaveBeside } from './dialog';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, harbour, monumentCost, monuments } from '../sim/history';
+import type { Gazette } from '../sim/gazette';
 import { of } from '../sim/people';
 import { LAST_RANK, PIONEER_FACT, RANKS, formatPop, missingNeeds, needLabel, population, rankDef } from '../sim/ranks';
 import { DAY_LENGTH, SEASONS, SEASON_DAYS, SEASON_IDS, seasonOf, seasonProgress, yearNumber } from '../sim/seasons';
@@ -91,15 +92,24 @@ export interface HudActions {
   follow(id: number | null): void;
   /** The interface steps aside, and the eye wanders through the village. */
   stroll(): void;
+  /** Opens the gazette, on what happened since a given moment or on the last few days. */
+  gazette(since?: number): void;
   /** A little sound for something the player just did in the interface. */
   ui(kind: UiSound): void;
 }
 
-/** The two sound settings, as the sound module keeps (and remembers) them. */
+/** The sound settings, as the sound module keeps (and remembers) them. Levels go from 0 to 1. */
 export interface SoundSettings {
   muted: boolean;
-  /** 0..1 */
   volume: number;
+  level(channel: Channel): number;
+  setLevel(channel: Channel, value: number): void;
+}
+
+/** Puts a slider where it belongs; its track is filled up to there (see menu.css). */
+function slide(input: HTMLInputElement, percent: number): void {
+  if (input.value !== String(percent)) input.value = String(percent);
+  input.style.setProperty('--at', String(percent / 100));
 }
 
 /** Where a card's evidence can be checked: opens in a new tab, away from the game. */
@@ -152,6 +162,7 @@ export class Hud {
   private readonly homeTalk = el<HTMLSelectElement>('home-talk');
   private readonly homeMute = el<HTMLInputElement>('home-mute');
   private readonly homeVolume = el<HTMLInputElement>('home-volume');
+  private readonly homeLevels = CHANNELS.map((c) => [c, el<HTMLInputElement>(`home-${c}`)] as const);
   private readonly brand = el('brand');
   private readonly popBox = el('pop');
   private readonly popChip = el<HTMLButtonElement>('pop-chip');
@@ -248,6 +259,9 @@ export class Hud {
       actions.ui('click');
     });
     this.toJournal.addEventListener('click', () => this.unrollJournal());
+    this.journal.addEventListener('click', (e) => (e.target as Element).closest('#to-gazette') && actions.gazette());
+    // On a phone one prayer shows, and the others behind it: a touch spreads them out, another puts them away.
+    this.prayers.addEventListener('click', () => this.prayers.classList.toggle('all'));
     this.wireEscape();
     this.wireRank();
     this.wireMap();
@@ -327,6 +341,12 @@ export class Hud {
       this.showSound();
       actions.ui('click');
     });
+    for (const [channel, input] of this.homeLevels) {
+      input.addEventListener('input', () => {
+        this.sound.setLevel(channel, Number(input.value) / 100);
+        this.showSound();
+      });
+    }
     this.homeVolume.addEventListener('input', () => {
       this.sound.volume = Number(this.homeVolume.value) / 100;
       // Moving the slider is asking to hear something.
@@ -400,14 +420,20 @@ export class Hud {
     if (news.length) this.herald.tell(news);
   }
 
+  /** Someone is back after a while: what they missed is one press away. */
+  welcomeBack(missed: Gazette): void {
+    this.herald.tell([returnOf(missed)]);
+  }
+
   /** Another world: what was about to be said of the last one no longer matters. */
   hush(): void {
     this.herald.clear();
     this.bare(false);
   }
 
-  private follow(what: { topic: string } | 'map'): void {
+  private follow(what: { topic: string } | { since: number } | 'map'): void {
     if (what === 'map') return this.openMap();
+    if ('since' in what) return this.actions.gazette(what.since);
     if (this.state) explain(this.state, what.topic);
   }
 
@@ -657,7 +683,8 @@ export class Hud {
     const muted = this.sound.muted;
     const percent = Math.round(this.sound.volume * 100);
     this.homeMute.checked = muted;
-    if (this.homeVolume.value !== String(percent)) this.homeVolume.value = String(percent);
+    slide(this.homeVolume, percent);
+    for (const [channel, input] of this.homeLevels) slide(input, Math.round(this.sound.level(channel) * 100));
   }
 
   private get asIdea(): boolean {
@@ -989,7 +1016,7 @@ export class Hud {
       this.prayers,
       state.prayers
         .map((p) => `<div class="prayer">🙏<p>« ${escapeHtml(p.text)} »<em>${escapeHtml(p.hint)}</em></p></div>`)
-        .join(''),
+        .join('') + (state.prayers.length > 1 ? `<button type="button" id="more-prayers">${state.prayers.length > 2 ? `Et ${state.prayers.length - 1} autres prières` : 'Et une autre prière'}</button>` : ''),
     );
 
     // This block is rewritten as they progress: the keyboard must not lose its place for that.
@@ -1015,17 +1042,25 @@ export class Hud {
     const open = this.talk.classList.contains('open');
     const atEnd = this.journal.scrollHeight - this.journal.scrollTop - this.journal.clientHeight < 24;
     let day = 0;
+    const about = topics(state);
     // Left folded, it says what is new and then makes way for the island: nothing is lost, the scroll beside the field has it all.
     const shown = open ? state.log : state.log.slice(-6).filter((e) => state.time - e.time < NEWS_LIFE);
     const lines = shown.flatMap((e) => {
-      // A line that names something they learnt, made or reached opens its explanation.
-      const more = !!topicOf(state, e.text);
-      const line = journalLine(e, more ? 'more' : '', `data-entry="${e.id}"${more ? ` role="button" tabindex="0" title="Cliquer pour savoir ce que c’est" data-text="${escapeHtml(e.text)}"` : ''}`);
+      // A line that names something they learnt, made or reached opens its explanation; one about people leads to them.
+      const more = !!about(e.text);
+      const who = (e.who ?? []).slice(0, 2).flatMap((id) => state.settlers.find((s) => s.id === id) ?? []);
+      const leads = more
+        ? ` role="button" tabindex="0" title="Cliquer pour savoir ce que c’est" data-text="${escapeHtml(e.text)}"`
+        : who[0]
+          ? ` role="button" tabindex="0" title="Aller voir ${escapeHtml(who[0].name)}" data-person="${who[0].id}"`
+          : '';
+      const line = journalLine(e, leads ? 'more' : '', `data-entry="${e.id}"${leads}`, who.flatMap((s) => portraitOf(s) ?? []));
       const its = dayOf(e.time);
       if (!open || its === day) return [line];
       day = its;
       return [`<p class="journal-day">${SEASONS[seasonOf(e)].name}, jour ${its}</p>`, line];
     });
+    if (open) lines.unshift('<header class="journal-head"><strong>Le journal</strong><button type="button" id="to-gazette" aria-keyshortcuts="G" title="L’essentiel de ces jours sur une page (G)">🗞️ La gazette</button></header>');
     if (this.hearing) lines.push(typing(this.hearing));
     this.lines = relay(this.journal, this.lines, lines);
     const old = new Set(open ? [] : shown.filter((e) => state.time - e.time > NEWS_LIFE / 3).map((e) => String(e.id)));

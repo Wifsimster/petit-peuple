@@ -105,9 +105,14 @@ dialog .composer:focus-within { box-shadow: 0 0 0 3.5px rgba(238, 172, 51, 0.38)
 #journal .message-header { padding: 0 9px; border-radius: 99px; color: var(--ink); background: rgba(255, 248, 232, 0.92); }
 #journal .bubble { padding: 5px 12px 6px; font-size: 0.86rem; font-weight: 600; }
 #journal .entry.old { opacity: 0.84; }
+/* Those it is about, before what is said of them. */
+.marker.faced .marker-content { display: flex; align-items: center; gap: 9px; }
+.entry-faces { flex: none; display: flex; margin: -1px 0 -2px -5px; }
+.entry-faces img { width: 28px; height: 28px; border-radius: 9px; border: 1.5px solid #fffaf0; background: radial-gradient(circle at 50% 24%, #fff6dc, #f4d89c); box-shadow: 0 0 0 1px rgb(176 138 84 / 60%); }
+.entry-faces img + img { margin-left: -9px; }
 /* A line that names something they learnt, made or reached opens its explanation. */
 #journal .entry.more { pointer-events: auto; cursor: pointer; }
-#journal .entry.more :is(.marker-content, .bubble-content)::after { content: ' ⓘ'; opacity: 0.55; font-weight: 400; font-style: normal; }
+#journal .entry.more:not([data-person]) :is(.marker-content, .bubble-content)::after { content: ' ⓘ'; opacity: 0.55; font-weight: 400; font-style: normal; }
 #journal .entry.more:is(:hover, :focus-visible) { opacity: 1; outline: none; }
 #journal .marker.more:is(:hover, :focus-visible), #journal .message.more:is(:hover, :focus-visible) .bubble { outline: 2px solid var(--gold); outline-offset: 1px; }
 

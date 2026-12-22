@@ -118,12 +118,18 @@ function candidates(state: GameState): Array<[string, () => Topic]> {
   return out.sort((a, b) => b[0].length - a[0].length);
 }
 
-/** What a journal line is about, or null when it names nothing that can be explained. */
-export function topicOf(state: GameState, text: string): Topic | null {
-  const lower = text.toLowerCase();
-  const hit = candidates(state).find(([name]) => lower.includes(name.toLowerCase()));
-  return hit ? hit[1]() : null;
+/** Tells what a line is about, or null when it names nothing that can be explained: made once, asked of as many lines as one likes. */
+export function topics(state: GameState): (text: string) => Topic | null {
+  const known = candidates(state).map(([name, topic]) => [name.toLowerCase(), topic] as const);
+  return (text) => {
+    const lower = text.toLowerCase();
+    const hit = known.find(([name]) => lower.includes(name));
+    return hit ? hit[1]() : null;
+  };
 }
+
+/** What a journal line is about, or null when it names nothing that can be explained. */
+export const topicOf = (state: GameState, text: string): Topic | null => topics(state)(text);
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const node = Object.assign(document.createElement(tag), props);
@@ -159,11 +165,12 @@ export function showTopic(topic: Topic, inTree = false): void {
   dialog.showModal();
 }
 
-/** Makes the journal's lines open their explanation. The journal is redrawn often, so the listener sits on its container. */
-export function initExplain(journal: HTMLElement, state: () => GameState): void {
+/** Makes the journal's lines open their explanation, or lead to whoever they are about. The journal is redrawn often, so the listener sits on its container. */
+export function initExplain(journal: HTMLElement, state: () => GameState, meet: (id: number) => void): void {
   const open = (e: Event): void => {
     const entry = (e.target as HTMLElement).closest<HTMLElement>('.entry.more');
     if (!entry) return;
+    if (entry.dataset.person) return meet(Number(entry.dataset.person));
     explain(state(), entry.dataset.text ?? entry.textContent ?? '');
   };
   journal.addEventListener('click', open);

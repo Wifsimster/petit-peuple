@@ -101,13 +101,13 @@ export function warm(state: GameState, a: Settler, b: Settler, amount: number): 
   const family = related(a, b) || a.partner === b.id;
   if (!family && !bond.love && bond.warmth >= CLOSE && bond.told !== 'close' && !state.bonds.some((o) => o.told === 'close' && [o.a, o.b].some((id) => id === a.id || id === b.id))) {
     bond.told = 'close';
-    pushLog(state, 'bond', `🤝 ${a.name} et ${b.name} ne se quittent plus : qui cherche ${a.name} trouve ${b.name}.`);
+    pushLog(state, 'bond', `🤝 ${a.name} et ${b.name} ne se quittent plus : qui cherche ${a.name} trouve ${b.name}.`, { what: 'friend', who: [a.id, b.id] });
     recount(state, bond, 'Ne se quittent plus');
     milestone(state, a, `Ne quitte plus ${b.name}`);
     milestone(state, b, `Ne quitte plus ${a.name}`);
   } else if (!family && !bond.love && bond.warmth >= FRIENDS && !bond.told) {
     bond.told = 'friend';
-    pushLog(state, 'bond', `🤝 Une amitié est née entre ${a.name} et ${b.name}.`);
+    pushLog(state, 'bond', `🤝 Une amitié est née entre ${a.name} et ${b.name}.`, { what: 'friend', who: [a.id, b.id] });
     recount(state, bond, 'Une amitié est née');
     milestone(state, a, `S’est lié·e d’amitié avec ${b.name}`);
     milestone(state, b, `S’est lié·e d’amitié avec ${a.name}`);
@@ -122,7 +122,7 @@ export function fallOut(state: GameState, a: Settler, b: Settler, about: string)
   bond.feud = true;
   bond.last = state.time;
   for (const s of [a, b]) s.mood = Math.max(0, s.mood - 10);
-  pushLog(state, 'bond', `💢 ${a.name} et ${b.name} se disputent ${about}. Chacun repart de son côté.`);
+  pushLog(state, 'bond', `💢 ${a.name} et ${b.name} se disputent ${about}. Chacun repart de son côté.`, { what: 'quarrel', who: [a.id, b.id] });
   recount(state, bond, `Une dispute ${about}`);
   remember(state, a, `S’est disputé·e avec ${b.name} ${about}`);
   remember(state, b, `S’est disputé·e avec ${a.name} ${about}`);
@@ -135,7 +135,7 @@ export function makeUp(state: GameState, a: Settler, b: Settler): void {
   bond.warmth = Math.min(100, Math.max(12, bond.warmth + 24));
   bond.last = state.time;
   for (const s of [a, b]) s.mood = Math.min(100, s.mood + 12);
-  pushLog(state, 'bond', `🤗 ${a.name} fait le premier pas : ${a.name} et ${b.name} se réconcilient.`);
+  pushLog(state, 'bond', `🤗 ${a.name} fait le premier pas : ${a.name} et ${b.name} se réconcilient.`, { what: 'peace', who: [a.id, b.id] });
   recount(state, bond, 'La paix est faite');
   remember(state, a, `A fait la paix avec ${b.name}`);
   remember(state, b, `A fait la paix avec ${a.name}`);
@@ -147,7 +147,7 @@ export function fallInLove(state: GameState, a: Settler, b: Settler): void {
   if (bond.love) return;
   bond.love = true;
   bond.last = state.time;
-  pushLog(state, 'bond', `💞 ${a.name} et ${b.name} se cherchent du regard, et rougissent quand ils se trouvent.`);
+  pushLog(state, 'bond', `💞 ${a.name} et ${b.name} se cherchent du regard, et rougissent quand ils se trouvent.`, { what: 'love', who: [a.id, b.id] });
   recount(state, bond, 'Ont senti leur cœur battre plus vite');
   milestone(state, a, `Pense à ${b.name} toute la journée`);
   milestone(state, b, `Pense à ${a.name} toute la journée`);
@@ -166,7 +166,7 @@ export function unite(state: GameState, a: Settler, b: Settler, events: GameEven
   // Whoever else hoped for one of them turns the page.
   for (const other of state.bonds) if (other !== bond && other.love && [other.a, other.b].some((id) => id === a.id || id === b.id)) delete other.love;
   for (const s of [a, b]) s.mood = Math.min(100, s.mood + 20);
-  pushLog(state, 'bond', `❤ ${a.name} et ${b.name} ne font plus qu’un foyer. Ce soir, on danse !`);
+  pushLog(state, 'bond', `❤ ${a.name} et ${b.name} ne font plus qu’un foyer. Ce soir, on danse !`, { what: 'union', who: [a.id, b.id] });
   recount(state, bond, 'Ont uni leurs vies');
   milestone(state, a, `Partage sa vie avec ${b.name}`);
   milestone(state, b, `Partage sa vie avec ${a.name}`);

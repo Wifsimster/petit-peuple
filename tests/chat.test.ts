@@ -28,6 +28,12 @@ describe('the conversation, drawn', () => {
     expect(journalLine({ kind: 'creator', text: 'Une manne tombe du ciel.' })).toMatch(/^<div class="marker entry creator">/);
     expect(journalLine({ kind: 'settler', text: '✨ Zia voit son rêve se réaliser (bâtir) : une maison' })).toMatch(/^<div class="marker entry settler">/);
     expect(journalLine({ kind: 'learn', text: 'Ils savent <tisser>.' })).toContain('Ils savent &lt;tisser&gt;.');
+    // Those it is about show their face, which says nothing more to whoever listens.
+    const faced = journalLine({ kind: 'bond', text: 'Zia & Tom' }, '', 'data-person="3"', ['a.png', 'b.png']);
+    expect(faced).toMatch(/^<div class="marker entry bond faced" data-person="3"/);
+    expect(faced.match(/<img [^>]*alt="">/g)).toHaveLength(2);
+    expect(faced).toContain('aria-hidden="true"');
+    expect(faced).toContain('Zia &amp; Tom');
   });
 
   it('draws the sanctuary with the same pieces', () => {

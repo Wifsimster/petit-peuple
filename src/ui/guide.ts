@@ -14,12 +14,37 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
   return node;
 }
 
-const POINTS: ReadonlyArray<[string, string, string]> = [
+type Point = readonly [emoji: string, title: string, text: string];
+
+/** What one has to know to begin: the rest is told by the game itself, and by the help. */
+const FIRST: readonly Point[] = [
+  ['🌱', 'Tu veilles sur eux.', 'Deux petits êtres viennent de naître. Ils ne savent rien : leurs premiers savoirs viendront de toi.'],
+  ['✨', 'Ta seule monnaie est l’inspiration.', 'Elle monte toute seule, et paie un savoir, un outil ou un petit miracle.'],
+  ['🏡', 'Ils vivent leur vie.', 'Ils s’aiment, se disputent, bâtissent, cherchent par eux-mêmes. Regarde-les, ou laisse-les et reviens.'],
+  ['🕯️', 'Ils peuvent mourir.', 'La faim, le froid, la maladie, et parfois pire. Le peuple suivant s’en souviendra.'],
+];
+
+const POINTS: readonly Point[] = [
   ['🌱', 'Tu es leur créatrice, ou leur créateur.', 'Deux petits êtres viennent de naître. Ils ne savent rien : c’est toi qui leur transmets leurs premiers savoirs.'],
   ['✨', 'Ta seule monnaie est l’inspiration.', 'Elle monte toute seule. Tu la dépenses pour enseigner un savoir, offrir un outil ou faire un petit miracle quand ils sont bloqués.'],
   ['🏡', 'Ils vivent leur vie sans toi.', 'Ils cueillent, bâtissent, ont des enfants, cherchent par eux-mêmes. Plus ils en savent, moins tu as à faire : tu peux les laisser et revenir.'],
   ['🕯️', 'Ils peuvent mourir, et tout un peuple avec eux.', 'La faim, le froid, la maladie tuent. Une famine, un hiver terrible, un incendie, des pillards ou une guerre peuvent frapper à tout moment. Si le dernier s’éteint, c’est fini : mais le jeu s’en souvient, et le peuple suivant naîtra plus sage.'],
   ['📜', 'Leur histoire est la leur.', 'Dès le premier jour, ils choisissent quoi apprendre et quoi inventer : aucun peuple ne ressemble au précédent. Chacun a son caractère et ses rêves ; ils fondent des villes, se donnent un nom et une croyance.'],
+];
+
+const KEYS: ReadonlyArray<readonly [string, string]> = [
+  ['Espace', 'Pause'],
+  ['1 2 3', 'Vitesse du temps'],
+  ['F', 'Flâner'],
+  ['P', 'Habitants'],
+  ['G', 'Gazette'],
+  ['J', 'Journal'],
+  ['S', 'Savoirs'],
+  ['C', 'Civilisation'],
+  ['M', 'Carte du monde'],
+  ['H', 'Rien que le village'],
+  ['A E', 'Tourner autour'],
+  ['Échap', 'Fermer, ou le menu'],
 ];
 
 let wished = false;
@@ -36,7 +61,8 @@ export function wishTour(): void {
 /** The introduction. `onStart` is called once it is closed; `withTour` is true when the player asked to be shown around. */
 export function openIntro(onStart: (withTour: boolean) => void, playing = false): void {
   let tour = false;
-  const dialog = el('dialog', { id: 'intro' });
+  const dialog = el('dialog', { id: 'intro', className: playing ? 'help' : 'welcome' });
+  const touch = matchMedia('(pointer: coarse)').matches;
   const close = (withTour: boolean): void => {
     tour = withTour;
     dialog.close();
@@ -44,16 +70,16 @@ export function openIntro(onStart: (withTour: boolean) => void, playing = false)
   dialog.append(
     headOf(dialog, {
       title: playing ? 'Comment jouer' : 'Bienvenue dans Petit Peuple',
-      note: 'Un jeu de civilisation tout doux : tu veilles sur un petit peuple, de ses premiers pas jusqu’à ses grandes villes.',
+      note: playing ? 'Tu veilles sur un petit peuple, de ses premiers pas jusqu’à ses grandes villes.' : 'Un petit peuple à regarder vivre, de ses premiers pas jusqu’à ses grandes villes.',
       leave: playing ? 'Fermer (Échap)' : 'Commencer sans visite (Échap)',
     }),
-    el('ul', { className: 'intro-points' }, ...POINTS.map(([emoji, title, text]) => el('li', {}, el('span', { className: 'intro-emoji' }, emoji), el('div', {}, el('strong', {}, title), el('p', {}, text))))),
-    el('p', { className: 'note' }, 'Pour regarder autour de toi : glisse pour te déplacer, molette pour approcher, clic droit (ou les touches A et E) pour tourner autour du village.'),
-    el('p', { className: 'note' }, 'Tout est enregistré tout seul. Tu peux aussi leur parler : si un assistant (Claude, Codex, Copilot, Ollama…) est disponible sur cet ordinateur, ce sont eux qui te répondent.'),
+    el('ul', { className: 'intro-points' }, ...(playing ? POINTS : FIRST).map(([emoji, title, text]) => el('li', {}, el('span', { className: 'intro-emoji' }, emoji), el('div', {}, el('strong', {}, title), el('p', {}, text))))),
+    ...(playing && !touch ? [el('h2', {}, 'Au clavier'), el('dl', { className: 'intro-keys' }, ...KEYS.map(([keys, what]) => el('div', {}, el('dt', {}, ...keys.split(' ').map((k) => el('kbd', {}, k))), el('dd', {}, what))))] : []),
+    el('p', { className: 'note' }, `${touch ? 'Glisse pour te déplacer, pince pour approcher, tourne deux doigts pour pivoter.' : 'Glisse pour te déplacer, molette pour approcher, clic droit pour tourner autour du village.'} Tout est enregistré tout seul.`),
     el(
       'div',
       { className: 'dialog-actions' },
-      ...(playing ? [] : [el('button', { type: 'button' as const, textContent: 'Commencer sans visite', onclick: () => close(false) })]),
+      ...(playing ? [] : [el('button', { type: 'button' as const, textContent: 'Sans visite', onclick: () => close(false) })]),
       el('span', { className: 'spacer' }),
       el('button', { type: 'button' as const, className: 'primary big', textContent: playing ? 'Faire la visite guidée' : 'Commencer avec la visite guidée', onclick: () => close(true) }),
     ),

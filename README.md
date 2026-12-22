@@ -37,6 +37,8 @@ Tu veilles sur un petit peuple dont tu connais chaque visage, de ses premiers pa
 | **La veillée** : histoires, chansons, danses et bavardages | **Des gens que l'on connaît** : leurs amitiés, leurs brouilles, ce qu'ils font, toute leur histoire |
 | ![Flâner dans le village](docs/flaner.webp) | ![La liste des habitants](docs/habitants.webp) |
 | **Flâner** (touche F) : le regard va tout seul de l'un à l'autre, pendant des heures s'il le faut | **Tous leurs visages**, foyer par foyer, et ce que chacun fait à l'instant |
+| ![La gazette du village](docs/gazette.webp) | ![Sur un téléphone](docs/telephone.webp) |
+| **La gazette** (touche G) : ce qui s'est passé pendant ton absence, sur une page | **Sur un petit écran aussi** : le menu, la gazette, le premier jour |
 | ![Un village en automne](docs/automne.webp) | ![Une ville la nuit](docs/nuit.webp) |
 | **Un monde miniature en 3D** : tourne autour, approche-toi, suis les saisons | **Le jour et la nuit** : chaque fenêtre s'allume |
 | ![L'écran de jeu](docs/jeu.webp) | ![Le peuple sous les nuages](docs/brouillard.webp) |

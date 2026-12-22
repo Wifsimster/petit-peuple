@@ -100,16 +100,19 @@ const OWN: [prefix: string, header?: string][] = [['Toi : '], ['Toi, au sanctuai
 /**
  * A line of the journal, over the map: what the player said on their side, what
  * a settler answered on theirs, and everything that merely happened as a marker.
- * `className` and `attrs` go on the row whatever its shape.
+ * `className` and `attrs` go on the row whatever its shape; `faces` are the
+ * portraits of those a marker is about.
  */
-export function journalLine(entry: Pick<LogEntry, 'kind' | 'text'>, className = '', attrs = ''): string {
+export function journalLine(entry: Pick<LogEntry, 'kind' | 'text'>, className = '', attrs = '', faces: readonly string[] = []): string {
   const cls = `entry ${entry.kind}${className ? ` ${className}` : ''}`;
   if (entry.kind === 'creator') {
     const own = OWN.find(([prefix]) => entry.text.startsWith(prefix));
     if (own) return message({ align: 'end', header: own[1], content: bubble(escapeHtml(entry.text.slice(own[0].length)), 'primary'), className: cls, attrs });
   }
   if (entry.kind === 'settler' && spoken(entry.text)) return settlerMessage(entry.text, cls, attrs);
-  return marker(escapeHtml(entry.text), cls, attrs);
+  if (!faces.length) return marker(escapeHtml(entry.text), cls, attrs);
+  const seen = faces.map((src) => `<img src="${escapeHtml(src)}" alt="">`).join('');
+  return marker(`<span class="entry-faces" aria-hidden="true">${seen}</span><span>${escapeHtml(entry.text)}</span>`, `${cls} faced`, attrs);
 }
 
 /**

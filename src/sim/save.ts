@@ -178,6 +178,6 @@ export function catchUp(state: GameState, now: number): number {
   if (gap < 20) return 0;
   const away = fastForward(state, gap);
   for (const s of state.settlers) s.say = null;
-  pushLog(state, 'story', `Pendant ton absence (${Math.max(1, Math.round(away / 60))} min), la vie a continué au village.`);
+  pushLog(state, 'system', `Pendant ton absence (${Math.max(1, Math.round(away / 60))} min), la vie a continué au village.`);
   return away;
 }

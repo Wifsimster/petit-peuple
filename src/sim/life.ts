@@ -77,7 +77,7 @@ function promoteElders(state: GameState): void {
     s.elder = true;
     elders++;
     milestone(state, s, 'Fait partie des anciens du village, avec ses cheveux blancs');
-    pushLog(state, 'story', `Les cheveux ${of(s.name)} sont devenus tout blancs. Fini les lourdes charges : place aux histoires, que les petits adorent.`);
+    pushLog(state, 'story', `Les cheveux ${of(s.name)} sont devenus tout blancs. Fini les lourdes charges : place aux histoires, que les petits adorent.`, { what: 'elder', who: [s.id] });
   }
 }
 
@@ -162,7 +162,7 @@ export function passOn(state: GameState, s: Settler, events: GameEvent[]): void 
     `${s.name} a fermé les yeux à l’aube, paisiblement, au milieu des siens, après une longue vie de ${days} jours. ` +
     `${s.name} a rejoint les ancêtres : une pierre fleurie garde son souvenir près du sanctuaire.` +
     (state.belief ? ` Le village confie son repos à sa croyance : ${state.belief.name}.` : '');
-  pushLog(state, 'story', text);
+  pushLog(state, 'story', text, { what: 'death' });
   pushChat(state, 'system', text);
   if (partner) milestone(state, partner, `${s.name}, son amour, veille désormais parmi les ancêtres`);
   for (const c of children) milestone(state, c, `${s.name}, son parent, a rejoint les ancêtres après une longue vie`);

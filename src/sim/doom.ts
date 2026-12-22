@@ -218,7 +218,7 @@ export function perish(state: GameState, s: Settler, cause: DeathCause, events: 
     if (family.has(o)) milestone(state, o, `${s.name} ${CAUSES[cause].died}`);
   }
   const text = `💀 ${s.name} ${CAUSES[cause].died}.`;
-  pushLog(state, 'story', text);
+  pushLog(state, 'story', text, { what: 'death' });
   pushChat(state, 'system', text);
   chronicle(state, 'passing', `${s.name} ${CAUSES[cause].died}.`);
   events.push({ type: 'death', name: s.name, cause });
@@ -454,7 +454,7 @@ export function startCalamity(state: GameState, kind: CalamityKind, events: Game
   state.doom.calamity = { kind, started: state.time, until: state.time + def.days * DAY_LENGTH };
   state.doom.last = kind;
   const text = `${def.emoji} ${def.name} ! ${def.start(state, events)}`;
-  pushLog(state, 'story', text);
+  pushLog(state, 'story', text, { what: 'trouble' });
   pushChat(state, 'system', text);
   chronicle(state, 'winter', `${def.name}. ${text.slice(text.indexOf('!') + 2)}`);
   events.push({ type: 'calamity', kind });
@@ -553,7 +553,7 @@ export function tickDoom(state: GameState, events: GameEvent[]): void {
   if (doom.peak >= COLLAPSE_FROM && pop <= doom.peak / 2) {
     const worst = (Object.keys(doom.toll) as DeathCause[]).sort((a, b) => (doom.toll[b] ?? 0) - (doom.toll[a] ?? 0))[0] ?? 'hunger';
     const text = `📉 Effondrement : ils étaient ${doom.peak}, ils ne sont plus que ${pop}.`;
-    pushLog(state, 'story', text);
+    pushLog(state, 'story', text, { what: 'trouble' });
     pushChat(state, 'system', text);
     chronicle(state, 'winter', `Le peuple s’effondre : de ${doom.peak} âmes, il n’en reste que ${pop}.`);
     note(state, 'collapse', worst, `Effondrement de ${doom.peak} à ${pop} habitants. ${lessonOf(state, worst)}`);

@@ -15,6 +15,14 @@ import type { GameEvent, GameState } from '../sim/types';
 const STORE_KEY = 'petit-peuple-sound';
 const DEFAULT_VOLUME = 0.6;
 
+/** What the mix is made of: each has its own slider, under the volume. */
+export type Channel = 'music' | 'nature' | 'village';
+/** How loud each one is when its slider is at the top. */
+const MIX: Record<Channel, number> = { music: 0.6, nature: 0.55, village: 0.7 };
+export const CHANNELS = Object.keys(MIX) as Channel[];
+/** Birds are far away in the trees: more room than voice. */
+const BIRDS_ROOM = 0.5;
+
 /** Sources allowed to sound at once; past this, new one-shots are simply dropped. */
 const MAX_SOURCES = 40;
 /** What the music and the ambience may use, so that a burst of events cannot starve them (nor the reverse). */
@@ -78,6 +86,9 @@ interface Graph {
   world: GainNode;
   music: GainNode;
   sfx: GainNode;
+  ambient: GainNode;
+  /** The echo of the birds, which does not go through the ambience: it is turned down along with it. */
+  birdsRoom: GainNode;
   /** Never faded by `playing`: a click must answer on the home screen too. */
   uiBus: GainNode;
   birds: GainNode;
@@ -131,6 +142,7 @@ export class Sound {
   private broken = false;
   private vol = DEFAULT_VOLUME;
   private mute = false;
+  private readonly levels: Record<Channel, number> = { music: 1, nature: 1, village: 1 };
 
   /** End times of the sources currently sounding. Counted by the clock rather than by `onended`, which never comes while the context is suspended. */
   private ends: number[] = [];
@@ -157,9 +169,13 @@ export class Sound {
     try {
       const raw = storage()?.getItem(STORE_KEY);
       if (raw) {
-        const saved = JSON.parse(raw) as { volume?: unknown; muted?: unknown } | null;
+        const saved = JSON.parse(raw) as ({ volume?: unknown; muted?: unknown } & Partial<Record<Channel, unknown>>) | null;
         if (saved && typeof saved.volume === 'number' && Number.isFinite(saved.volume)) this.vol = clamp01(saved.volume);
         if (saved && typeof saved.muted === 'boolean') this.mute = saved.muted;
+        for (const c of CHANNELS) {
+          const level = saved?.[c];
+          if (typeof level === 'number' && Number.isFinite(level)) this.levels[c] = clamp01(level);
+        }
       }
     } catch {
       // A corrupt or unreadable setting is not worth more than the defaults.
@@ -185,6 +201,24 @@ export class Sound {
     this.mute = Boolean(value);
     this.persist();
     this.applyVolume();
+  }
+
+  /** 0..1, next to the others and under the volume. */
+  level(channel: Channel): number {
+    return this.levels[channel];
+  }
+
+  setLevel(channel: Channel, value: number): void {
+    if (typeof value !== 'number' || Number.isNaN(value)) return;
+    this.levels[channel] = clamp01(value);
+    this.persist();
+    const g = this.graph;
+    if (!g) return;
+    try {
+      this.applyLevels(g, g.ctx.currentTime, 0.04);
+    } catch {
+      // See update().
+    }
   }
 
   /** Call from the first user gesture; safe to call repeatedly. Creates/resumes the AudioContext. */
@@ -424,23 +458,23 @@ export class Sound {
       // No convolver: the game simply sounds drier.
     }
 
-    const music = gain(0.6);
-    const sfx = gain(0.7);
-    const ambient = gain(0.55);
+    const music = gain(0);
+    const sfx = gain(0);
+    const ambient = gain(0);
     const birds = gain(1);
     const crickets = gain(0);
     for (const bus of [music, sfx, ambient]) bus.connect(world);
     birds.connect(ambient);
     crickets.connect(ambient);
-    const send = (from: AudioNode, amount: number): void => {
+    const send = (from: AudioNode, amount: number): GainNode => {
       const tap = gain(amount);
       from.connect(tap);
       tap.connect(reverb);
+      return tap;
     };
     send(music, 0.4);
     send(sfx, 0.2);
-    // Birds are far away in the trees: more room than voice.
-    send(birds, 0.5);
+    const birdsRoom = send(birds, 0);
 
     // One loop of white noise feeds every bed; the filters make wind, leaves, night air and embers out of it.
     const rate = ctx.sampleRate;
@@ -501,12 +535,24 @@ export class Sound {
     hiss.start();
     crackle.start();
 
-    return { ctx, out, world, music, sfx, uiBus, birds, crickets, wind, windTone, leaves, nightBed, fire, noise };
+    const graph: Graph = { ctx, out, world, music, sfx, ambient, birdsRoom, uiBus, birds, crickets, wind, windTone, leaves, nightBed, fire, noise };
+    this.applyLevels(graph, 0, 0);
+    return graph;
+  }
+
+  /** Squared like the volume. Without `glide`, there and then: nothing sounds yet. */
+  private applyLevels(g: Graph, now: number, glide: number): void {
+    const { music, nature, village } = this.levels;
+    const set = (node: GainNode, value: number): void => void (glide ? node.gain.setTargetAtTime(value, now, glide) : (node.gain.value = value));
+    set(g.music, MIX.music * music * music);
+    set(g.sfx, MIX.village * village * village);
+    set(g.ambient, MIX.nature * nature * nature);
+    set(g.birdsRoom, BIRDS_ROOM * nature * nature);
   }
 
   private persist(): void {
     try {
-      storage()?.setItem(STORE_KEY, JSON.stringify({ volume: this.vol, muted: this.mute }));
+      storage()?.setItem(STORE_KEY, JSON.stringify({ volume: this.vol, muted: this.mute, ...this.levels }));
     } catch {
       // Full or forbidden storage: the setting lasts for this session only.
     }

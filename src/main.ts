@@ -28,6 +28,7 @@ import type { GameEvent, GameState, Settler } from './sim/types';
 import { pick } from './sim/world';
 import { Hands } from './ui/hands';
 import { initShortcuts, walking, wantsPause } from './ui/keys';
+import { Absence, Newsstand } from './ui/gazette';
 import { Hud, colonyTip, monumentTip } from './ui/hud';
 import { startIcons } from './ui/icons';
 import { Stroll } from './ui/stroll';
@@ -75,6 +76,8 @@ function freshWorld(): GameState {
 await bootSaves();
 const saved = loadFromStorage();
 let state = saved ?? freshWorld();
+/** The hour of the village when it was last left, for whoever wants to know what they missed. */
+let leftAt: number | null = saved ? state.time : null;
 catchUp(state, Date.now());
 let speed = 1;
 renderer.centerOn(state.camp.x, state.camp.y);
@@ -124,6 +127,19 @@ const scribe = new Scribe();
 /** Asks the LLM, in one request, for the names of the places pioneers are about to found. */
 const namer = new Namer();
 
+/** Whom the eye stays with when a world begins: until a hand slides the ground, or a card opens. */
+let firstMet: number | null = null;
+/** The first thing one sees of a new world: the two of them, close, from where no tree stands in the way. Then they go their own ways, and one goes along. */
+function meetThem(): void {
+  started = true;
+  // The camera of the title screen lets go first: it would take its own way back otherwise.
+  renderer.cinematic = false;
+  const [who] = state.settlers;
+  if (!who) return;
+  renderer.following = firstMet = who.id;
+  renderer.aim({ zoom: innerWidth > 760 ? 2.5 : 2, ...vantage(state, who.x, who.y, renderer.eye.yaw) });
+}
+
 /** A world all new replaces the one on screen. */
 function rebirth(): void {
   clearStorage();
@@ -148,7 +164,7 @@ function mourn(): void {
     rebirth();
     started = false;
     openIntro((tour) => {
-      started = true;
+      meetThem();
       if (tour) startTour();
     });
   });
@@ -194,10 +210,15 @@ const hud = new Hud({
     const tour = takeTourWish();
     if (tour || state.time > 0) {
       started = true;
+      presence.back(state.time);
+      const since = leftAt;
+      leftAt = null;
       if (tour) startTour();
+      // The village first, for a breath; then what it did without its creator.
+      else if (!fresh && since !== null && !state.doom.fallen && newsstand.missed(since)) window.setTimeout(() => newsstand.open(), 900);
     } else
       openIntro((tour) => {
-        started = true;
+        meetThem();
         if (tour) startTour();
       });
   },
@@ -227,6 +248,10 @@ const hud = new Hud({
   },
   follow: (id) => (renderer.following = id),
   stroll: () => stroll.toggle(),
+  gazette: (since) => {
+    sound.ui('open');
+    newsstand.open(since);
+  },
   viewSettlement: (id) => {
     const settlement = state.realm.settlements.find((d) => d.id === id);
     if (!settlement) return;
@@ -252,6 +277,24 @@ function meet(id: number): void {
   hud.showFollowed(id);
 }
 
+/** What happened while nobody was looking, on one page. */
+const newsstand = new Newsstand({
+  state: () => state,
+  meet: (id) => {
+    sound.ui('open');
+    meet(id);
+  },
+});
+const presence = new Absence();
+/** A sign of life: whoever has been away for a while is told that there is news. Strolling is watching without touching: it counts once it ends. */
+function present(): void {
+  if (!started || stroll.on) return;
+  const since = presence.back(state.time);
+  const missed = since === null ? null : newsstand.missed(since);
+  if (missed) hud.welcomeBack(missed);
+}
+for (const sign of ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const) addEventListener(sign, present, { passive: true });
+
 /** Leaves the eye to wander by itself. */
 const stroll: Stroll = new Stroll({
   state: () => state,
@@ -262,7 +305,7 @@ const stroll: Stroll = new Stroll({
     meet(id);
   },
   turned: (on) => {
-    if (!on) return;
+    if (!on) return present();
     hud.bare(false);
     hud.closePerson();
     hud.showTip(null);
@@ -454,14 +497,12 @@ document.getElementById('home-lore')?.addEventListener('click', () =>
     state.settlers.length ? state : undefined,
   ),
 );
-initExplain(document.getElementById('journal') as HTMLElement, () => state);
-initKnowledge(
-  () => state,
-  (id) => {
-    sound.ui('open');
-    meet(id);
-  },
-);
+const greet = (id: number): void => {
+  sound.ui('open');
+  meet(id);
+};
+initExplain(document.getElementById('journal') as HTMLElement, () => state, greet);
+initKnowledge(() => state, greet);
 initCivPanel({ state: () => state, encourage: (axis) => report(encourage(state, axis), `Encourager ${AXIS_DEFS[axis].name}`, ENCOURAGE_COST) });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) saveToStorage(state);
@@ -486,6 +527,11 @@ const press = (id: string): (() => void) => back(() => document.getElementById(i
 initShortcuts({
   1: pace(1), 2: pace(2), 3: pace(4),
   m: press('to-map'), c: press('to-civ'), j: press('to-journal'), p: press('to-folk'),
+  g: back(() => {
+    if (!started) return;
+    sound.ui('open');
+    newsstand.open();
+  }),
   h: back(() => hud.bare()), f: () => started && stroll.toggle(),
 });
 
@@ -588,13 +634,14 @@ function frame(now: number): void {
   if (!started) stroll.stop();
   stroll.tick(elapsed, playing);
   // The eye leaves whoever's card is closed.
-  if (!stroll.on && renderer.following !== null && renderer.following !== hud.person) renderer.following = null;
+  if (stroll.on || hud.person !== null) firstMet = null;
+  if (!stroll.on && renderer.following !== null && renderer.following !== hud.person && renderer.following !== firstMet) renderer.following = null;
   hud.showFollowed(stroll.on ? null : renderer.following);
   renderer.cinematic = !started;
   renderer.covered = hud.mapping;
   renderer.selected = hud.person;
-  // On a phone the card takes the lower half: whom it is about stands in what is left.
-  renderer.lift = hud.person !== null && innerWidth <= 760 ? 0.4 : 0;
+  // On a phone the card takes the lower half, or the sheet, or the menu: what one looks at stands in what is left.
+  renderer.lift = innerWidth > 760 ? 0 : !started ? 0.12 : hud.person !== null || document.body.classList.contains('sheet') ? 0.4 : 0;
   renderer.draw(state, elapsed);
   hudTimer -= elapsed;
   if (hudTimer <= 0) {

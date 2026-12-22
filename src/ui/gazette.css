@@ -1,0 +1,68 @@
+/* The gazette: what happened while one was not looking. See gazette.ts. */
+#gazette { width: min(940px, 94vw); max-height: min(860px, calc(100vh - 28px)); overflow: auto; overscroll-behavior: contain; }
+#gazette .sheet-note { margin: 0 0 12px; font-size: 1.02rem; font-weight: 600; line-height: 1.4; color: var(--ink); text-wrap: pretty; }
+
+#gazette .gazette-spans { display: flex; width: fit-content; max-width: 100%; height: auto; padding: 4px; gap: 3px; border: 0; background: var(--paper-3); box-shadow: inset 0 1.5px 4px rgb(110 76 32 / 25%); }
+#gazette .gazette-spans button { height: 34px; padding: 0 16px 1px; border: 0; border-radius: 10px; white-space: nowrap; font-size: 0.92rem; color: var(--ink-soft); background: none; box-shadow: none; text-shadow: none; transform: none; }
+#gazette .gazette-spans button:hover { color: var(--ink); }
+#gazette .gazette-spans button.on { background: linear-gradient(180deg, #fff, #fff6e0); color: var(--ink); box-shadow: 0 1.5px 0 rgb(150 112 58 / 45%), 0 3px 7px rgb(60 40 10 / 16%); }
+
+/* The front page: one thing, as large as it felt. */
+.gazette-front {
+  display: flex; align-items: center; gap: 20px; width: 100%; margin: 14px 0 4px; padding: 16px 24px 17px 18px; border: 1.5px solid #dfb968; border-radius: 20px; text-align: left; font: inherit; color: inherit;
+  background: radial-gradient(60% 130% at 12% 50%, #fff6d2, rgb(255 246 210 / 0%)), linear-gradient(180deg, #fff0c2, #ffe3a0);
+}
+/* As wide for one as for two: the words stand in line. */
+.gazette-look { position: relative; flex: none; display: flex; }
+.gazette-line .gazette-look { width: 73px; justify-content: flex-end; }
+.gazette-pages section:not(.gazette-folk) .gazette-look { width: 46px; }
+.gazette-look img { width: 44px; height: 44px; border-radius: 13px; border: 2px solid #fffaf0; background: radial-gradient(circle at 50% 24%, #fff6dc, #f4d89c); box-shadow: 0 0 0 1.5px rgb(176 138 84 / 60%); }
+.gazette-look img + img { margin-left: -15px; }
+.gazette-look .art { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; font-size: 1.7rem; background: radial-gradient(circle at 50% 30%, #f3f8e4, #d5e6bb); box-shadow: inset 0 0 0 1.5px rgb(108 142 66 / 30%); }
+.gazette-look .art .ico { width: 35px; height: 35px; }
+.gazette-look .art + img { margin-left: -14px; }
+/* What it was, pinned to the corner of the portrait. */
+.gazette-mark { position: absolute; right: -7px; bottom: -6px; display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; font-size: 0.86rem; background: #fffaf0; box-shadow: 0 0 0 1.5px var(--edge); }
+.gazette-mark .ico { width: 17px; height: 17px; }
+.gazette-front .gazette-look img, .gazette-front .gazette-look .art { width: 104px; height: 104px; border-radius: 28px; border-width: 3px; }
+.gazette-front .gazette-look img + img, .gazette-front .gazette-look .art + img { margin-left: -30px; }
+.gazette-front .art .ico { width: 84px; height: 84px; }
+.gazette-front .gazette-mark { right: -8px; bottom: -6px; width: 40px; height: 40px; }
+.gazette-front .gazette-mark .ico { width: 29px; height: 29px; }
+.gazette-words { min-width: 0; flex: 1; }
+.gazette-day { display: block; font-size: 0.78rem; font-weight: 700; line-height: 1.25; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.gazette-front .gazette-day { font-size: 0.92rem; color: #6d4c12; }
+.gazette-front strong { display: block; margin-top: 3px; font-family: var(--display); font-weight: 600; font-size: 1.4rem; line-height: 1.24; word-spacing: 0.08em; overflow-wrap: anywhere; text-wrap: pretty; }
+
+/* The rest in two columns, as a gazette is read. */
+.gazette-pages { columns: 2; column-gap: 30px; }
+.gazette-pages > section { break-inside: avoid-column; padding-top: 14px; }
+.gazette-pages > .gazette-folk { break-inside: auto; }
+.gazette-pages h2 { margin: 0 0 5px; padding-bottom: 5px; border-bottom: 2px dotted var(--line); font-size: 1.12rem; break-after: avoid; }
+.gazette-pages ul { list-style: none; margin: 0; padding: 0; }
+.gazette-pages li { break-inside: avoid; }
+.gazette-pages section:not(.whole) .late { display: none; }
+.gazette-line { display: flex; align-items: center; gap: 14px; width: calc(100% + 16px); margin: 0 -8px; padding: 6px 8px 7px; border: 0; border-radius: 14px; background: none; text-align: left; font: inherit; color: inherit; }
+.gazette-line .gazette-words > :last-child { font-size: 0.92rem; font-weight: 600; line-height: 1.34; overflow-wrap: anywhere; text-wrap: pretty; }
+button:is(.gazette-line, .gazette-front) { cursor: pointer; box-shadow: none; transform: none; text-shadow: none; }
+button.gazette-line:hover { background: rgb(255 255 255 / 85%); }
+button.gazette-front:hover { filter: brightness(1.02); border-color: var(--gold-deep); }
+.gazette-more { margin: 4px 0 0 -2px; padding: 6px 12px 7px; border: 0; border-radius: 99px; background: none; box-shadow: none; font: inherit; font-size: 0.88rem; font-weight: 700; color: var(--ink-soft); text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.gazette-more:hover { background: rgb(255 255 255 / 80%); color: var(--accent-deep); }
+#gazette :is(button):focus-visible { outline: 3px solid color-mix(in srgb, var(--gold) 72%, transparent); outline-offset: 1px; }
+#gazette .empty { margin: 26px 0 14px; font-size: 1rem; text-align: center; }
+
+@media (max-width: 760px) {
+  #gazette { width: 96vw; padding-inline: 16px; }
+  #gazette .sheet-head { margin-inline: -16px; padding-inline: 16px 14px; }
+  .gazette-pages { columns: 1; }
+  #gazette .gazette-spans { width: auto; }
+  #gazette .gazette-spans button { flex: 1 1 auto; height: 38px; padding: 0 5px 1px; font-size: 0.88rem; }
+  .gazette-front { flex-direction: column; align-items: flex-start; gap: 13px; padding: 15px 17px 16px; }
+  .gazette-front .gazette-look img, .gazette-front .gazette-look .art { width: 70px; height: 70px; border-radius: 20px; }
+  .gazette-front .gazette-look img + img, .gazette-front .gazette-look .art + img { margin-left: -28px; }
+  .gazette-front .art .ico { width: 56px; height: 56px; }
+  .gazette-front .gazette-mark { width: 31px; height: 31px; }
+  .gazette-front .gazette-mark .ico { width: 22px; height: 22px; }
+  .gazette-front strong { font-size: 1.12rem; }
+}

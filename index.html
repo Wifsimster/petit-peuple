@@ -141,10 +141,12 @@
               <span class="setting-text"><b>Couper le son</b><small>Le village continue de vivre, en silence.</small></span>
               <input type="checkbox" id="home-mute" class="switch" />
             </label>
-            <label class="setting">
-              <span class="setting-text"><b>Volume</b></span>
-              <input type="range" id="home-volume" min="0" max="100" step="5" />
-            </label>
+            <div class="setting mix">
+              <label><span aria-hidden="true">🔊</span><b>Volume</b><input type="range" id="home-volume" min="0" max="100" step="5" /></label>
+              <label><span aria-hidden="true">🎶</span><b>Musique</b><input type="range" id="home-music" min="0" max="100" step="5" /></label>
+              <label><span aria-hidden="true">🌿</span><b>Nature<small>Vent, oiseaux, grillons, feu</small></b><input type="range" id="home-nature" min="0" max="100" step="5" /></label>
+              <label><span aria-hidden="true">👪</span><b>Village<small>Voix, outils, grands moments</small></b><input type="range" id="home-village" min="0" max="100" step="5" /></label>
+            </div>
           </section>
           <section id="settings-image" class="settings-pane" role="tabpanel" aria-labelledby="settings-tab-image" hidden>
             <label class="setting">
@@ -152,6 +154,7 @@
               <select id="home-quality"></select>
             </label>
             <p class="note">Glisse pour te déplacer, molette pour approcher. Clic droit, ou les touches A et E, pour tourner autour du village ; la touche Début (↖) remet la vue droite. Au doigt : pince pour approcher, tourne deux doigts pour pivoter.</p>
+            <p class="note">Sur un grand écran, ou de loin : Ctrl et + agrandit toute l’interface, Ctrl et − la réduit, Ctrl et 0 la remet à sa taille.</p>
           </section>
         </div>
       </form>
