@@ -112,6 +112,32 @@ export function journalLine(entry: Pick<LogEntry, 'kind' | 'text'>, className = 
   return marker(escapeHtml(entry.text), cls, attrs);
 }
 
+/**
+ * Brings a list to what it should show, one element per piece of HTML, touching only what changed:
+ * the line being read, pointed at or read aloud stays the same one while others come and go.
+ */
+export function relay(box: HTMLElement, had: ReadonlyMap<string, Element>, wanted: readonly string[]): Map<string, Element> {
+  const now = new Map<string, Element>();
+  const mould = document.createElement('template');
+  for (const html of wanted) {
+    let node = had.get(html);
+    if (!node) {
+      mould.innerHTML = html;
+      node = mould.content.firstElementChild!;
+    }
+    now.set(html, node);
+  }
+  // The leavers first: those that stay are then in their place already, and moving one would drop its focus.
+  const staying = new Set(now.values());
+  for (const node of [...box.children]) if (!staying.has(node)) node.remove();
+  let at = box.firstElementChild;
+  for (const node of staying) {
+    if (node === at) at = at.nextElementSibling;
+    else box.insertBefore(node, at);
+  }
+  return now;
+}
+
 /** A line of the conversation held at the sanctuary. */
 export function chatLine(line: Pick<ChatLine, 'kind' | 'text'>): string {
   if (line.kind === 'creator') return message({ align: 'end', content: bubble(escapeHtml(line.text), 'primary') });

@@ -104,7 +104,7 @@ dialog .composer:focus-within { box-shadow: 0 0 0 3.5px rgba(238, 172, 51, 0.38)
 #journal .message { max-width: min(92%, 30rem); }
 #journal .message-header { padding: 0 9px; border-radius: 99px; color: var(--ink); background: rgba(255, 248, 232, 0.92); }
 #journal .bubble { padding: 5px 12px 6px; font-size: 0.86rem; font-weight: 600; }
-#journal .entry.old { opacity: 0.72; }
+#journal .entry.old { opacity: 0.84; }
 /* A line that names something they learnt, made or reached opens its explanation. */
 #journal .entry.more { pointer-events: auto; cursor: pointer; }
 #journal .entry.more :is(.marker-content, .bubble-content)::after { content: ' ⓘ'; opacity: 0.55; font-weight: 400; font-style: normal; }
@@ -116,5 +116,4 @@ dialog .composer:focus-within { box-shadow: 0 0 0 3.5px rgba(238, 172, 51, 0.38)
 
 @media (max-width: 760px) {
   .composer textarea { max-height: 4.2rem; }
-  #journal { display: none; }
 }

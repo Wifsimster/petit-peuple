@@ -1,3 +1,4 @@
+import { raiseSheet } from './sheet';
 import './guide.css';
 
 /**
@@ -66,25 +67,28 @@ interface Stop {
   target: string;
   title: string;
   text: string;
+  /** Nothing to point at while it is empty: a day without prayers. */
+  filled?: true;
   /** Where to point and what to say while the target itself is not on screen yet. */
   soon?: readonly [target: string, text: string];
 }
 
 const STOPS: readonly Stop[] = [
-  { target: '#prayers', title: 'Leurs prières', text: 'Quand ils ont besoin de toi, ils le disent ici. C’est le meilleur indice de ce qu’il faut leur apprendre ensuite.' },
-  { target: '#teachable', title: 'Ce que tu peux transmettre', text: 'Chaque carte est un savoir, un outil ou un miracle, avec son prix en inspiration et le fait historique qui l’inspire. Commence par la cueillette : elle est offerte.' },
-  { target: '#resources', title: 'Leurs réserves et ton inspiration', text: 'Nourriture, bois, pierre, humeur, et l’inspiration ✨ que tu dépenses. Passe la souris sur un chiffre pour le détail.' },
+  { target: '#prayers', filled: true, title: 'Leurs prières', text: 'Quand ils ont besoin de toi, ils le disent ici. C’est le meilleur indice de ce qu’il faut leur apprendre ensuite.' },
+  { target: '#purse', title: 'Ton inspiration', text: 'Ta seule monnaie ✨. Elle vient toute seule, plus vite quand ils sont nombreux et heureux, et se dépense juste en dessous.' },
+  { target: '#teachable', title: 'Ce que tu peux transmettre', text: 'Des savoirs à enseigner, des outils et des miracles à offrir, chacun avec son prix. « Dans l’histoire » raconte quand et comment les humains l’ont vraiment trouvé. Commence par la cueillette : elle est offerte.' },
   { target: '#research', title: 'Ce qu’ils cherchent seuls', text: 'Ils réfléchissent aussi par eux-mêmes, lentement. Ce que tu n’enseignes pas, ils finiront souvent par le trouver.' },
   {
     target: '#to-knowledge',
     title: 'L’arbre des savoirs',
     text: 'Tout ce qu’ils savent, relié à ce qui l’a permis. Le chiffre compte leurs acquis ; clique, ou appuie sur la touche S, pour voir l’arbre entier.',
-    soon: ['#top .top-group.end', 'Dès leur premier savoir, un bouton 🌳 Savoirs apparaîtra ici. Il ouvre l’arbre de tout ce qu’ils savent, relié à ce qui l’a permis ; la touche S aussi.'],
+    soon: ['#dock', 'Dès leur premier savoir, un bouton 🌳 Savoirs apparaîtra ici. Il ouvre l’arbre de tout ce qu’ils savent, relié à ce qui l’a permis ; la touche S aussi.'],
   },
+  { target: '#resources', title: 'Leurs réserves', text: 'Nourriture, bois, pierre, et leur humeur. Une flèche dit ce qui monte ou descend ; passe la souris sur un chiffre pour le détail.' },
   { target: '#pop', title: 'Combien ils sont', text: 'Du campement à la mégalopole : clique pour voir ce qu’il leur manque pour franchir le prochain palier.' },
-  { target: '#speed', title: 'Le temps', text: 'Pause, vitesse normale, ou accélérée. La barre d’espace met en pause. Quand tu quittes, la vie continue un peu sans toi.' },
+  { target: '#speed', title: 'Le temps', text: 'Pause, vitesse normale, ou accélérée. La barre d’espace met en pause, les touches 1, 2 et 3 règlent la vitesse. Quand tu quittes, la vie continue un peu sans toi.' },
   { target: '#say', title: 'Leur parler', text: 'Écris-leur en français, comme tu veux : « cueillez les baies », « comment ça va ? ». Plus tard, un sanctuaire permettra de vraies conversations.' },
-  { target: '#journal', title: 'Le journal', text: 'Tout ce qui leur arrive s’écrit ici : naissances, découvertes, saisons, départs de pionniers.' },
+  { target: '#to-journal', title: 'Le journal', text: 'Tout ce qui leur arrive s’écrit juste au-dessus, puis s’efface : naissances, découvertes, saisons, départs de pionniers. Ce bouton, ou la touche J, le rouvre en entier.' },
   { target: '#to-civ', title: 'Leur civilisation', text: 'Religion, politique, sciences, arts… huit axes qui avancent avec eux, chacun avec son histoire et ses sources.' },
   { target: '#to-home', title: 'Le menu', text: 'La touche Échap ouvre le menu : sauvegarder, charger, paramètres, quitter. La partie s’enregistre aussi toute seule, et Ctrl+S pose une sauvegarde à tout moment. Bon jeu !' },
 ];
@@ -95,9 +99,13 @@ export function startTour(): void {
     const node = document.querySelector<HTMLElement>(target);
     return node && node.getClientRects().length > 0 ? node : null;
   };
+  const sheet = document.body.classList.contains('sheet');
+  document.body.classList.remove('bare');
   const visible = (s: Stop): readonly [HTMLElement, string] | null => {
+    // On a phone, what can be passed on lives in a sheet: up for its own stops, down for the others.
+    raiseSheet(!!document.querySelector(s.target)?.closest('#panel'));
     const node = on(s.target);
-    if (node) return [node, s.text];
+    if (node && (!s.filled || node.childElementCount)) return [node, s.text];
     const place = s.soon && on(s.soon[0]);
     return place ? [place, s.soon![1]] : null;
   };
@@ -110,7 +118,7 @@ export function startTour(): void {
   const back = el('button', { type: 'button' as const, textContent: 'Précédent' });
   const next = el('button', { type: 'button' as const, className: 'primary' });
   const skip = el('button', { type: 'button' as const, className: 'tour-skip', textContent: 'Passer la visite' });
-  const card = el('div', { className: 'tour-card' }, title, text, el('div', { className: 'tour-actions' }, skip, count, back, next));
+  const card = el('div', { className: 'tour-card' }, el('header', {}, title, count), text, el('div', { className: 'tour-actions' }, skip, back, next));
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-label', 'Visite guidée');
   const layer = el('div', { id: 'tour' }, ring, card);
@@ -122,8 +130,9 @@ export function startTour(): void {
     const found = visible(stop);
     if (!found) return;
     const box = found[0].getBoundingClientRect();
-    // What is still empty keeps a place one can see: a day without prayers, a journal not begun.
-    const r = new DOMRect(box.x, box.y, box.width, Math.max(box.height, 48));
+    // Of what scrolls, only the part that shows; and what empties while it is pointed at keeps a place one can see.
+    const floor = found[0].closest('#panel')?.getBoundingClientRect().bottom ?? Infinity;
+    const r = new DOMRect(box.x, box.y, box.width, Math.max(Math.min(box.bottom, floor) - box.y, 48));
     const pad = 6;
     Object.assign(ring.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
     title.textContent = stop.title;
@@ -149,6 +158,7 @@ export function startTour(): void {
     clearInterval(watch);
     removeEventListener('resize', place);
     removeEventListener('keydown', keys, true);
+    raiseSheet(sheet);
     layer.remove();
   };
   const go = (step: number): void => {

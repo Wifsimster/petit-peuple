@@ -89,8 +89,7 @@ export function initMenu(image: Picture): void {
   addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     if (document.querySelector('dialog[open]') || document.getElementById('tour')) return;
-    const card = document.getElementById('person');
-    if ((card && !card.hidden) || document.querySelector('#pop.open')) return;
+    if (document.querySelector('#pop.open')) return;
     document.getElementById('to-home')?.click();
   });
   // Escape leaves the settings, never the menu itself.

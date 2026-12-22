@@ -44,6 +44,10 @@
   font-size: 0.89rem;
   line-height: 1.42;
 }
+/* The visit speaks alone. */
+body:has(#tour) #herald {
+  display: none;
+}
 #tour {
   position: fixed;
   inset: 0;
@@ -67,6 +71,12 @@
   font-size: 0.96rem;
   line-height: 1.48;
   transition: left 0.25s, top 0.25s;
+}
+.tour-card header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
 }
 .tour-card strong {
   font-family: var(--display);
@@ -95,9 +105,8 @@
   box-shadow: inset 0 0 0 1.5px rgb(176 138 84 / 55%), 0 2.5px 0 #b99a68;
 }
 .tour-actions button.primary {
-  color: #fff;
-  text-shadow: 0 1px 1px rgb(120 66 0 / 50%);
-  background: linear-gradient(180deg, #f7bd49, #e49a1f);
+  color: var(--on-gold);
+  background: linear-gradient(180deg, #fbc95c, #eca62c);
   box-shadow: inset 0 2px 0 rgb(255 255 255 / 42%), 0 2.5px 0 var(--gold-deep);
 }
 .tour-actions button:disabled {

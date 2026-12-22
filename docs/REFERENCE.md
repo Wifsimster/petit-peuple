@@ -57,8 +57,8 @@ Chaque push sur `main` passe les tests, construit l'installeur et l'essaie sur u
 Le jeu s'ouvre sur un menu : **Continuer**, **Nouvelle partie**, **Charger une partie**, **Paramètres**
 (esprit du peuple, abonnement et consommation, limite, bavardage, son), **Comment jouer** et **Quitter**.
 Le numéro de version du jeu apparaît en bas du menu ; l'application Windows affiche celui de la release.
-Une nouvelle partie commence par une introduction en quatre points, puis, si on le souhaite, par une
-visite guidée de l'écran en onze étapes (flèches du clavier, Échap pour passer). Les deux se rouvrent
+Une nouvelle partie commence par une introduction en cinq points, puis, si on le souhaite, par une
+visite guidée de l'écran, une douzaine d'étapes au plus (flèches du clavier, Échap pour passer). Les deux se rouvrent
 depuis « Comment jouer ».
 
 ![La visite guidée](visite.webp)
@@ -198,12 +198,36 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
 
 ## L'interface
 
+![L'écran de jeu](jeu.webp)
+
+| Où | Quoi |
+| --- | --- |
+| En haut à gauche | La **plaque** du village (nom, rang, habitants ; un clic montre le prochain palier) et les **réserves** : la barre dit si elles sont pleines, la flèche ce qui monte ou descend sur une journée |
+| En haut à droite | La saison et le jour, la vitesse, le menu |
+| À droite | L'**inspiration**, puis tout ce qu'elle achète. « Dans l'histoire » déplie le récit et la source d'un savoir |
+| En bas à droite | Le **quai** : Savoirs, Civilisation, Sanctuaire, Carte |
+| À gauche | Leurs prières, la fiche du colon choisi, les dernières lignes du **journal** (elles s'effacent au bout de deux minutes) et le champ pour leur parler |
+| Au centre, un instant | Les **grands moments** : savoir acquis, rang franchi, village fondé, malheur. Un clic en dit plus |
+
+| Touche | Effet |
+| --- | --- |
+| `Espace` | Pause, ou reprise |
+| `1` `2` `3` | Vitesse ×1, ×2, ×4 |
+| `S` `C` `M` | Savoirs, Civilisation, Carte (la même touche referme) |
+| `J` | Tout le journal, jour après jour |
+| `H` | Cache l'interface, pour regarder ; `H` ou `Échap` la ramène |
+| `Échap` | Referme ce qui est ouvert, puis ouvre le menu |
+
+Sur un téléphone ou une fenêtre étroite (760 px et moins), le quai devient une barre d'onglets et ce
+qui se transmet une feuille que l'onglet « Transmettre » lève et range.
+
 Tout ce que l'interface montre vient du monde lui-même.
 
 - **Icônes** (`src/ui/icons.ts`) : les textes du jeu parlent en émojis, ce qui passe partout, y compris
   dans les réponses du LLM. À l'écran, chacun est remplacé par la **photo du modèle 3D** qu'on voit sur
   l'île (une bûche, un puits, une hutte…), ou par un petit dessin (`src/ui/drawn.ts`) quand il n'y a pas
-  de modèle. Un émoji que personne n'a dessiné reste tel quel.
+  de modèle. Un émoji que personne n'a dessiné reste tel quel. Le même passage pose les espaces
+  insécables du français, pour qu'un « ? » ne parte jamais seul à la ligne.
 - **Portraits** : fiche d'un colon et journal montrent son vrai visage, avec son âge, le chapeau de son
   métier et sa mine du jour.
 - **Le studio** (`src/render/studio.ts`) prend ces photos au lancement, dans un second petit contexte
@@ -633,7 +657,7 @@ même pas : le créateur guide et bénit, il ne presse pas.
 | `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra, bulles et noms (`overlay.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
-| `src/ui/` | Interface DOM autour du canvas ; icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
+| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
 
 TypeScript strict, Vite, Vitest. Aucun fichier de modèle, de texture ni de son : seuls le logo, deux
@@ -657,7 +681,7 @@ fiches : l'âge de Kebara 2, les détails des maisons de Jéricho, les harpons d
 
 ## Arbre des savoirs dynamique
 
-L'arbre s'ouvre par le bouton « 🌳 Savoirs » de la barre du haut, ou par la touche `S`
+L'arbre s'ouvre par le bouton « 🌳 Savoirs » du quai, en bas à droite, ou par la touche `S`
 (qui le referme aussi ; sans effet pendant qu'on écrit, sous un autre dialogue ou pendant
 la visite guidée). Le bouton reste caché jusqu’au premier savoir acquis ; il porte le nombre
 de savoirs acquis, son infobulle le détail (« 12 acquis · 1 en cours · 3 entrevus »), et il luit un

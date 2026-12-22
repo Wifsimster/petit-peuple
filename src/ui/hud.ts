@@ -1,42 +1,43 @@
-import { Composer, MessageScroller, chatLine, emptyState, escapeHtml, gallery, journalLine, prayerLine, typing } from './chat';
-import { topicOf } from './explain';
+import { Composer, MessageScroller, chatLine, emptyState, escapeHtml, gallery, journalLine, prayerLine, relay, typing } from './chat';
+import { showTopic, topicOf } from './explain';
+import { Herald, newsOf } from './herald';
 import { pictureOf, portraitOf } from './icons';
+import { raiseSheet } from './sheet';
+import { Stores } from './stores';
+import './hud.css';
 import type { UiSound } from '../audio/sound';
 import { TALKING, describeTask, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
+import { AXIS_DEFS } from '../sim/axes';
 import { EFFECT_LABELS, ERAS, MANNA, SKILLS, SKILL_IDS, TOOLS, TOOL_IDS, leverOf, type SkillId, type ToolId } from '../sim/catalog';
-import { ownTree, skillLook, skillName, trailFor } from '../sim/trails';
+import { ownTree, skillLook, trailFor } from '../sim/trails';
 import { knowledgeCount, knowledgeTree } from '../sim/knowledge';
 import { syncKnowledgeMap } from './knowledge';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, harbour, monumentCost, monuments } from '../sim/history';
 import { ELDER_WISDOM } from '../sim/life';
 import { CRAFTS, DREAMS, TRAITS, childrenOf, of, parentsOf, partnerOf, siblingsOf } from '../sim/people';
 import { LAST_RANK, PIONEER_FACT, RANKS, formatPop, missingNeeds, needLabel, population, rankDef } from '../sim/ranks';
-import { DAY_LENGTH, SEASONS, seasonOf } from '../sim/seasons';
+import { DAY_LENGTH, SEASONS, SEASON_DAYS, SEASON_IDS, seasonOf, seasonProgress, yearNumber } from '../sim/seasons';
 import {
   ADULT_AGE,
-  averageMood,
   dayNumber,
   dayPhase,
   hasTool,
   housing,
-  MAX_INSPIRATION,
-  inspirationRate,
   sanctuary,
   whisperCost,
   isNight,
   knows,
   missingFor,
   skillStatus,
-  stockCap,
   needsResearch,
   lessonCost,
   researchGoal,
 } from '../sim/sim';
 import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, knownShare, knownSites, localDaughter, realmPopulation, settlementById, siteOf, steerable, tellSites } from '../sim/realm';
 import { SOURCES } from '../sim/sources';
-import type { Building, GameState, Party, Scout, Settlement, Settler, Site, SiteKind } from '../sim/types';
+import type { Building, GameEvent, GameState, Party, Scout, Settlement, Settler, Site, SiteKind } from '../sim/types';
 import { WorldMap, sameTarget, type MapTarget } from '../render/worldmap';
 
 /** The lever a skill raises, and its step on it, for its card. */
@@ -45,9 +46,21 @@ const leverTag = (id: SkillId): string => {
   return `${lever.emoji} ${lever.name} · palier ${step + 1}/${lever.steps.length}`;
 };
 
-/** The top of a card: the thing itself in its small window, its name, and what kind of offer it is. */
-const cardHead = (emoji: string, name: string, tag = '', tone = ''): string =>
-  `<header><span class="art${tone ? ` ${tone}` : ''}">${emoji}</span><span class="name">${name}${tag}</span></header>`;
+/** Something the creator can pass on: the thing itself in its small window, what it is, and what it costs. Every text is already escaped. */
+interface Offer {
+  /** The attribute that says what the button does, and to what: also the name its story is unfolded under. */
+  act: string;
+  emoji: string;
+  name: string;
+  desc: string;
+  /** The tint of the small window: a gift, or a discovery of their own. */
+  tone?: 'gift' | 'wonder';
+  tag?: string;
+  /** What is known of it, folded until asked for. */
+  story?: string;
+  verb: string;
+  cost: number;
+}
 
 export interface HudActions {
   teach(id: SkillId): void;
@@ -106,13 +119,21 @@ function el<T extends HTMLElement>(id: string): T {
 /** The DOM around the canvas. It only reads the game; every change goes through `actions`. */
 export class Hud {
   private readonly last = new Map<HTMLElement, string>();
-  private readonly resources = el('resources');
+  private readonly stores = new Stores(el('resources'), el('purse'));
+  private readonly herald = new Herald((what) => this.follow(what));
   private readonly clock = el('clock');
   private readonly speedBox = el('speed');
   private readonly prayers = el('prayers');
   private readonly research = el('research');
   private readonly teachable = el('teachable');
+  /** The offers whose story is unfolded. */
+  private readonly unfolded = new Set<string>();
+  private readonly toTeach = el<HTMLButtonElement>('to-teach');
+  private readonly talk = el('talk');
+  private readonly toJournal = el<HTMLButtonElement>('to-journal');
   private readonly journal = el('journal');
+  /** The lines of the journal as they stand on screen, by what they were written from. */
+  private lines: ReadonlyMap<string, Element> = new Map();
   private readonly input = el<HTMLTextAreaElement>('say-input');
   private readonly homeDialog = el<HTMLDialogElement>('home');
   private readonly homeProviders = el('home-providers');
@@ -127,6 +148,7 @@ export class Hud {
   private readonly brand = el('brand');
   private readonly popBox = el('pop');
   private readonly popChip = el<HTMLButtonElement>('pop-chip');
+  private readonly popCount = el('pop-count');
   private readonly rankCard = el('rank-card');
   private readonly toMap = el<HTMLButtonElement>('to-map');
   private readonly atlas = el<HTMLDialogElement>('atlas');
@@ -188,19 +210,35 @@ export class Hud {
     this.teachable.addEventListener('click', (e) => {
       const button = (e.target as HTMLElement).closest('button');
       if (!button || button.disabled) return;
-      const { teach, gift, manna } = button.dataset;
-      if (teach) actions.teach(teach as SkillId);
+      const { teach, gift, manna, fold } = button.dataset;
+      if (fold) {
+        if (!this.unfolded.delete(fold)) this.unfolded.add(fold);
+        actions.ui('click');
+        if (this.state) this.set(this.teachable, this.teachableHtml(this.state));
+        this.teachable.querySelector<HTMLElement>(`[data-fold="${fold}"]`)?.focus({ preventScroll: true });
+      } else if (teach) actions.teach(teach as SkillId);
       else if (gift) actions.gift(gift as ToolId);
       else if (manna) actions.manna();
     });
     this.speedBox.addEventListener('click', (e) => {
       const button = (e.target as HTMLElement).closest('button');
       if (!button?.dataset.speed) return;
-      actions.speed(Number(button.dataset.speed));
+      // On a phone only the current pace shows: a tap on it moves on to the next one.
+      const next = (narrow() ? (button.nextElementSibling ?? this.speedBox.firstElementChild) : button) as HTMLElement;
+      const speed = Number(next.dataset.speed);
+      actions.speed(speed);
       actions.ui('click');
+      this.showSpeed(speed);
+      next.focus({ preventScroll: true });
     });
     new Composer(el<HTMLFormElement>('say'), (text) => actions.say(text));
     el('to-home').addEventListener('click', () => actions.home());
+    this.toTeach.addEventListener('click', () => {
+      this.sheet(!document.body.classList.contains('sheet'));
+      actions.ui('click');
+    });
+    this.toJournal.addEventListener('click', () => this.unrollJournal());
+    this.wireEscape();
     this.wireRank();
     this.wireMap();
     el('person-close').addEventListener('click', () => this.closePerson());
@@ -290,6 +328,63 @@ export class Hud {
       actions.ui('open');
       actions.start(choice, this.fresh);
     });
+  }
+
+  /** Escape puts away whatever is open over the village, one thing at a time, before it means the menu (menu.ts). */
+  private wireEscape(): void {
+    addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key !== 'Escape' || document.querySelector('dialog[open]') || document.getElementById('tour')) return;
+        if (document.body.classList.contains('bare')) this.bare();
+        else if (this.talk.classList.contains('open')) this.unrollJournal(false);
+        else if (this.personId !== null) this.closePerson();
+        else return;
+        e.preventDefault();
+      },
+      true,
+    );
+  }
+
+  /** On a phone, what can be passed on is a sheet over the village: up or down. Elsewhere it is always there. */
+  private sheet(up: boolean): void {
+    raiseSheet(up);
+    if (up) this.unrollJournal(false);
+  }
+
+  /** The journal, from its last lines to everything it still remembers, and back. */
+  unrollJournal(open = !this.talk.classList.contains('open')): void {
+    if (this.talk.classList.contains('open') === open) return;
+    if (open) this.sheet(false);
+    this.talk.classList.toggle('open', open);
+    this.toJournal.setAttribute('aria-expanded', String(open));
+    this.actions.ui('click');
+    if (this.state) this.updateJournal(this.state);
+    this.journal.scrollTop = this.journal.scrollHeight;
+  }
+
+  /** Nothing but the village, for whoever wants to look at it; the same key brings everything back. */
+  bare(on = !document.body.classList.contains('bare')): void {
+    document.body.classList.toggle('bare', on);
+  }
+
+  /** The great moments among what just happened, said over the village. */
+  tell(events: readonly GameEvent[]): void {
+    if (!this.state || this.homeDialog.open) return;
+    const news = newsOf(this.state, events);
+    if (news.length) this.herald.tell(news);
+  }
+
+  /** Another world: what was about to be said of the last one no longer matters. */
+  hush(): void {
+    this.herald.clear();
+    this.bare(false);
+  }
+
+  private follow(what: { topic: string } | 'map'): void {
+    if (what === 'map') return this.openMap();
+    const topic = this.state && topicOf(this.state, what.topic);
+    if (topic) showTopic(topic);
   }
 
   /** The population chip: its card shows under the pointer, and a click (or a tap, or Enter) keeps it open. */
@@ -659,12 +754,12 @@ export class Hud {
     const chip = this.toKnowledge;
     // A first search is not yet a tree: the way to it waits for something learnt.
     chip.hidden = !done;
-    this.set(chip, `🌳<span class="wide"> Savoirs</span> <small>${done}</small>`);
-    // The label is cut on a narrow screen: the name read aloud and the hover say all of it.
-    const about = `Arbre des savoirs : ${done} acquis${going ? ` · ${going} en cours` : ''}${open ? ` · ${open} entrevu${open > 1 ? 's' : ''}` : ''}`;
-    if (chip.getAttribute('aria-label') !== about) {
-      chip.setAttribute('aria-label', about);
-      chip.title = `${about} (touche S)`;
+    const badge = chip.querySelector<HTMLElement>('.badge')!;
+    if (badge.textContent !== String(done)) badge.textContent = String(done);
+    const count = `${done} acquis${going ? ` · ${going} en cours` : ''}${open ? ` · ${open} entrevu${open > 1 ? 's' : ''}` : ''}`;
+    if (chip.dataset.tip !== count) {
+      chip.dataset.tip = count;
+      chip.setAttribute('aria-label', `Arbre des savoirs : ${count}`);
     }
     if (this.counted?.of === state && done > this.counted.done) {
       chip.classList.remove('glow');
@@ -682,9 +777,14 @@ export class Hud {
       return;
     }
     const place = knows(state, 'temple') ? '🛕' : knows(state, 'megaliths') ? '🗿' : '🙏';
-    this.set(this.toShrine, `${place}<span class="cut">${escapeHtml(state.belief?.name ?? 'Sanctuaire')}</span>`);
-    const where = `${state.belief?.name ?? 'Sanctuaire'} : converser avec ton peuple, lui souffler des idées${state.chronicle.length ? ', lire sa chronique' : ''}`;
-    if (this.toShrine.title !== where) this.toShrine.title = where;
+    this.set(this.toShrine, `${place}<span class="dock-name">Sanctuaire</span>`);
+    const name = state.belief?.name ?? 'Sanctuaire';
+    if (this.toShrine.dataset.tipName !== name) {
+      this.toShrine.dataset.tipName = name;
+      this.toShrine.setAttribute('aria-label', `Sanctuaire : ${name}`);
+    }
+    const there = `Converser avec ton peuple, lui souffler des idées${state.chronicle.length ? ', lire sa chronique' : ''}.`;
+    if (this.toShrine.dataset.tip !== there) this.toShrine.dataset.tip = there;
     if (!this.shrine.open) {
       // Nothing said while away is read aloud on the way back in.
       this.spoken = state.chat[state.chat.length - 1]?.id ?? 0;
@@ -777,27 +877,24 @@ export class Hud {
   }
 
   update(state: GameState, mind: Mind, speed: number): void {
+    // A people that knows nothing yet has only one thing to look at: what it can be taught.
+    if (this.state !== state) this.sheet(!knows(state, 'forage'));
     this.state = state;
     this.updatePerson(state);
-    const cap = stockCap(state);
-    const n = (v: number): number => Math.floor(v);
-    this.set(
-      this.resources,
-      [
-        `<span class="chip" title="Nourriture">🍓 ${n(state.stock.food)}<small class="cap">/${cap}</small></span>`,
-        `<span class="chip" title="Bois">🪵 ${n(state.stock.wood)}</span>`,
-        `<span class="chip" title="Pierre">🪨 ${n(state.stock.stone)}</span>`,
-        `<span class="chip" title="Humeur du village">${averageMood(state) > 60 ? '😊' : averageMood(state) > 40 ? '😐' : '😢'} ${n(averageMood(state))}</span>`,
-        // Full means wasted: say so, since nothing else tells a player who is only watching.
-        state.inspiration >= MAX_INSPIRATION - 0.5
-          ? `<span class="chip full" title="Ton inspiration déborde : tout ce qui vient en plus est perdu. Enseigne-leur quelque chose, offre un outil ou souffle une idée.">✨ ${n(state.inspiration)} <small>pleine !</small></span>`
-          : `<span class="chip" title="Ton inspiration : elle sert à enseigner et à offrir. Le premier câlin du jour à chaque colon en donne aussi.">✨ ${n(state.inspiration)} <small class="rate">+${(inspirationRate(state) * 60).toFixed(0)}/min</small></span>`,
-      ].join(''),
-    );
+    this.herald.next();
+    this.stores.update(state);
+    // What cannot be bought yet fills up on its button as the inspiration comes (hud.css).
+    this.teachable.style.setProperty('--purse', String(Math.floor(state.inspiration)));
+    const purse = String(Math.floor(state.inspiration));
+    const badge = this.toTeach.querySelector('.badge')!;
+    if (badge.textContent !== purse) badge.textContent = purse;
     // How many they really are, and what kind of place that makes; the card under it tells the rest.
     const rank = rankDef(state.rank);
-    this.set(this.popChip, `👥 ${formatPop(population(state))} <small>${rank.emoji}<span class="wide"> ${escapeHtml(rank.name)}</span></small>`);
-    const about = `${formatPop(population(state))} habitants : ${rank.a}`;
+    const count = formatPop(population(state));
+    this.set(this.popCount, `${escapeHtml(capitalize(rank.name))} de <b>${count}</b><span class="wide"> habitants</span>`);
+    const people = state.people?.name ?? 'Petit Peuple';
+    this.set(this.brand, escapeHtml(people));
+    const about = `${people}, ${count} habitants : ${rank.a}`;
     if (this.popChip.getAttribute('aria-label') !== about) this.popChip.setAttribute('aria-label', about);
     this.set(this.rankCard, rankHtml(state));
     // The map is offered once there is a world to look at: something seen beyond their island, or people on the road.
@@ -816,105 +913,109 @@ export class Hud {
       else this.updateAtlas(state);
     }
     this.updateKnowledge(state);
-    this.set(this.brand, escapeHtml(state.people?.name ?? 'Petit Peuple'));
-    // A long name is cut with an ellipsis: the whole of it stays one hover away.
-    const title = state.people ? `${state.people.name} : le nom que ton peuple s’est donné` : 'Petit Peuple';
-    if (this.brand.title !== title) this.brand.title = title;
     this.updateShrine(state);
-    const hint = knows(state, 'forage') ? 'Parle à ton peuple…' : 'Parle à ton peuple… « Cueillez les baies des buissons »';
+    const hint = knows(state, 'forage') ? 'Parle à ton peuple…' : 'Dis-leur : « Cueillez les baies »';
     if (this.input.placeholder !== hint) this.input.placeholder = hint;
     // A mark goes around the dial with the sun, in steps small enough to look smooth and large enough to redraw rarely.
     const turn = 180 + Math.round(dayPhase(state) * 90) * 4;
+    const season = seasonOf(state);
     this.set(
       this.clock,
-      `<span class="dial" style="--turn:${turn}deg" aria-hidden="true">${isNight(state) ? '🌙' : SEASONS[seasonOf(state)].emoji}</span>${SEASONS[seasonOf(state)].name} <small>Jour ${dayNumber(state)}</small>`,
+      `<span class="dial" style="--turn:${turn}deg" aria-hidden="true">${isNight(state) ? '🌙' : SEASONS[season].emoji}</span><span class="clock-season">${SEASONS[season].name}</span> <small><span class="clock-day">Jour </span>${dayNumber(state)}</small>`,
     );
-    for (const button of this.speedBox.querySelectorAll('button')) {
-      button.classList.toggle('on', Number(button.dataset.speed) === speed);
+    const left = Math.ceil((1 - seasonProgress(state)) * SEASON_DAYS);
+    const coming = SEASONS[SEASON_IDS[(SEASON_IDS.indexOf(season) + 1) % SEASON_IDS.length]!].name.toLowerCase();
+    const age = HISTORY_AGES[Math.max(0, state.era)];
+    const tell = `${isNight(state) ? 'La nuit est tombée' : 'Il fait jour'}. ${capitalize(coming)} dans ${left > 1 ? `${left} jours` : 'moins d’un jour'}.${age ? ` ${capitalize(age.name)}.` : ''}`;
+    if (this.clock.dataset.tip !== tell) {
+      this.clock.dataset.tip = tell;
+      this.clock.dataset.tipName = `${SEASONS[season].name}, an ${yearNumber(state)}`;
     }
+    this.showSpeed(speed);
 
     this.set(
       this.prayers,
       state.prayers
-        .map((p) => `<div class="prayer">🙏 « ${escapeHtml(p.text)} »<em>${escapeHtml(p.hint)}</em></div>`)
+        .map((p) => `<div class="prayer">🙏<p>« ${escapeHtml(p.text)} »<em>${escapeHtml(p.hint)}</em></p></div>`)
         .join(''),
     );
 
-    const current = state.research.id;
-    const quest = state.quest;
-    const bar = (done: number, cost: number): string =>
-      `<span class="bar"><i style="width:${Math.min(100, (done / cost) * 100).toFixed(0)}%"></i></span>`;
-    // What they seek leads to its place in the tree: a real button, and only while there is something to find there.
-    const seek = (name: string, html: string): string =>
-      `<button type="button" class="link" data-know-open="${escapeHtml(name)}" title="Voir cette recherche dans l’arbre des savoirs">${html}</button>`;
     // This block is rewritten as they progress: the keyboard must not lose its place for that.
     const held = this.research.contains(document.activeElement) && !!document.activeElement?.hasAttribute('data-know-open');
-    this.set(
-      this.research,
-      (current
-        ? seek(
-            skillName(state, current),
-            `💡 ${state.research.by === 'llm' ? 'Ils ont choisi de chercher' : 'Ils réfléchissent à'} : <strong>${skillLook(state, current).emoji} ${escapeHtml(skillName(state, current))}</strong>${
-              state.research.why ? `<br><small>${escapeHtml(state.research.why)}</small>` : ''
-            }${bar(state.research.progress, researchGoal(state))}`,
-          )
-        : needsResearch(state)
-          ? '💭 Ils se demandent quoi faire maintenant…'
-        : quest
-          ? seek(
-              quest.name,
-              `${QUEST_LEADS[quest.kind ?? 'invention']} <strong>${escapeHtml(quest.name)}</strong><br><small>${escapeHtml(quest.desc)}${
-                quest.kind === 'colony' ? '' : ` · ${EFFECT_LABELS[quest.effect]}`
-              }</small>${bar(quest.progress, quest.cost)}`,
-            )
-          : '💭 Ils cherchent leur propre voie…') + historyHtml(state),
-    );
+    this.set(this.research, seekHtml(state) + affairsHtml(state));
     if (held) this.research.querySelector<HTMLElement>('[data-know-open]')?.focus();
 
     this.set(this.teachable, this.teachableHtml(state));
     syncKnowledgeMap(state);
 
-    this.set(
-      this.journal,
-      state.log
-        .slice(-7)
-        .map((e) => {
-          // A line that names something they learnt, made or reached opens its explanation.
-          const more = !!topicOf(state, e.text);
-          return journalLine(
-            e,
-            `${state.time - e.time > 45 ? 'old' : ''}${more ? ' more' : ''}`.trim(),
-            more ? `role="button" tabindex="0" title="Cliquer pour savoir ce que c’est" data-text="${escapeHtml(e.text)}"` : '',
-          );
-        })
-        .join('') + (this.hearing ? typing(this.hearing) : ''),
-    );
-
+    this.updateJournal(state);
     this.updateMind(mind);
   }
 
+  private showSpeed(speed: number): void {
+    for (const button of this.speedBox.querySelectorAll('button')) button.classList.toggle('on', Number(button.dataset.speed) === speed);
+    // Where only one of them shows, it does more than its name says.
+    if (narrow()) this.speedBox.setAttribute('aria-description', 'Un appui passe à la vitesse suivante');
+    else this.speedBox.removeAttribute('aria-description');
+  }
+
+  private updateJournal(state: GameState): void {
+    const open = this.talk.classList.contains('open');
+    const atEnd = this.journal.scrollHeight - this.journal.scrollTop - this.journal.clientHeight < 24;
+    let day = 0;
+    // Left folded, it says what is new and then makes way for the island: nothing is lost, the scroll beside the field has it all.
+    const shown = open ? state.log : state.log.slice(-6).filter((e) => state.time - e.time < NEWS_LIFE);
+    const lines = shown.flatMap((e) => {
+      // A line that names something they learnt, made or reached opens its explanation.
+      const more = !!topicOf(state, e.text);
+      const line = journalLine(e, more ? 'more' : '', `data-entry="${e.id}"${more ? ` role="button" tabindex="0" title="Cliquer pour savoir ce que c’est" data-text="${escapeHtml(e.text)}"` : ''}`);
+      const its = dayOf(e.time);
+      if (!open || its === day) return [line];
+      day = its;
+      return [`<p class="journal-day">${SEASONS[seasonOf(e)].name}, jour ${its}</p>`, line];
+    });
+    if (this.hearing) lines.push(typing(this.hearing));
+    this.lines = relay(this.journal, this.lines, lines);
+    const old = new Set(open ? [] : shown.filter((e) => state.time - e.time > NEWS_LIFE / 3).map((e) => String(e.id)));
+    for (const node of this.journal.children) node.classList.toggle('old', old.has((node as HTMLElement).dataset.entry ?? ''));
+    if (open && atEnd) this.journal.scrollTop = this.journal.scrollHeight;
+  }
+
+  private offerHtml(state: GameState, o: Offer): string {
+    const key = /"(\w+)"/.exec(o.act)?.[1] ?? '';
+    const open = !!o.story && this.unfolded.has(key);
+    const poor = state.inspiration + 1e-9 < o.cost;
+    return [
+      `<article class="offer"><span class="art${o.tone ? ` ${o.tone}` : ''}" aria-hidden="true">${o.emoji}</span>`,
+      `<h3>${o.name}${o.tag ?? ''}</h3><p>${o.desc}</p>`,
+      '<div class="offer-foot">',
+      o.story ? `<button type="button" class="fold" data-fold="${key}" aria-expanded="${open}" aria-label="${o.name}, dans l’histoire">Dans l’histoire</button>` : '',
+      `<button type="button" class="buy" ${o.act} style="--price:${Math.max(1, o.cost)}"${poor ? ' disabled' : ''} aria-label="${o.verb} : ${o.name}, ${o.cost ? `${o.cost} d’inspiration` : 'offert'}">${o.verb}<span class="price">${o.cost ? `${o.cost} ✨` : 'offert'}</span></button>`,
+      '</div>',
+      open ? `<p class="fact">${o.story}</p>` : '',
+      '</article>',
+    ].join('');
+  }
+
   private teachableHtml(state: GameState): string {
-    const can = (cost: number): string => (state.inspiration + 1e-9 >= cost ? '' : ' disabled');
-    const price = (cost: number): string => (cost > 0 ? `${cost} ✨` : 'offert');
-    const cards: string[] = [];
-    const locked: string[] = [];
+    const lessons: string[] = [];
+    const gifts: string[] = [];
+    const later: string[] = [];
     let hidden = 0;
 
     // Once their mind grows its own tree, the catalogue keeps its names to itself: only their own discoveries are offered.
     const own = ownTree(state);
-    const lesson = lessonCost(state);
+    const cost = lessonCost(state);
     for (const id of SKILL_IDS) {
       const def = SKILLS[id];
       const status = skillStatus(state, id);
       if (status === 'known') continue;
       const trail = status === 'available' ? trailFor(state, id) : undefined;
+      const sought = state.research.id === id;
+      const seeking = '<span class="tag alone" data-tip="Ils finiront par le trouver seuls. L’enseigner leur fait gagner du temps.">ils cherchent</span>';
       if (trail) {
-        const tag = `<span class="tag alone" title="Une découverte qu’ils ont entrevue d’eux-mêmes. L’enseigner leur fait gagner du temps.">${state.research.id === id ? 'ils cherchent' : 'leur piste'}</span>`;
-        cards.push(
-          `<div class="card">${cardHead(trail.emoji, escapeHtml(trail.name), tag, 'wonder')}<p>${escapeHtml(trail.desc)}</p>
-           <p class="fact">${leverTag(id)}</p>
-           <button data-teach="${id}"${can(lesson)}>Enseigner · ${price(lesson)}</button></div>`,
-        );
+        const tag = sought ? seeking : '<span class="tag alone" data-tip="Une découverte qu’ils ont entrevue d’eux-mêmes. L’enseigner leur fait gagner du temps.">leur piste</span>';
+        lessons.push(this.offerHtml(state, { act: `data-teach="${id}"`, emoji: trail.emoji, name: escapeHtml(trail.name), desc: `${escapeHtml(trail.desc)} <small>${leverTag(id)}</small>`, tone: 'wonder', tag, verb: 'Enseigner', cost }));
         continue;
       }
       if (own) {
@@ -922,44 +1023,30 @@ export class Hud {
         continue;
       }
       if (status === 'available') {
-        const tag = `<span class="tag alone" title="Ils finiront par le trouver seuls. L’enseigner leur fait gagner du temps.">${state.research.id === id ? 'ils cherchent' : 'ils y viendront'}</span>`;
-        cards.push(
-          `<div class="card">${cardHead(def.emoji, def.name, tag)}<p>${escapeHtml(def.desc)}</p>
-           <p class="fact">${leverTag(id)}<br><strong>${ERAS[def.era]} · ${escapeHtml(def.date)}</strong><br>${escapeHtml(def.fact)}${sourceLink(id)}</p>
-           <button data-teach="${id}"${can(lesson)}>Enseigner · ${price(lesson)}</button></div>`,
-        );
+        const story = `<strong>${ERAS[def.era]} · ${escapeHtml(def.date)}</strong><br>${escapeHtml(def.fact)}${sourceLink(id)}<small>${leverTag(id)}</small>`;
+        lessons.push(this.offerHtml(state, { act: `data-teach="${id}"`, emoji: def.emoji, name: def.name, desc: escapeHtml(def.desc), tag: sought ? seeking : '', story, verb: 'Enseigner', cost }));
         continue;
       }
       // Show only the next step: further knowledge stays a mystery.
       const missing = missingFor(state, def.requires);
-      if (missing.every((m) => skillStatus(state, m) === 'available')) {
-        locked.push(
-          `<div class="card locked">${cardHead('🔒', def.name)}<p>Il leur faut d’abord : ${missing.map((m) => SKILLS[m].name).join(', ')}.</p></div>`,
-        );
-      } else {
-        hidden++;
-      }
+      if (missing.every((m) => skillStatus(state, m) === 'available')) later.push(`<li>🔒 <span><b>${def.name}</b> après ${missing.map((m) => SKILLS[m].name.toLowerCase()).join(' et ')}</span></li>`);
+      else hidden++;
     }
     for (const id of TOOL_IDS) {
       const def = TOOLS[id];
       if (hasTool(state, id) || missingFor(state, def.requires).length) continue;
-      cards.push(
-        `<div class="card">${cardHead(def.emoji, def.name, '<span class="tag">cadeau</span>', 'gift')}<p>${escapeHtml(def.desc)}</p>
-         <button data-gift="${id}"${can(def.inspirationCost)}>Offrir · ${price(def.inspirationCost)}</button></div>`,
-      );
+      gifts.push(this.offerHtml(state, { act: `data-gift="${id}"`, emoji: def.emoji, name: def.name, desc: escapeHtml(def.desc), tone: 'gift', verb: 'Offrir', cost: def.inspirationCost }));
     }
     if (knows(state, 'forage')) {
-      cards.push(
-        `<div class="card">${cardHead('🍞', 'Manne', '<span class="tag">miracle</span>', 'gift')}<p>${MANNA.food} rations tombent du ciel, pour les jours de disette.</p>
-         <button data-manna="1"${can(MANNA.inspirationCost)}>Faire pleuvoir · ${price(MANNA.inspirationCost)}</button></div>`,
-      );
+      gifts.push(this.offerHtml(state, { act: 'data-manna="1"', emoji: '🍞', name: 'Manne', desc: `${MANNA.food} rations tombent du ciel, pour les jours de disette.`, tone: 'gift', verb: 'Faire pleuvoir', cost: MANNA.inspirationCost }));
     }
-    const more = own
-      ? '<div class="empty">D’autres découvertes leur viendront, à mesure qu’ils les entreverront.</div>'
-      : hidden
-        ? `<div class="empty">… et ${hidden} savoir${hidden > 1 ? 's' : ''} encore mystérieux.</div>`
-        : '';
-    return cards.join('') + locked.join('') + more;
+    const more = own ? 'D’autres découvertes leur viendront, à mesure qu’ils les entreverront.' : hidden ? `… et ${hidden} savoir${hidden > 1 ? 's' : ''} encore mystérieux.` : '';
+    return [
+      lessons.length ? `<h2>À leur enseigner</h2>${lessons.join('')}` : '',
+      gifts.length ? `<h2>À leur offrir</h2>${gifts.join('')}` : '',
+      later.length ? `<h2>Plus tard</h2><ul class="later">${later.join('')}</ul>` : '',
+      more ? `<p class="empty">${more}</p>` : '',
+    ].join('');
   }
 
   private providersHtml(mind: Mind, selected: string | null): string {
@@ -1025,10 +1112,10 @@ export class Hud {
     const stalled = this.homeDialog.open || (mind.model && !mind.capped)
       ? ''
       : conn && mind.capped
-        ? '<strong>⏸ Limite du jour atteinte</strong><span>Ton peuple a pensé autant que tu le permets aujourd’hui. Le monde attend demain ; pour reprendre tout de suite, relève la limite dans Accueil › Paramètres › Consommation.</span>'
+        ? '<strong>⏸ Limite du jour atteinte</strong><span>Ton peuple a pensé autant que tu le permets aujourd’hui. Le monde attend demain ; pour reprendre tout de suite, relève la limite dans Menu › Paramètres › Consommation.</span>'
         : conn
           ? '<strong>⏸ L’esprit de ton peuple s’éveille…</strong><span>Le monde reprend dès qu’il répond.</span>'
-          : `<strong>⏸ ${mind.choice ? `${escapeHtml(providerName(mind.choice))} ne répond plus` : 'Aucun assistant'}</strong><span>Ton peuple ne vit pas sans son esprit : le monde attend son retour. Tu peux en choisir un autre dans Accueil › Paramètres.</span>`;
+          : `<strong>⏸ ${mind.choice ? `${escapeHtml(providerName(mind.choice))} ne répond plus` : 'Aucun assistant'}</strong><span>Ton peuple ne vit pas sans son esprit : le monde attend son retour. Tu peux en choisir un autre dans Menu › Paramètres.</span>`;
     this.mindWait.hidden = !stalled;
     this.set(this.mindWait, stalled);
     if (!this.homeDialog.open) return;
@@ -1063,15 +1150,42 @@ export class Hud {
   }
 }
 
+/** How long a line stays over the map, in the village's own time: about two minutes at an ordinary pace. */
+const NEWS_LIFE = 120;
 const VOICE_KEY = 'petit-peuple-voice';
 
-/** How the direction they pursue is introduced, by what it will become. */
+/** What is said of the direction they pursue, by what it will become. */
 const QUEST_LEADS = {
-  invention: '🧭 Leur propre voie :',
-  building: '📐 Ils dessinent les plans de :',
-  custom: '🌿 Une coutume se dessine :',
-  colony: '🏘️ Ils rêvent d’un second village :',
+  invention: 'Leur propre voie',
+  building: 'Ils en dessinent les plans',
+  custom: 'Une coutume se dessine',
+  colony: 'Ils rêvent d’un nouveau village',
 } as const;
+
+/** What they are looking for right now, and how far along they are. It leads to its place in the tree: a real button, and only while there is something to find there. */
+function seekHtml(state: GameState): string {
+  const seek = (emoji: string, name: string, lead: string, why: string, share: number): string => {
+    const done = Math.max(0, Math.min(100, Math.floor(share * 100)));
+    return [
+      `<button type="button" class="seeking" data-know-open="${escapeHtml(name)}" title="Voir cette recherche dans l’arbre des savoirs">`,
+      `<span class="art wonder" aria-hidden="true">${emoji}</span><strong>${escapeHtml(name)}</strong><span class="lead">${lead}</span><b class="done">${done} %</b>`,
+      `<span class="bar" aria-hidden="true"><i style="width:${done}%"></i></span></button>`,
+      why ? `<p class="why">${why}</p>` : '',
+    ].join('');
+  };
+  const current = state.research.id;
+  if (current) {
+    const look = skillLook(state, current);
+    return seek(look.emoji, look.name, state.research.by === 'llm' ? 'Ils ont choisi de le chercher' : 'Ils y réfléchissent', escapeHtml(state.research.why ?? ''), state.research.progress / researchGoal(state));
+  }
+  const quest = state.quest;
+  if (quest && !needsResearch(state)) {
+    const kind = quest.kind ?? 'invention';
+    const emoji = kind === 'building' ? (quest.shape ? MONUMENTS[quest.shape].emoji : '📐') : kind === 'custom' ? '🌿' : kind === 'colony' ? '🏘️' : quest.axis ? AXIS_DEFS[quest.axis].emoji : '💡';
+    return seek(emoji, quest.name, QUEST_LEADS[kind], `${escapeHtml(quest.desc)}${kind === 'colony' ? '' : ` <b>${escapeHtml(capitalize(EFFECT_LABELS[quest.effect]))}.</b>`}`, quest.progress / quest.cost);
+  }
+  return `<div class="seeking idle"><span class="art" aria-hidden="true">💭</span><strong>${needsResearch(state) ? 'Ils se demandent quoi faire' : 'Ils cherchent leur propre voie'}</strong><span class="lead">Ils choisiront bientôt</span></div>`;
+}
 
 /** The card shown when the pointer is on a building of their own. Everything from the state is escaped. */
 export function monumentTip(b: Building): string | null {
@@ -1094,52 +1208,44 @@ export function colonyTip(state: GameState): string | null {
   );
 }
 
-/** What their history is made of right now, under the direction they pursue: their age, their sites, the daughter village. */
-function historyHtml(state: GameState): string {
-  const parts: string[] = [];
+/** What else is under way: what they build, those who leave, the villages born from this one. One line each. */
+function affairsHtml(state: GameState): string {
+  const rows: string[] = [];
+  const row = (emoji: string, html: string, map = ''): void => {
+    const inside = `<span class="affair-ico" aria-hidden="true">${emoji}</span><span>${html}</span>`;
+    rows.push(`<li>${map ? `<button type="button" class="link" data-map title="${map}">${inside}</button>` : inside}</li>`);
+  };
   const stock = (have: number, need: number, glyph: string): string => `${Math.min(Math.floor(have), need)}/${need} ${glyph}`;
   for (const b of monuments(state)) {
     if (b.progress >= 1 || !b.monument) continue;
-    parts.push(`🏗️ ${b.damaged ? 'En réparation' : 'En chantier'} : <strong>${escapeHtml(b.monument.name)}</strong> · ${Math.floor(b.progress * 100)} %`);
+    row('🏗️', `<strong>${escapeHtml(b.monument.name)}</strong><small>${b.damaged ? 'En réparation' : 'En chantier'}, ${Math.floor(b.progress * 100)} %</small>`);
   }
   state.works.forEach((w, i) => {
     const cost = monumentCost(state, w.shape);
-    parts.push(
-      `📐 À bâtir : <strong>${escapeHtml(w.name)}</strong> <small>(${escapeHtml(MONUMENTS[w.shape].label.toLowerCase())})</small>${
-        i === 0 ? `<br><small>Ils réunissent ${stock(state.stock.wood, cost.wood, '🪵')} et ${stock(state.stock.stone, cost.stone, '🪨')}</small>` : ''
-      }`,
-    );
+    row(MONUMENTS[w.shape].emoji, `<strong>${escapeHtml(w.name)}</strong><small>${i === 0 ? `À bâtir : ${stock(state.stock.wood, cost.wood, '🪵')} et ${stock(state.stock.stone, cost.stone, '🪨')}` : 'À bâtir ensuite'}</small>`);
   });
   if (state.expedition) {
-    parts.push(
-      `🎒 Départ décidé${state.expedition.name ? ` pour <strong>${escapeHtml(state.expedition.name)}</strong>` : ' : des pionniers se préparent'}${state.expedition.blessed ? ' ✨' : ''}<br><small>Ils attendent un beau matin et des paniers pleins.</small>`,
-    );
+    row('🎒', `<strong>${state.expedition.name ? `Départ pour ${escapeHtml(state.expedition.name)}` : 'Des pionniers se préparent'}</strong>${state.expedition.blessed ? ' ✨' : ''}<small>Ils attendent un beau matin et des paniers pleins</small>`);
   }
   const c = localDaughter(state);
-  if (c) {
-    parts.push(`🏘️ <strong>${escapeHtml(c.name)}</strong> · ${Math.floor(c.pop)} habitants<br><small>${SPECIALITIES[c.speciality].emoji} ${escapeHtml(capitalize(SPECIALITIES[c.speciality].label))}</small>`);
-  }
+  if (c) row(SPECIALITIES[c.speciality].emoji, `<strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(capitalize(SPECIALITIES[c.speciality].label))}, ${Math.floor(c.pop)} habitants</small>`);
   // The wider realm in a line, which opens the map. A lone hamlet on the home island is already told above.
   const realm = state.realm;
   const count = realm.settlements.length;
   if (realm.settlements.some((d) => !d.local)) {
-    parts.push(
-      `<button type="button" class="link" data-map title="Ouvrir la carte du monde">🗺️ <strong>${count} ${count > 1 ? 'villages-filles' : 'village-fille'}</strong> · ${formatPop(realmPopulation(state))} âmes</button>`,
-    );
+    row('🏘️', `<strong>${count} ${count > 1 ? 'villages-filles' : 'village-fille'}</strong><small>${formatPop(realmPopulation(state))} âmes en tout</small>`, 'Ouvrir la carte du monde');
   }
   if (realm.parties.length) {
     const road = realm.parties.length;
     const heads = realm.parties.reduce((n, p) => n + p.size, 0);
     const own = realm.parties.find((p) => p.from === 0);
-    parts.push(
-      `<button type="button" class="link" data-map title="Les suivre sur la carte du monde">🎒 <strong>${road > 1 ? `${road} groupes de pionniers` : 'Des pionniers'}</strong> en route · ${formatPop(heads)} ${heads > 1 ? 'personnes' : 'personne'}</button>${
-        own ? `<small>Ceux du village vont ${escapeHtml(SITES[siteOf(state, own.to).kind].toward)}${own.blessed ? ' ✨' : ''}.</small>` : ''
-      }`,
+    row(
+      '🥾',
+      `<strong>${road > 1 ? `${road} groupes de pionniers` : 'Des pionniers'} en route</strong>${own?.blessed ? ' ✨' : ''}<small>${formatPop(heads)} ${heads > 1 ? 'personnes' : 'personne'}${own ? `, ceux du village vont ${escapeHtml(SITES[siteOf(state, own.to).kind].toward)}` : ''}</small>`,
+      'Les suivre sur la carte du monde',
     );
   }
-  const age = HISTORY_AGES[Math.max(0, state.era)];
-  if (age) parts.push(`<small>📜 ${escapeHtml(capitalize(age.name))}</small>`);
-  return parts.map((p) => `<div class="site">${p}</div>`).join('');
+  return rows.length ? `<ul class="affairs">${rows.join('')}</ul>` : '';
 }
 
 /** The card under the population chip: what kind of place this is, what is known of such places, and what the next rank asks for. */
@@ -1149,8 +1255,8 @@ function rankHtml(state: GameState): string {
   const seen = state.settlers.length;
   const beds = housing(state);
   const parts = [
-    `<header><strong>${def.emoji} ${escapeHtml(capitalize(def.name))}</strong><span class="tag">rang ${state.rank + 1} sur ${RANKS.length}</span></header>`,
-    `<p class="now"><strong>${formatPop(pop)} habitant${pop > 1 ? 's' : ''}</strong>${pop > seen ? `, dont ${seen} que tu connais par leur nom` : ''}${
+    `<header><strong>${def.emoji} ${escapeHtml(state.people?.name ?? 'Petit Peuple')}</strong><span class="tag">rang ${state.rank + 1} sur ${RANKS.length}</span></header>`,
+    `<p class="now"><strong>${escapeHtml(capitalize(def.a))} de ${formatPop(pop)} habitant${pop > 1 ? 's' : ''}</strong>${pop > seen ? `, dont ${seen} que tu connais par leur nom` : ''}${
       beds ? `<br>${beds} lit${beds > 1 ? 's' : ''} au village${pop > seen ? ' : chaque toit en abrite bien d’autres' : ''}` : ''
     }</p>`,
     factHtml(def),
@@ -1435,6 +1541,9 @@ interface SpeechListener {
   start(): void;
   stop(): void;
 }
+
+/** A phone held upright, or a window as narrow: see hud.css. */
+const narrow = (): boolean => matchMedia('(max-width: 760px)').matches;
 
 const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 

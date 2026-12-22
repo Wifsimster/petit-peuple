@@ -35,6 +35,8 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 | :-: | :-: |
 | ![Un village en automne](docs/automne.webp) | ![Une ville la nuit](docs/nuit.webp) |
 | **Un monde miniature en 3D** : tourne autour, approche-toi, suis les saisons | **Le jour et la nuit** : chaque fenêtre s'allume |
+| ![L'écran de jeu](docs/jeu.webp) | ![Le peuple sous les nuages](docs/brouillard.webp) |
+| **Tout sous la main** : réserves et tendances, ce que tu peux transmettre, les grands moments annoncés | **Une île à découvrir**, deux êtres et une première prière |
 | ![Le menu](docs/menu.webp) | ![L'introduction](docs/introduction.webp) |
 | **Un vrai menu** (touche Échap) : continuer, nouvelle partie, sauvegarder, paramètres | **Une introduction** courte, puis une visite guidée facultative |
 | ![L'hiver](docs/hiver.webp) | ![La fiche d'un colon](docs/colon.webp) |

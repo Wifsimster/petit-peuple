@@ -26,9 +26,10 @@ import { bless, steer } from './sim/realm';
 import type { GameEvent, GameState, Settler } from './sim/types';
 import { pick } from './sim/world';
 import { Hands } from './ui/hands';
-import { walking, wantsPause } from './ui/keys';
+import { initShortcuts, walking, wantsPause } from './ui/keys';
 import { Hud, colonyTip, monumentTip } from './ui/hud';
 import { startIcons } from './ui/icons';
+import { startTips } from './ui/tips';
 
 const STEP = 1 / 30;
 const CHOICE_KEY = 'petit-peuple-mind';
@@ -47,6 +48,7 @@ const renderer = ((): Renderer => {
   }
 })();
 startIcons();
+startTips();
 const events: GameEvent[] = [];
 /** Every sound of the game. Silent and harmless where the browser has no audio. */
 const sound = new Sound();
@@ -129,6 +131,7 @@ function rebirth(): void {
   mind.setStage(stage);
   renderer.centerOn(state.camp.x, state.camp.y);
   hud.closePerson();
+  hud.hush();
   chatter.clear();
   namer.clear();
 }
@@ -425,6 +428,13 @@ addEventListener('keydown', (e) => {
   speed = speed === 0 ? 1 : 0;
 });
 
+const pace = (multiplier: number) => (): void => {
+  speed = multiplier;
+  sound.ui('click');
+};
+const press = (id: string) => (): void => document.getElementById(id)?.click();
+initShortcuts({ 1: pace(1), 2: pace(2), 3: pace(4), m: press('to-map'), c: press('to-civ'), j: press('to-journal'), h: () => hud.bare() });
+
 // ------------------------------------------------------------- pointer
 
 /** The card for whatever landmark is under the pointer, or null. */
@@ -499,6 +509,7 @@ function frame(now: number): void {
   if (events.length) {
     renderer.emit(events);
     sound.emit(events);
+    hud.tell(events);
     events.length = 0;
   }
   if (playing) {

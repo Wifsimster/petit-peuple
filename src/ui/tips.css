@@ -1,0 +1,12 @@
+#word {
+  position: fixed; inset: auto; margin: 0; z-index: 950; width: max-content; max-width: min(290px, calc(100vw - 16px)); padding: 9px 13px 10px; overflow: visible; pointer-events: none;
+  display: none; grid-template-columns: 1fr auto; align-items: center; gap: 1px 10px;
+  color: #fff6e3; background: #4a3527; border: 0; border-radius: 13px; box-shadow: 0 8px 22px rgba(42, 27, 10, 0.4); font-size: 0.84rem; font-weight: 600; line-height: 1.4;
+}
+#word:popover-open, #word:not([popover]):not([hidden]) { display: grid; animation: word-in 0.14s ease-out; }
+#word strong { font-family: var(--display); font-weight: 600; font-size: 0.98rem; }
+#word strong:empty, #word p:empty { display: none; }
+#word p { grid-column: 1 / -1; margin: 0; color: #f0ddbd; text-wrap: pretty; }
+#word kbd { justify-self: end; min-width: 22px; padding: 1px 6px 2px; border-radius: 6px; background: rgba(255, 246, 227, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 246, 227, 0.32); font-family: var(--display); font-weight: 600; font-size: 0.78rem; text-align: center; }
+@keyframes word-in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { #word { animation: none !important; } }

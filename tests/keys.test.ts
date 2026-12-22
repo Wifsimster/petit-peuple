@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { wantsPause, writing } from '../src/ui/keys';
+import { named, wantsPause, writing } from '../src/ui/keys';
 
 /** An element that answers to its own tag, as far as these rules ask. */
 const on = (tag: string) => ({ matches: (selector: string) => selector.split(', ').includes(tag) });
@@ -21,4 +21,12 @@ it('stops the clock with the space bar from anywhere else', () => {
   expect(wantsPause(key('Space'), on('button'), true)).toBe(false);
   expect(wantsPause(key('KeyS'), on('canvas'), false)).toBe(false);
   expect(wantsPause(key('Space', { ctrlKey: true }), on('canvas'), false)).toBe(false);
+});
+
+it('names a digit by its place and a letter by what is written on it', () => {
+  // On a French keyboard the unshifted « 1 » writes « & », and the key marked M lies elsewhere.
+  expect(named({ code: 'Digit1', key: '&' })).toBe('1');
+  expect(named({ code: 'Numpad3', key: '3' })).toBe('3');
+  expect(named({ code: 'Semicolon', key: 'm' })).toBe('m');
+  expect(named({ code: 'KeyJ', key: 'J' })).toBe('j');
 });

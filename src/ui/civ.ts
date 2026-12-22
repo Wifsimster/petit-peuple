@@ -53,6 +53,7 @@ export function initCivPanel(hooks: CivHooks): void {
     el('div', { className: 'dialog-actions' }, el('span', { className: 'spacer' }), el('button', { type: 'button' as const, textContent: 'Fermer', onclick: () => dialog.close() })),
   );
   dialog.setAttribute('aria-label', 'Civilisation');
+  dialog.dataset.key = 'c';
   document.body.append(dialog);
   const open = new Set<AxisId>();
   let shown = '';
@@ -106,13 +107,15 @@ export function initCivPanel(hooks: CivHooks): void {
     }
   };
 
-  const chip = el('button', { id: 'to-civ', className: 'chip button', type: 'button', title: 'Civilisation : religion, politique, démographie, techniques, sciences, économie, arts, société' });
-  chip.append('🌍', el('span', { className: 'wide', textContent: ' Civilisation' }));
+  const chip = el('button', { id: 'to-civ', className: 'dock-button', type: 'button' });
+  chip.setAttribute('aria-keyshortcuts', 'C');
+  Object.assign(chip.dataset, { tipName: 'Civilisation', tip: 'Le visage de ton peuple : religion, politique, démographie, techniques, sciences, économie, arts, société.', key: 'C' });
+  chip.append('🌍', el('span', { className: 'dock-name', textContent: 'Civilisation' }));
   chip.onclick = () => {
     shown = '';
     render();
     dialog.showModal();
   };
-  (document.getElementById('to-saves') ?? document.getElementById('to-home'))?.before(chip);
+  document.getElementById('to-shrine')?.before(chip);
   setInterval(() => dialog.open && render(), 1000);
 }

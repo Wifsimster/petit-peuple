@@ -1272,6 +1272,13 @@ export function winterNeed(state: GameState): number {
   return Math.ceil((state.settlers.length * HUNGER_RATE * SEASONS.winter.appetite * SEASON_LENGTH) / perMeal);
 }
 
+/** How many days their store would feed them, with the appetite of the season. */
+export function foodDays(state: GameState): number {
+  const perMeal = knows(state, 'cooking') ? 55 : 35;
+  const perDay = (state.settlers.length * HUNGER_RATE * climate(state).appetite * DAY_LENGTH) / perMeal;
+  return perDay > 0 ? state.stock.food / perDay : Infinity;
+}
+
 /**
  * Each stage of growth needs a knowledge they do not have yet: this is
  * where a thriving village stops, and prays for what the creator can teach sooner.

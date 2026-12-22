@@ -123,7 +123,8 @@ export function initUpdate(hooks: UpdateHooks): void {
   let dialog: HTMLDialogElement | null = null;
   let leaving = false;
   const version = document.getElementById('menu-version');
-  const chip = el('button', { id: 'to-update', className: 'chip button', type: 'button', hidden: true, title: 'Une nouvelle version du jeu' });
+  const chip = el('button', { id: 'to-update', className: 'chip button', type: 'button', hidden: true });
+  Object.assign(chip.dataset, { tipName: 'Nouvelle version', tip: 'Voir ce qu’elle apporte, et l’installer quand tu veux.' });
   document.getElementById('to-home')?.before(chip);
 
   const paint = (): void => {

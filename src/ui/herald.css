@@ -1,0 +1,34 @@
+#herald {
+  position: fixed; z-index: 1; top: calc(var(--top-h, 46px) + 28px); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(400px, calc(100vw - 24px));
+  padding: 9px 20px 10px 10px; text-align: left; cursor: pointer; color: var(--ink); background: url('/paper.png'), linear-gradient(180deg, #fffaf0, var(--paper)); border: 1.5px solid var(--edge); border-radius: 18px; box-shadow: var(--rim), var(--lift-high);
+  animation: herald-in 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+#herald.leaving { opacity: 0; transform: translateY(-10px); transition: opacity 0.22s, transform 0.22s; }
+#herald.joy { border-color: var(--gold-deep); background: url('/paper.png'), linear-gradient(180deg, #fff8df, #ffe7a8); }
+#herald.grief { border-color: #b8604a; background: url('/paper.png'), linear-gradient(180deg, #fff1ea, #fbd9cb); }
+#herald:focus-visible { outline: 3px solid color-mix(in srgb, var(--gold) 72%, transparent); outline-offset: 2px; }
+.herald-art { flex: none; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 14px; font-size: 2.2rem; background: radial-gradient(circle at 50% 30%, #f3f8e4, #d5e6bb); }
+.herald-art .ico { width: 50px; height: 50px; filter: drop-shadow(0 2px 1px rgba(60, 60, 20, 0.28)); animation: herald-art 0.6s 0.08s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+#herald.joy .herald-art { background: radial-gradient(circle at 50% 30%, #fffbe9, #f9d778); }
+#herald.grief .herald-art { background: radial-gradient(circle at 50% 30%, #fff4ee, #efb8a4); }
+.herald-words { min-width: 0; }
+.herald-words strong { display: block; font-family: var(--display); font-weight: 600; font-size: 1.22rem; line-height: 1.15; overflow-wrap: anywhere; }
+.herald-words > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; font-size: 0.88rem; line-height: 1.35; font-weight: 600; color: #6b5241; }
+@keyframes herald-in { from { opacity: 0; transform: translateY(-26px) scale(0.94); } }
+@keyframes herald-art { from { transform: scale(0.4) rotate(-14deg); } }
+body:has(#home[open]) #herald { display: none; }
+/* Between the prayers and the side column there is less and less room for it… */
+@media (max-width: 1180px) { #herald { max-width: 336px; } }
+/* …then none: it takes the place of the last lines of the journal, which tell the same thing. */
+@media (max-width: 960px) {
+  #herald { z-index: 0; top: auto; bottom: 68px; left: 12px; translate: none; max-width: min(400px, calc(100vw - 24px)); }
+  body:has(#herald:not([hidden])) #talk:not(.open) #journal { visibility: hidden; }
+  /* The whole journal is being read: the news go above it. */
+  body:has(#talk.open) #herald { top: calc(var(--top-h, 100px) + 16px); bottom: auto; }
+}
+@media (max-width: 760px) {
+  #herald { left: 8px; right: 8px; width: auto; max-width: none; bottom: calc(122px + env(safe-area-inset-bottom)); }
+  /* So does the sheet. */
+  body.sheet #herald { top: calc(var(--top-h, 100px) + 16px); bottom: auto; }
+}
+@media (prefers-reduced-motion: reduce) { #herald, .herald-art .ico { animation: none; } #herald.leaving { transition: none; } }

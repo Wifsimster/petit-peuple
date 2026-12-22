@@ -145,11 +145,16 @@ export function icon(emoji: string): Node {
 
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'OPTION', 'SELECT', 'TITLE']);
 
-/** Puts pictures in place of the emoji of a text. */
+/** In French « : », « ; », « ! », « ? », « % » and the guillemets stay on the line of the word they go with, and a number is never cut in two. */
+export const bound = (words: string): string => words.replace(/ (?=[:;!?%»])|(?<=«) |(?<=\d) (?=\d{3}(?!\d))/g, '\u00a0');
+
+/** Puts pictures in place of the emoji of a text, and keeps its punctuation from falling to the next line. */
 function swap(text: Text): void {
-  const words = text.data;
+  if (!text.parentElement || SKIP.has(text.parentElement.tagName)) return;
+  const words = bound(text.data);
+  if (words !== text.data) text.data = words;
   const found = [...words.matchAll(PATTERN)];
-  if (!found.length || !text.parentElement || SKIP.has(text.parentElement.tagName)) return;
+  if (!found.length) return;
   const out = document.createDocumentFragment();
   let from = 0;
   let any = false;
@@ -175,7 +180,7 @@ function sweep(root: Node): void {
   texts.forEach(swap);
 }
 
-/** From now on, whatever writes an emoji in the page gets a picture instead, before it is ever painted. */
+/** From now on, whatever writes an emoji in the page gets a picture instead, and its words are set as French asks, before any of it is painted. */
 export function startIcons(): void {
   sweep(document.body);
   new MutationObserver((changes) => {

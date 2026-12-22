@@ -18,6 +18,25 @@ export function wantsPause(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'metaKey'
   return e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey && !writing(on) && !(walking && on?.matches?.(PRESSED));
 }
 
+/** The key as one would name it: letters by what is written on them, digits by where they lie (a French keyboard wants Shift for them). */
+export const named = (e: Pick<KeyboardEvent, 'code' | 'key'>): string => /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1] ?? e.key.toLowerCase();
+
+/** One key, one gesture, from anywhere in the village. A dialog that says so in `data-key` closes with the key that opened it. */
+export function initShortcuts(run: Readonly<Record<string, () => void>>): void {
+  addEventListener('keydown', (e) => {
+    if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || writing(e.target as Element | null)) return;
+    const key = named(e);
+    const up = document.querySelector<HTMLDialogElement>('dialog[open]');
+    if (up) {
+      if (up.dataset.key === key) up.close();
+      return;
+    }
+    if (!Object.hasOwn(run, key) || document.getElementById('tour')) return;
+    e.preventDefault();
+    run[key]!();
+  });
+}
+
 let walked = false;
 /** True while the page is being walked with Tab rather than with a pointer. */
 export const walking = (): boolean => walked;

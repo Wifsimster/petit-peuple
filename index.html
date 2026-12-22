@@ -16,34 +16,39 @@
 
     <header id="top">
       <div class="top-group">
-        <strong class="brand" id="brand">Petit Peuple</strong>
-        <!-- How many they really are and what kind of place this is; its card (facts, sources, next rank) opens under it. Kept apart from the other chips, which are rewritten all the time: a link in the card must survive a click. -->
+        <!-- The village's own plate: its name, how many they really are, what kind of place that makes. Its card (facts, sources, next rank) opens under it. -->
         <div id="pop">
-          <button id="pop-chip" class="chip button" type="button" aria-expanded="false" aria-controls="rank-card"></button>
+          <button id="pop-chip" type="button" aria-expanded="false" aria-controls="rank-card"><strong id="brand">Petit Peuple</strong><span id="pop-count"></span></button>
           <div id="rank-card" role="group" aria-label="Le rang de ton peuple"></div>
         </div>
-        <div id="resources" class="chips"></div>
+        <div id="resources"></div>
       </div>
       <div class="top-group end">
       <div id="clock" class="chip"></div>
       <div id="speed" class="segmented" role="group" aria-label="Vitesse du temps">
-        <button data-speed="0" title="Pause (Espace)">II</button>
-        <button data-speed="1">×1</button>
-        <button data-speed="2">×2</button>
-        <button data-speed="4">×4</button>
+        <button type="button" data-speed="0" aria-label="Pause" data-tip="Le monde s’arrête, tu gardes la main." data-tip-name="Pause" data-key="Espace"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.8"/><rect x="14" y="4" width="5" height="16" rx="1.8"/></svg></button>
+        <button type="button" data-speed="1" aria-label="Vitesse normale" data-tip="Le temps du village." data-tip-name="Vitesse normale" data-key="1">×1</button>
+        <button type="button" data-speed="2" aria-label="Deux fois plus vite" data-tip="Les journées passent deux fois plus vite." data-tip-name="Vitesse double" data-key="2">×2</button>
+        <button type="button" data-speed="4" aria-label="Quatre fois plus vite" data-tip="Pour regarder grandir le village." data-tip-name="Vitesse quadruple" data-key="3">×4</button>
       </div>
-      <button id="to-map" class="chip button" type="button" title="Carte du monde : les villages-filles, les pionniers en route, les terres libres" hidden>🗺️<span class="wide"> Carte</span></button>
-      <button id="to-knowledge" class="chip button" type="button" data-know-open aria-keyshortcuts="S" hidden></button>
-      <button id="to-shrine" class="chip button" title="Aller au sanctuaire : converser avec ton peuple, lui souffler des idées" hidden></button>
-      <button id="to-home" class="chip button" title="Enregistrer et revenir à l’accueil (choix de l’esprit, nouveau monde)">☰<span class="wide"> Accueil</span></button>
+      <button id="to-home" class="chip button" type="button" aria-label="Menu" data-tip="Enregistre et ouvre l’accueil : sauvegardes, paramètres, nouveau monde." data-tip-name="Menu" data-key="Échap">☰</button>
       </div>
     </header>
 
-    <aside id="panel">
-      <section id="research"></section>
-      <h2>Ce que tu peux leur transmettre</h2>
-      <div id="teachable" class="cards"></div>
-    </aside>
+    <!-- One column on the right: the purse and what it buys, then the ways out of the village. On a phone they part: a bar of tabs at the bottom, and a sheet above it. -->
+    <div id="side">
+      <aside id="panel" aria-label="Ce que tu peux faire pour eux">
+        <header id="purse"></header>
+        <section id="research"></section>
+        <div id="teachable"></div>
+      </aside>
+      <nav id="dock" aria-label="Aller voir">
+        <button id="to-teach" class="dock-button" type="button" aria-expanded="false" aria-controls="panel">✨<span class="dock-name">Transmettre</span><b class="badge"></b></button>
+        <button id="to-knowledge" class="dock-button" type="button" data-know-open aria-keyshortcuts="S" data-tip-name="Arbre des savoirs" data-key="S" hidden>🌳<span class="dock-name">Savoirs</span><b class="badge"></b></button>
+        <button id="to-shrine" class="dock-button" type="button" hidden></button>
+        <button id="to-map" class="dock-button" type="button" aria-keyshortcuts="M" data-tip="Les villages-filles, les pionniers en route et les terres encore libres." data-tip-name="Carte du monde" data-key="M" hidden>🗺️<span class="dock-name">Carte</span></button>
+      </nav>
+    </div>
 
     <!-- One column on the left: prayers on top, the journal and its input at the bottom, the settler's card in what is left. Stacked, so none can cover another. -->
     <div id="left">
@@ -55,6 +60,7 @@
       <section id="talk">
         <div id="journal" role="log" aria-live="polite" aria-label="Journal du village"></div>
         <form id="say" class="composer" autocomplete="off">
+          <button type="button" id="to-journal" aria-label="Tout le journal" aria-expanded="false" aria-controls="journal" aria-keyshortcuts="J" data-tip="Relire tout ce qui est arrivé ces derniers jours." data-tip-name="Tout le journal" data-key="J">📜</button>
           <textarea id="say-input" rows="1" maxlength="300" placeholder="Parle à ton peuple…" aria-label="Parler à ton peuple" enterkeyhint="send"></textarea>
           <div class="composer-addon">
             <button type="submit" class="composer-send" title="Dire (Entrée)" aria-label="Dire">
@@ -173,7 +179,7 @@
     </dialog>
 
     <!-- The world map: its own canvas, a card for what was clicked on it, and a side panel to guide the pioneers. -->
-    <dialog id="atlas" aria-labelledby="atlas-title">
+    <dialog id="atlas" data-key="m" aria-labelledby="atlas-title">
       <div id="atlas-map">
         <canvas id="atlas-canvas" role="img" aria-label="Carte du monde : la grande terre, les îles, les villages-filles et les pionniers en route"></canvas>
         <p id="atlas-known"></p>

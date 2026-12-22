@@ -15,6 +15,8 @@
   --accent-deep: #b23c19;
   --gold: #eeac33;
   --gold-deep: #b97713;
+  /* What is written on gold: white would be pretty, and unreadable. */
+  --on-gold: #40260a;
   --gold-soft: #fff0c2;
   --green: #4f8a35;
   --green-soft: #e6f2d8;
@@ -51,26 +53,6 @@ h2 { font-size: 1.02rem; color: var(--ink); margin: 14px 2px 8px; }
 }
 .ico.sign { width: 1.05em; height: 1.05em; vertical-align: -0.16em; background: currentColor; mask: center / contain no-repeat; }
 
-/* Two groups that each stay on one line and wrap as wholes: what the village has on the left, the controls on the right.
-   Whatever height that takes is measured (--top-h, see hud.ts) and everything below starts under it: nothing can end up beneath the bar. */
-#top {
-  position: fixed; top: 12px; left: 12px; right: 12px; z-index: 2;
-  display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap;
-  pointer-events: none; transition: opacity 0.35s, transform 0.35s, visibility 0.35s;
-}
-.top-group { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
-.top-group.end { margin-left: auto; justify-content: flex-end; }
-.top-group > * { pointer-events: auto; flex: 0 0 auto; }
-/* A cloth label, stitched all around. Names are theirs (or their LLM's) and can be long: they shrink first, with an ellipsis; the full name is in the title. */
-.brand {
-  position: relative; color: #fff; padding: 8px 15px 9px; border-radius: 13px; font-family: var(--display); font-weight: 600; font-size: 1.05rem; line-height: 1.15;
-  background: linear-gradient(180deg, #ee6a42, #db4c24); box-shadow: 0 2px 0 var(--accent-deep), 0 6px 14px rgba(80, 26, 8, 0.3);
-  outline: 1.5px dashed rgba(255, 238, 222, 0.62); outline-offset: -4.5px; text-shadow: 0 1px 1px rgba(110, 32, 8, 0.45);
-  flex: 0 1 auto; min-width: 3.5em; max-width: 15em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-#to-shrine { flex: 0 1 auto; min-width: 3em; max-width: 14em; }
-.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.chips { display: flex; gap: 8px; min-width: 0; max-width: 100%; }
 
 .chip, .segmented {
   background: linear-gradient(180deg, #fffaf0, var(--paper-2)); border: 1.5px solid var(--edge); border-radius: 13px;
@@ -80,10 +62,7 @@ h2 { font-size: 1.02rem; color: var(--ink); margin: 14px 2px 8px; }
   display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 12px 0 8px;
   font-family: var(--display); font-weight: 600; font-size: 1rem; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-/* What it counts stands a little out of its plate. */
-.chip > .ico { width: 30px; height: 30px; margin: -3px 0 -1px -2px; filter: drop-shadow(0 2px 1px rgba(80, 52, 20, 0.28)); }
 .chip small { color: var(--ink-soft); font-weight: 500; font-size: 0.8rem; }
-.chip small .ico { width: 22px; height: 22px; margin: -2px 2px -2px 0; vertical-align: -6px; }
 .chip.button { cursor: pointer; transition: transform 0.12s, background 0.12s, box-shadow 0.12s; }
 .chip.button:hover { background: linear-gradient(180deg, #fff, #fff3d4); transform: translateY(-1px); }
 .chip.button:active { transform: translateY(1px); box-shadow: var(--rim), 0 1px 0 rgba(112, 78, 38, 0.34); }
@@ -110,74 +89,21 @@ h2 { font-size: 1.02rem; color: var(--ink); margin: 14px 2px 8px; }
 }
 .segmented button + button { border-left: 1.5px solid rgba(160, 122, 70, 0.22); }
 .segmented button:hover { color: var(--ink); background: rgba(255, 255, 255, 0.55); }
-.segmented button.on { background: linear-gradient(180deg, #f6bd4c, #e29b22); color: #fff; text-shadow: 0 1px 1px rgba(120, 70, 0, 0.45); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+.segmented button.on { background: linear-gradient(180deg, #fbc95c, #eca62c); color: var(--on-gold); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
 
-@media (max-width: 1100px) {
-  #to-home .wide, #resources .chip small.rate { display: none; }
-  #to-shrine { max-width: 9.5em; }
-  .brand { max-width: 11em; }
-  .top-group { flex-wrap: wrap; }
-  .chips { flex-wrap: wrap; }
-}
-/* Keep the whole action bar inside one line on standard laptop and desktop
-   widths. Labels are redundant when the icons and tooltips already identify
-   the action, and removing them avoids a clipped last chip. */
-@media (min-width: 761px) and (max-width: 1640px) {
-  #top, .top-group, .chips { gap: 7px; }
-  #to-map .wide, #to-knowledge .wide, #to-civ .wide, #to-home .wide { display: none; }
-  #to-shrine { max-width: 8.5em; }
-  .brand { max-width: 11em; }
-  .chip { padding-right: 9px; font-size: 0.95rem; }
-  .segmented button { padding-inline: 9px; }
-}
-@media (min-width: 761px) and (max-width: 1500px) {
-  #resources .chip small.rate, #resources .chip small.cap, #pop-chip .wide, #to-shrine .cut { display: none; }
-  #to-shrine { padding: 0 8px; }
-}
-@media (min-width: 761px) and (max-width: 1340px) {
-  #top, .top-group, .chips { gap: 5px; }
-  .brand { max-width: 9em; font-size: 0.98rem; padding-inline: 12px; }
-  .chip { padding-inline: 7px; }
-  .segmented button { padding-inline: 7px; }
-}
-
-#left {
-  position: fixed; left: 12px; top: calc(var(--top-h, 38px) + 26px); bottom: 12px; width: min(560px, calc(100vw - 340px));
-  display: flex; flex-direction: column; gap: 8px; pointer-events: none; transition: opacity 0.35s, visibility 0.35s;
-}
-/* When room is short the prayers give way last, the card scrolls, and the journal keeps to a few lines. */
-#prayers { width: min(310px, 100%); display: flex; flex-direction: column; gap: 9px; flex: 0 1 auto; min-height: 0; overflow: hidden; pointer-events: none; }
-#prayers:not(:empty) { padding-bottom: 6px; }
-.prayer {
-  background: linear-gradient(180deg, #fffaf0, #ffeee2); border: 1.5px solid #e2a489; border-radius: 14px;
-  padding: 9px 13px 10px; font-size: 0.9rem; font-weight: 600; line-height: 1.38; box-shadow: var(--rim), var(--lift); animation: pop 0.3s ease-out;
-}
-.prayer em { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 0.8rem; font-weight: 500; }
-@keyframes pop { from { transform: scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* The sheets of paper: what they can be taught on the right, the settler looked at on the left. */
 #panel, #person {
   background: url('/paper.png'), linear-gradient(180deg, #fffaf0, var(--paper) 120px); border: 1.5px solid var(--edge); border-radius: 18px;
   box-shadow: var(--rim), var(--lift-high);
 }
-#panel {
-  position: fixed; top: calc(var(--top-h, 38px) + 26px); right: 12px; width: 304px; max-height: calc(100vh - var(--top-h, 38px) - 38px);
-  padding: 4px 12px 14px; overflow-y: auto; transition: opacity 0.35s, transform 0.35s, visibility 0.35s;
-}
-#panel h2 { display: flex; align-items: center; gap: 9px; }
-#panel h2::after { content: ''; flex: 1; height: 0; border-top: 2px dotted var(--line); }
-#research { margin-top: 9px; background: var(--paper-2); border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 12px; font-size: 0.88rem; line-height: 1.38; }
-#research strong { font-weight: 800; }
-#research small { color: var(--ink-soft); }
 .bar { display: block; height: 10px; background: #e3d0a6; border-radius: 99px; margin-top: 8px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(110, 76, 32, 0.32); }
 .bar > i {
   display: block; height: 100%; border-radius: 99px; transition: width 0.3s; box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), inset 0 -1px 0 rgba(140, 80, 0, 0.18);
   background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.2) 0 7px, transparent 7px 14px), linear-gradient(180deg, #f8c455, #e79f25);
 }
-.cards { display: flex; flex-direction: column; gap: 9px; }
 .card { background: var(--card); border: 1.5px solid var(--line); border-radius: 15px; padding: 10px 11px 11px; font-size: 0.86rem; box-shadow: 0 2px 0 rgba(150, 112, 58, 0.16); }
 .card header { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 600; font-size: 1rem; line-height: 1.18; }
-.card header .name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
 /* The thing itself, in its own small window. */
 .art {
   flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; font-size: 1.7rem;
@@ -187,35 +113,24 @@ h2 { font-size: 1.02rem; color: var(--ink); margin: 14px 2px 8px; }
 .art.gift { background: radial-gradient(circle at 50% 30%, #fff5d8, #f7dc9c); box-shadow: inset 0 0 0 1.5px rgba(196, 140, 40, 0.34), inset 0 -3px 6px rgba(190, 130, 30, 0.18); }
 .art.wonder { background: radial-gradient(circle at 50% 30%, #eaf4fd, #c4def2); box-shadow: inset 0 0 0 1.5px rgba(80, 130, 180, 0.32), inset 0 -3px 6px rgba(60, 110, 160, 0.16); }
 .card p { margin: 7px 0 9px; color: var(--ink-soft); font-size: 0.83rem; line-height: 1.38; }
-.card p.fact { position: relative; background: var(--paper); border-radius: 10px; padding: 7px 10px; font-size: 0.77rem; }
-.card p.fact strong { color: var(--ink); font-weight: 800; }
-.card a.source { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 0.72rem; text-decoration: underline dotted; text-underline-offset: 2px; }
-.card a.source:hover { color: var(--accent); }
 .tag {
   font-family: 'Nunito', sans-serif; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.01em; line-height: 1.3; white-space: nowrap;
   padding: 2px 8px; border-radius: 99px; background: #fde2d6; color: #b23c19;
 }
 .tag.alone { background: var(--green-soft); color: #3f7327; }
-.card.locked { background: none; border-style: dashed; box-shadow: none; opacity: 0.86; }
-.card.locked header { font-size: 0.94rem; color: var(--ink-soft); }
-.card.locked .art { width: 34px; height: 34px; border-radius: 10px; background: var(--paper-2); box-shadow: none; }
-.card.locked .art .ico { width: 22px; height: 22px; filter: grayscale(0.7); opacity: 0.75; }
-.card.locked p { margin-bottom: 0; }
 
 /* A button one wants to press: a lit face on a darker edge, which sinks under the finger. */
-.card button, dialog button {
+dialog button {
   border: 0; border-radius: 12px; padding: 7px 14px 8px; font-family: var(--display); font-weight: 600; font-size: 0.92rem; line-height: 1.2; cursor: pointer;
   color: var(--ink); background: linear-gradient(180deg, #fffaf0, #f3e3bf); box-shadow: inset 0 0 0 1.5px rgba(176, 138, 84, 0.55), inset 0 2.5px 0 rgba(255, 255, 255, 0.8), 0 2.5px 0 #b99a68;
   transition: transform 0.08s, box-shadow 0.08s, filter 0.12s;
 }
-.card button, dialog button.primary, #atlas .primary {
-  color: #fff; text-shadow: 0 1px 1px rgba(120, 66, 0, 0.5);
-  background: linear-gradient(180deg, #f7bd49, #e49a1f); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.42), 0 2.5px 0 var(--gold-deep);
+dialog button.primary, #atlas .primary {
+  color: var(--on-gold); background: linear-gradient(180deg, #fbc95c, #eca62c); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.42), 0 2.5px 0 var(--gold-deep);
 }
-.card button { width: 100%; }
-:is(.card, dialog) button:not(:disabled):hover { filter: brightness(1.045); transform: translateY(-1px); }
-:is(.card, dialog) button:not(:disabled):active { transform: translateY(2px); box-shadow: inset 0 1px 3px rgba(90, 52, 8, 0.35); }
-.card button:disabled, dialog button.primary:disabled, #atlas button:disabled {
+dialog button:not(:disabled):hover { filter: brightness(1.045); transform: translateY(-1px); }
+dialog button:not(:disabled):active { transform: translateY(2px); box-shadow: inset 0 1px 3px rgba(90, 52, 8, 0.35); }
+dialog button.primary:disabled, #atlas button:disabled {
   background: var(--paper-3); color: #97815f; text-shadow: none; cursor: not-allowed; box-shadow: inset 0 0 0 1.5px rgba(176, 138, 84, 0.3);
 }
 /* A picture in gold on gold would be lost: on these faces it is cut out in white. */
@@ -223,9 +138,6 @@ h2 { font-size: 1.02rem; color: var(--ink); margin: 14px 2px 8px; }
 :is(.card button, button.bless):disabled .ico { filter: brightness(0.62) saturate(0.55); opacity: 0.8; }
 .empty { color: var(--ink-soft); font-size: 0.82rem; font-style: italic; }
 
-#talk { flex: 0 0 auto; width: 100%; display: flex; flex-direction: column; gap: 7px; pointer-events: none; }
-#person[hidden] + #talk { margin-top: auto; }
-#left:has(#person:not([hidden])) #journal { max-height: 96px; }
 /* The journal and the field under it are drawn by the chat components: see ui/chat.css. */
 
 /* The card of the selected settler: between the prayers and the journal, in whatever height they leave; it scrolls rather than cover them. */
@@ -281,6 +193,7 @@ dialog {
 }
 dialog[open] { animation: sheet-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(14px) scale(0.975); } }
+@media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
 dialog::backdrop { background: radial-gradient(120% 100% at 50% 40%, rgba(58, 38, 18, 0.26), rgba(34, 22, 12, 0.66)); }
 dialog h1 { margin: 0; font-size: 1.75rem; line-height: 1.12; color: var(--ink); }
 dialog h2 { font-size: 1.25rem; margin: 0 0 8px; }
@@ -313,16 +226,6 @@ dialog button.big { font-size: 1.05rem; padding: 10px 24px 11px; }
 .dialog-actions { display: flex; gap: 9px; margin-top: 18px; align-items: center; }
 dialog button.danger { background: none; box-shadow: none; color: var(--accent-deep); padding-left: 0; }
 
-@media (max-width: 760px) {
-  /* A narrow screen stacks otherwise: the panel becomes a sheet above the input, and the column dissolves into its parts. */
-  #left { display: contents; }
-  #panel { top: auto; height: 34vh; max-height: none; left: 10px; right: 10px; width: auto; bottom: 66px; }
-  #talk { position: fixed; left: 10px; bottom: 10px; width: calc(100vw - 20px); }
-  #journal { display: none; }
-  #prayers { position: fixed; left: 10px; top: calc(var(--top-h, 38px) + 24px); width: calc(100vw - 20px); max-height: calc(66vh - 86px - var(--top-h, 38px)); }
-  #person { position: fixed; left: 10px; top: calc(var(--top-h, 38px) + 24px); width: min(312px, calc(100vw - 20px)); max-height: calc(66vh - 86px - var(--top-h, 38px)); z-index: 1; }
-}
-
 #shrine { width: min(640px, 94vw); }
 .shrine-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
 .shrine-head > button { flex: none; }
@@ -340,7 +243,7 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent-d
 #shrine-tabs { display: inline-flex; margin-top: 12px; box-shadow: none; }
 #shrine-tabs[hidden], #shrine-talk[hidden], #shrine-annals[hidden] { display: none; }
 #shrine-tabs button { background: none; box-shadow: none; border-radius: 0; color: var(--ink); padding: 0 15px; transform: none; }
-#shrine-tabs button.on { background: linear-gradient(180deg, #f6bd4c, #e29b22); color: #fff; }
+#shrine-tabs button.on { background: linear-gradient(180deg, #fbc95c, #eca62c); color: var(--on-gold); }
 .annals {
   margin: 12px 0 0; height: min(58vh, 470px); overflow-y: auto; display: flex; flex-direction: column; gap: 11px;
   background: var(--paper-2); border: 1.5px solid var(--line); border-radius: 16px; padding: 14px 16px; box-shadow: inset 0 2px 6px rgba(110, 76, 32, 0.12);
@@ -366,23 +269,6 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent-d
 #tip strong { display: block; font-family: var(--display); font-weight: 600; font-size: 1rem; overflow-wrap: anywhere; }
 #tip small { display: block; color: var(--ink-soft); font-weight: 700; }
 #tip p { margin: 4px 0 0; overflow-wrap: anywhere; }
-#research .site { margin-top: 8px; padding-top: 7px; border-top: 2px dotted var(--edge); }
-
-.chip.full { border-color: var(--gold-deep); background: linear-gradient(180deg, #fff6d8, #ffe08d); animation: full-pulse 1.6s ease-in-out infinite; }
-@keyframes full-pulse { 50% { box-shadow: var(--rim), 0 0 0 5px rgba(238, 172, 51, 0.42); } }
-@media (prefers-reduced-motion: reduce) { .chip.full { animation: none; } dialog[open] { animation: none; } }
-/* The tree's chip counts what they know, and glows a moment when they learn something. */
-#to-knowledge small { color: var(--ink); font-weight: 600; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
-#to-knowledge.glow { animation: know-glow 1.8s ease-out; }
-@keyframes know-glow { 0%, 55% { border-color: var(--gold); background: #ffe9a6; box-shadow: 0 0 0 5px rgba(238, 172, 51, 0.45); } }
-@media (prefers-reduced-motion: reduce) { #to-knowledge.glow { animation: none; } }
-
-/* How many they really are, and what kind of place that makes. The card opens under the chip: under the pointer, or pinned by a click. */
-#pop { position: relative; }
-#pop-chip small { margin-left: 3px; }
-#rank-card { display: none; position: absolute; top: 100%; left: 0; z-index: 5; width: min(350px, calc(100vw - 20px)); padding-top: 9px; }
-#pop:hover #rank-card, #pop.open #rank-card { display: block; }
-#pop.open #pop-chip { border-color: var(--gold-deep); background: #fff; }
 /* What a card of facts is made of, wherever it shows: under the population chip, on the world map. */
 .info, #atlas-card {
   background: url('/paper.png'), linear-gradient(180deg, #fffaf0, var(--paper) 120px); border: 1.5px solid var(--edge); border-radius: 17px; padding: 12px 14px 14px;
@@ -414,13 +300,6 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent-d
 .card.info { box-shadow: 0 2px 0 rgba(150, 112, 58, 0.16); border-color: var(--line); border-radius: 15px; padding: 10px 12px; background: var(--card); }
 .card.info header { font-size: 0.96rem; }
 .card.info p.fact { margin: 8px 0 0; }
-
-/* A line of the panel that leads somewhere: the realm to the world map, what they seek to its place in the tree. */
-#research button.link {
-  display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 5px; margin: -3px -5px; border-radius: 9px;
-  font-size: inherit; cursor: pointer;
-}
-#research button.link:hover { background: rgba(255, 253, 247, 0.85); }
 
 /* The world map: the canvas takes all the room, the creator's hand over the pioneers stands beside it. */
 #atlas { width: min(1640px, calc(100vw - 20px)); max-width: none; height: calc(100vh - 20px); max-height: none; padding: 0; overflow: hidden; }
@@ -457,9 +336,6 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent-d
 #atlas-card dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 #atlas-card .bar { margin-top: 9px; }
 #atlas-card button.primary { margin-top: 12px; width: 100%; padding: 8px 10px 9px; }
-@media (max-width: 1100px) {
-  #pop-chip .wide, #to-map .wide, #to-knowledge .wide { display: none; }
-}
 @media (max-width: 980px) {
   #atlas[open] { grid-template-columns: minmax(0, 1fr) 256px; }
   #atlas-side { padding: 12px 11px 14px; }
@@ -486,6 +362,6 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent-d
 #mind-wait span { color: var(--ink-soft); font-weight: 600; }
 
 /* While the title screen is up, the world is the picture: everything else steps back. */
-body:has(#home[open]) :is(#top, #panel, #left, #mind-wait) { opacity: 0; visibility: hidden; }
+body:has(#home[open]) :is(#top, #side, #dock, #left, #talk, #mind-wait) { opacity: 0; visibility: hidden; }
 body:has(#home[open]) #top { transform: translateY(-12px); }
-body:has(#home[open]) #panel { transform: translateX(12px); }
+body:has(#home[open]) #side { transform: translateX(12px); }
