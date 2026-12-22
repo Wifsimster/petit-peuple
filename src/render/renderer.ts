@@ -3,9 +3,9 @@ import { ADULT_AGE, dayPhase } from '../sim/sim';
 import { SEASON_IDS, seasonOf } from '../sim/seasons';
 import type { Building, Colony, GameEvent, GameState, Settler } from '../sim/types';
 import { MODELS } from './assets';
-import { Camera } from './camera';
+import { Camera, ZOOM_CLOSE, ZOOM_MIN } from './camera';
 import type { GL } from './engine/gl';
-import { clamp, ease } from './engine/math';
+import { clamp, ease, type Vec3 } from './engine/math';
 import { Stage } from './engine/stage';
 import { Overlay } from './overlay';
 import { loadQuality, Pace, saveQuality, TIERS, type Quality, type Tier } from './quality';
@@ -31,6 +31,13 @@ export class Renderer {
   thinking: number | null = null;
   /** Id of the settler whose card is open: they get a soft ring at their feet. */
   selected: number | null = null;
+  /** Id of someone the eye stays on, wherever they go. A hand that slides the ground lets go of them. */
+  following: number | null = null;
+  private readonly peek: { at: Vec3; much: number } = { at: [0, 0, 0], much: 0 };
+  /** How far above the middle what is looked at stands, in half heights: a sheet may take the bottom of a phone. */
+  lift = 0;
+  /** Times the ground was slid by hand: whoever moves the eye on their own steps aside. */
+  slides = 0;
   /** The world map lies over the village: one frame a second is enough for the rim that still shows. */
   covered = false;
   private missed = 0;
@@ -136,7 +143,37 @@ export class Renderer {
     else this.camera.jump(x, y);
   }
   pan(dxPixels: number, dyPixels: number): void {
+    this.following = null;
+    this.slides++;
     this.camera.pan(dxPixels, dyPixels);
+  }
+  /** Where to end up, without a hand: how close, from which side (by the shorter way round), and how high. `haste` below 1 takes its time. */
+  aim(to: { zoom?: number; yaw?: number; tilt?: number; haste?: number }): void {
+    const { goal } = this.camera;
+    if (to.zoom !== undefined) goal.zoom = clamp(to.zoom, ZOOM_MIN, ZOOM_CLOSE);
+    if (to.yaw !== undefined) goal.yaw += Math.atan2(Math.sin(to.yaw - goal.yaw), Math.cos(to.yaw - goal.yaw));
+    if (to.tilt !== undefined) goal.tilt = to.tilt;
+    if (to.haste !== undefined) this.camera.haste = to.haste;
+  }
+  /** Walks around what is looked at, on its own: not for whoever asked for less movement. */
+  drift(yaw: number): void {
+    if (!this.calm.matches) this.camera.goal.yaw += yaw;
+  }
+  /** Gets there at once: behind a veil, nobody sees the way. */
+  arrive(): void {
+    this.camera.arrive();
+  }
+  /** Where someone stands on the island as they are drawn, beside their neighbour or in front of their door, and which way they look. */
+  standing(id: number): { x: number; y: number; face: number } | null {
+    const at = this.scene.folk.drawn.get(id);
+    return at ? { x: at.x, y: at.z, face: at.yaw } : null;
+  }
+  /** Where someone stands on screen, or null when they are not to be seen. */
+  whereIs(id: number): { x: number; y: number } | null {
+    const at = this.scene.folk.drawn.get(id);
+    if (!at) return null;
+    const { x, y } = this.camera.screen(at.x, at.y + at.tall * 0.5, at.z);
+    return { x, y };
   }
   zoomAt(px: number, py: number, factor: number): void {
     this.camera.zoomAt(px, py, factor);
@@ -149,9 +186,9 @@ export class Renderer {
     this.camera.straighten();
   }
   /** How the view stands, for whoever wants to keep it or show it. */
-  get eye(): { x: number; y: number; zoom: number; yaw: number } {
-    const { x, y, zoom, yaw } = this.camera;
-    return { x, y, zoom, yaw };
+  get eye(): { x: number; y: number; zoom: number; yaw: number; tilt: number } {
+    const { x, y, zoom, yaw, tilt } = this.camera;
+    return { x, y, zoom, yaw, tilt };
   }
 
   // ---------------------------------------------------- the pointer
@@ -303,8 +340,19 @@ export class Renderer {
     const margin = 3;
     camera.limits = { x0: -margin, y0: -margin, x1: state.w - 1 + margin, y1: state.h - 1 + margin };
     if (this.cinematic && !this.calm.matches) camera.goal.yaw += dt * 0.035;
+    if (this.following !== null) {
+      const who = state.settlers.find((s) => s.id === this.following);
+      const at = who && scene.folk.drawn.get(who.id);
+      if (who) camera.glide(at?.x ?? who.x, at?.z ?? who.y);
+      else this.following = null;
+    }
+    // Whoever is followed is never lost behind a roof.
+    const kept = this.following === null ? undefined : scene.folk.drawn.get(this.following);
+    if (kept) this.peek.at = [kept.x, kept.y + kept.tall * 0.5, kept.z];
+    this.peek.much = clamp(this.peek.much + (kept ? dt : -dt) * 2.5, 0, 0.92);
     // The title screen keeps its left side for the menu.
     camera.goal.aside = this.cinematic && innerWidth > 760 ? Math.min(0.3, 300 / innerWidth) : 0;
+    camera.goal.lift = this.lift;
     camera.step(dt, (x, y) => scene.land?.height(x, y) ?? 0, this.calm.matches);
 
     const light = lightAt(phase, { season, rain: this.rain, dry: this.dry, frost: this.frost });
@@ -322,23 +370,26 @@ export class Renderer {
       paved: scene.town?.paved ?? false,
       square: scene.town?.square?.r ?? 0,
       meadow: 0.62,
+      peek: this.peek,
     });
 
     // Above the night: what must stay readable.
-    overlay.begin();
+    overlay.begin(t);
     if (!this.cinematic) {
       const { zoom } = camera;
       for (const z of scene.sleepers) overlay.sleep(camera.screen(z.x, z.y, z.z), z.text, t, z.id, zoom);
       for (const n of scene.names) overlay.place(camera.screen(n.x, n.y, n.z), n.text, 0.95);
       const notion = state.notion?.holders;
+      const near = this.following ?? this.selected;
       for (const s of state.settlers) {
         const d = scene.folk.drawn.get(s.id);
         if (!d) continue;
         const talks = !!s.say || this.thinking === s.id;
         if (!talks && !notion?.includes(s.id)) continue;
         const at = camera.screen(d.x, d.y + d.tall * (s.age < ADULT_AGE ? 1.16 : 1.06), d.z);
-        if (s.say) overlay.bubble(at, s.say.text, Math.min(1, s.say.ttl / 0.4), t);
-        else if (talks) overlay.bubble(at, null, 1, t);
+        const first = s.id === near || (near !== null && s.task.kind === 'life' && s.task.other === near);
+        if (s.say) overlay.bubble(s.id, at, s.say.text, Math.min(1, s.say.ttl / 0.4), first);
+        else if (talks) overlay.bubble(s.id, at, null, 1, first);
         else overlay.idea(at, t, s.id);
       }
     }

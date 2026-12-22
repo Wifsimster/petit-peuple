@@ -71,9 +71,11 @@ export interface Frame {
   square: number;
   /** 0..1: how tall the grass stands. */
   meadow: number;
+  /** Whoever must stay in sight, and how much what stands before them gives way, 0..1. */
+  peek: { at: Vec3; much: number };
 }
 
-const GLOBAL_FLOATS = 104;
+const GLOBAL_FLOATS = 108;
 const GRASS_CHUNK = 6;
 export const NOISE = 256;
 const LIGHTS = 512;
@@ -529,6 +531,7 @@ export class Stage {
     put(light.shallow, 0);
     put(light.deep, 0);
     put([light.clouds, frame.meadow, frame.camp.x], frame.camp.y);
+    put(frame.peek.at, frame.peek.much);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.globals);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data);
   }

@@ -143,7 +143,7 @@ export const DREAMS: Record<DreamId, DreamDef> = {
   sage: { label: 'Rêve de comprendre', emoji: '📚', desc: 'Se demande pourquoi, pour tout, tout le temps.', goal: 'Voir son peuple apprendre à écrire.', memory: 'A vu ses pensées tenir dans des signes' },
   parent: { label: 'Rêve d’une grande famille', emoji: '👶', desc: 'S’imagine déjà entouré de petits qui courent partout.', goal: 'Avoir un enfant.', memory: 'Sa maison est pleine de rires d’enfant' },
   keeper: { label: 'Rêve de sacré', emoji: '🕯️', desc: 'Sent que le monde est plus grand que ce qu’on en voit.', goal: 'Voir son peuple se donner une croyance.', memory: 'A trouvé les mots pour ce qui le dépasse' },
-  gardener: { label: 'Rêve de terre', emoji: '🌾', desc: 'Aime voir pousser ce qu’on a semé.', goal: 'Vivre des champs ou des buissons.', memory: 'La terre lui a rendu ce qu’on lui a confié' },
+  gardener: { label: 'Rêve de récoltes', emoji: '🌾', desc: 'Aime voir pousser ce qu’on a semé.', goal: 'Vivre des champs ou des buissons.', memory: 'La terre lui a rendu ce qu’on lui a confié' },
   singer: { label: 'Rêve de chansons', emoji: '🎶', desc: 'Fredonne en travaillant, et voudrait que tout le monde reprenne en chœur.', goal: 'Voir le village se raconter des histoires le soir.', memory: 'A chanté devant tout le village réuni' },
   friend: { label: 'Rêve d’être deux', emoji: '🤝', desc: 'Ne veut laisser personne seul, à commencer par soi.', goal: 'Trouver quelqu’un avec qui partager sa vie.', memory: 'N’est plus jamais seul le soir' },
 };

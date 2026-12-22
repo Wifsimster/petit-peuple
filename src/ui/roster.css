@@ -1,0 +1,57 @@
+/* Everyone who lives here: see roster.ts. The sheet stands where someone's card does, and gives way to it. */
+#folk {
+  position: relative; margin-top: auto; flex: 0 5 auto; min-height: 120px; width: min(330px, 100%); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; animation: pop 0.2s ease-out;
+  background: url('/paper.png'), linear-gradient(180deg, #fffaf0, var(--paper) 120px); border: 1.5px solid var(--edge); border-radius: 18px; box-shadow: var(--rim), var(--lift-high);
+}
+#folk[hidden] { display: none; }
+#folk:not([hidden]) ~ #person[hidden] + #talk { margin-top: 0; }
+#left:has(:is(#folk, #person):not([hidden])) #talk:not(.open) #journal > :nth-last-child(n + 3) { display: none; }
+#folk > header { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 11px 9px 15px; border-bottom: 1.5px solid var(--line); }
+#folk > header > div { flex: 1; min-width: 0; }
+#folk h2 { margin: 0; font-size: 1.14rem; line-height: 1.15; }
+#folk-count { margin: 1px 0 0; font-size: 0.77rem; line-height: 1.25; color: var(--ink-soft); }
+#folk-stroll, #person-follow {
+  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px 1px 8px; border: 1.5px solid var(--edge); border-radius: 99px; cursor: pointer; white-space: nowrap;
+  font-family: var(--display); font-weight: 600; font-size: 0.84rem; color: var(--ink); background: linear-gradient(180deg, #fffdf6, #f6e6c2); box-shadow: 0 1.5px 0 #c7a873; transition: filter 0.12s, transform 0.08s;
+}
+:is(#folk-stroll, #person-follow):hover { filter: brightness(1.04); }
+:is(#folk-stroll, #person-follow):active { transform: translateY(1.5px); }
+:is(#folk-stroll, #person-follow) .ico { width: 19px; height: 19px; }
+#folk .round {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; font-size: 0.85rem; cursor: pointer; color: var(--ink-soft);
+  background: rgba(255, 252, 243, 0.86); box-shadow: 0 0 0 1.5px var(--edge), 0 2px 4px rgba(60, 38, 14, 0.2);
+}
+#folk .round:hover { background: #fff; color: var(--accent); }
+#folk :is(button):focus-visible { outline: 3px solid color-mix(in srgb, var(--gold) 72%, transparent); outline-offset: -1px; }
+
+#folk-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 7px 9px; }
+#folk-list h3 { margin: 10px 8px 3px; font-size: 0.83rem; font-weight: 600; line-height: 1.2; color: var(--ink-soft); }
+.soul {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 8px 4px 5px; border: 0; border-radius: 13px; background: none; font: inherit; text-align: left; color: var(--ink); cursor: pointer; transition: background 0.12s;
+}
+.soul:hover { background: rgba(255, 255, 255, 0.8); }
+.soul .portrait { flex: none; width: 42px; height: 42px; border-radius: 12px; overflow: hidden; background: radial-gradient(circle at 50% 24%, #fff6dc, #f4d89c); box-shadow: inset 0 0 0 1.5px rgba(176, 138, 84, 0.34); }
+.soul .portrait img { display: block; width: 100%; height: 100%; }
+.soul-words { flex: 1; min-width: 0; line-height: 1.24; }
+.soul-words strong { font-family: var(--display); font-weight: 600; font-size: 0.97rem; }
+.soul-words em { font-style: normal; font-size: 0.76rem; font-weight: 700; color: var(--ink-soft); }
+/* What they are at: two lines at most, so that the list does not dance while they go about their day. */
+.soul-words small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 0.79rem; line-height: 1.3; font-weight: 600; color: #5d4634; }
+.soul-words small .ico { width: 15px; height: 15px; vertical-align: -0.2em; }
+.soul-sign { flex: none; width: 20px; text-align: center; }
+.soul-sign .ico { width: 19px; height: 19px; }
+
+/* On the card: the eye stays with them, or not. */
+#person-follow { position: absolute; top: 9px; right: 45px; z-index: 1; height: 28px; background: rgba(255, 252, 243, 0.9); box-shadow: 0 2px 4px rgba(60, 38, 14, 0.2); }
+#person-follow[aria-pressed='true'] { background: linear-gradient(180deg, #fbc95c, #eca62c); border-color: var(--gold-deep); color: var(--on-gold); }
+
+@media (max-width: 760px) {
+  /* Both are sheets at the bottom, one hand away; the card leaves room above for whom it is about. */
+  :is(#folk, #person) { position: fixed; z-index: 1; left: 8px; right: 8px; top: auto; bottom: calc(70px + env(safe-area-inset-bottom)); width: auto; margin: 0; }
+  #folk { max-height: min(56vh, 480px); }
+  #person { max-height: min(48vh, 430px); }
+  body:has(:is(#folk, #person):not([hidden])) #talk { visibility: hidden; }
+  body.sheet :is(#folk, #person), body:has(#person:not([hidden])) #prayers { visibility: hidden; }
+  .soul { min-height: 52px; }
+}
+@media (prefers-reduced-motion: reduce) { #folk { animation: none; } }

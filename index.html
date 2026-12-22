@@ -31,6 +31,7 @@
         <button type="button" data-speed="2" aria-label="Deux fois plus vite" data-tip="Les journées passent deux fois plus vite." data-tip-name="Vitesse double" data-key="2">×2</button>
         <button type="button" data-speed="4" aria-label="Quatre fois plus vite" data-tip="Pour regarder grandir le village." data-tip-name="Vitesse quadruple" data-key="3">×4</button>
       </div>
+      <button id="to-stroll" class="chip button" type="button" aria-label="Flâner" aria-keyshortcuts="F" data-tip="L’écran se vide et le regard va de l’un à l’autre, tout seul. À laisser tourner." data-tip-name="Flâner" data-key="F">🔭</button>
       <button id="to-home" class="chip button" type="button" aria-label="Menu" data-tip="Enregistre et ouvre l’accueil : sauvegardes, paramètres, nouveau monde." data-tip-name="Menu" data-key="Échap">☰</button>
       </div>
     </header>
@@ -43,7 +44,8 @@
         <div id="teachable"></div>
       </aside>
       <nav id="dock" aria-label="Aller voir">
-        <button id="to-teach" class="dock-button" type="button" aria-expanded="false" aria-controls="panel">✨<span class="dock-name">Transmettre</span><b class="badge"></b></button>
+        <button id="to-teach" class="dock-button" type="button" aria-expanded="false" aria-controls="panel">✨<span class="dock-name">Enseigner</span><b class="badge"></b></button>
+        <button id="to-folk" class="dock-button" type="button" aria-expanded="false" aria-controls="folk" aria-keyshortcuts="P" data-tip="Tous leurs visages, foyer par foyer, et ce que chacun fait à l’instant." data-tip-name="Habitants" data-key="P">👪<span class="dock-name">Habitants</span><b class="badge"></b></button>
         <button id="to-knowledge" class="dock-button" type="button" data-know-open aria-keyshortcuts="S" data-tip-name="Arbre des savoirs" data-key="S" hidden>🌳<span class="dock-name">Savoirs</span><b class="badge"></b></button>
         <button id="to-shrine" class="dock-button" type="button" hidden></button>
         <button id="to-map" class="dock-button" type="button" aria-keyshortcuts="M" data-tip="Les villages-filles, les pionniers en route et les terres encore libres." data-tip-name="Carte du monde" data-key="M" hidden>🗺️<span class="dock-name">Carte</span></button>
@@ -53,7 +55,16 @@
     <!-- One column on the left: prayers on top, the journal and its input at the bottom, the settler's card in what is left. Stacked, so none can cover another. -->
     <div id="left">
       <aside id="prayers" aria-live="polite"></aside>
+      <aside id="folk" aria-label="Habitants" hidden>
+        <header>
+          <div><h2>Habitants</h2><p id="folk-count"></p></div>
+          <button type="button" id="folk-stroll" title="Le regard va de l’un à l’autre, tout seul (F)">🔭 Flâner</button>
+          <button type="button" id="folk-close" class="round" title="Fermer la liste">✕</button>
+        </header>
+        <div id="folk-list"></div>
+      </aside>
       <aside id="person" aria-label="Fiche de l’habitant" hidden>
+        <button type="button" id="person-follow" aria-pressed="false" title="Garder cette personne à l’écran, où qu’elle aille">👣 Suivre</button>
         <button type="button" id="person-close" title="Fermer la fiche">✕</button>
         <div id="person-head"></div>
         <div id="person-body"></div>

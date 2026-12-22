@@ -208,23 +208,49 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
 | Où | Quoi |
 | --- | --- |
 | En haut à gauche | La **plaque** du village (nom, rang, habitants ; un clic montre le prochain palier) et les **réserves** : la barre dit si elles sont pleines, la flèche ce qui monte ou descend sur une journée |
-| En haut à droite | La saison et le jour, la vitesse, le menu |
+| En haut à droite | La saison et le jour, la vitesse, 🔭 **Flâner**, le menu |
 | À droite | L'**inspiration**, puis tout ce qu'elle achète. « Dans l'histoire » déplie le récit et la source d'un savoir |
-| En bas à droite | Le **quai** : Savoirs, Civilisation, Sanctuaire, Carte |
-| À gauche | Leurs prières, la fiche du colon choisi, les dernières lignes du **journal** (elles s'effacent au bout de deux minutes) et le champ pour leur parler |
+| En bas à droite | Le **quai** : Habitants, Savoirs, Civilisation, Sanctuaire, Carte |
+| À gauche | Leurs prières, la liste des **habitants** ou la fiche de l'un d'eux, les dernières lignes du **journal** (elles s'effacent au bout de deux minutes) et le champ pour leur parler |
 | Au centre, un instant | Les **grands moments** : savoir acquis, rang franchi, village fondé, malheur. Un clic en dit plus |
 
 | Touche | Effet |
 | --- | --- |
 | `Espace` | Pause, ou reprise |
 | `1` `2` `3` | Vitesse ×1, ×2, ×4 |
-| `S` `C` `M` | Savoirs, Civilisation, Carte (la même touche referme) |
+| `P` `S` `C` `M` | Habitants, Savoirs, Civilisation, Carte (la même touche referme) |
+| `F` | Flâner : le regard va tout seul de l'un à l'autre ; `→` passe à la suite, `F` ou `Échap` quitte |
 | `J` | Tout le journal, jour après jour |
 | `H` | Cache l'interface, pour regarder ; `H` ou `Échap` la ramène |
 | `Échap` | Referme ce qui est ouvert, puis ouvre le menu |
 
 Sur un téléphone ou une fenêtre étroite (760 px et moins), le quai devient une barre d'onglets et ce
-qui se transmet une feuille que l'onglet « Transmettre » lève et range.
+qui se transmet une feuille que l'onglet « Enseigner » lève et range. La liste et la fiche y sont aussi
+des feuilles : la personne que l'on suit se tient au-dessus.
+
+### Les regarder vivre
+
+- **Habitants** (touche `P`, `src/ui/roster.ts`) : tout le monde, foyer par foyer, avec ce que chacun
+  fait à l'instant et, s'il y a lieu, ce qui mérite un coup d'œil (fièvre, faim, froid, cœur gros, cœur
+  qui bat). Un clic mène à cette personne et ouvre sa fiche.
+- **Suivre** : l'image reste sur la personne dont la fiche est ouverte, où qu'elle aille. Glisser le sol
+  la laisse partir, le bouton « Suivre » de la fiche la rattrape. Un toit ou un arbre qui passe devant
+  elle s'éclaircit le temps qu'elle en sorte.
+- **Flâner** (touche `F`, `src/ui/stroll.ts`) : l'interface s'efface et le regard se promène tout seul,
+  de quelques secondes à une demi-minute par scène, avec une ligne pour dire qui c'est et ce qui se
+  passe. Il choisit parmi ce qui a lieu à cet instant : une dispute, un cadeau ou un cœur qui bat
+  passent avant un repas ; un visage ou un geste vu il y a peu passe après les autres ; une naissance,
+  une arrivée ou une union l'appelle aussitôt ; le soir, il rejoint la veillée. Un clic sur la ligne, ou
+  sur quelqu'un, s'arrête à ses côtés. L'écran reste allumé si le navigateur le permet. Rien de tout
+  cela ne change le monde : la simulation n'en sait rien, et le hasard de la promenade est le sien.
+- **D'où regarder** (`src/render/lookout.ts`) : l'œil tourne autour de quelqu'un jusqu'à ce que ni maison
+  ni arbre ne le cache, montre un visage plutôt qu'un dos, une conversation de profil, et prend de la
+  hauteur quand aucun côté n'est dégagé.
+- **Bulles** (`src/render/bubbles.ts`) : elles se rangent l'une au-dessus de l'autre au lieu de se
+  recouvrir ; dans une foule, celles qu'on ne pourrait pas lire attendent leur tour. La personne que
+  l'on suit passe toujours la première.
+
+![Flâner dans le village](flaner.webp)
 
 Tout ce que l'interface montre vient du monde lui-même.
 
@@ -736,10 +762,10 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | `src-tauri/` | L'application à fenêtre (Rust, Tauri) : elle lance le serveur de `server/` avec le Node embarqué, ouvre la fenêtre dessus, et se met à jour (`src/main.rs`). |
 | `src/render/engine/` | Moteur 3D WebGL 2 : maillages en code (`mesh.ts`), nuanceurs (`shaders.ts`), ombres, eau, herbe et post-traitement (`stage.ts`). |
 | `src/render/assets/` | Les modèles : maisons, monuments, nature, objets, colons et bêtes. |
-| `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra, bulles et noms (`overlay.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
+| `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
-| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), fiche d'un colon (`person.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
+| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`), promenade du regard (`stroll.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
 
 TypeScript strict, Vite, Vitest. Aucun fichier de modèle, de texture ni de son : seuls le logo, deux

@@ -130,7 +130,7 @@ export class Folk {
   /** Tiles someone is striking right now, and how far the blow is: what stands there trembles. */
   readonly struck = new Map<number, number>();
   /** Where each settler was drawn, for the pointer and for what floats above heads. */
-  readonly drawn = new Map<number, { x: number; y: number; z: number; tall: number }>();
+  readonly drawn = new Map<number, { x: number; y: number; z: number; tall: number; yaw: number }>();
 
   constructor(
     private readonly stage: Shelf,
@@ -500,7 +500,7 @@ export class Folk {
       const y = Math.max(0.02, this.land.height(b.x, b.z));
       const craft = child ? null : s.craft;
       if ((pose === 'swing' || pose === 'reach') && s.task.kind === 'gather') this.struck.set(s.task.ty * state.w + s.task.tx, pose === 'swing' ? blowAt(this.t, s.id) : 0.2);
-      this.drawn.set(s.id, { x: b.x, y, z: b.z, tall: size * (pose === 'lie' ? 0.35 : pose === 'ground' || pose === 'kneel' ? 0.8 : 1) });
+      this.drawn.set(s.id, { x: b.x, y, z: b.z, tall: size * (pose === 'lie' ? 0.35 : pose === 'ground' || pose === 'kneel' ? 0.8 : 1), yaw: b.yaw });
       this.person({
         id: s.id,
         x: b.x,
@@ -572,7 +572,7 @@ export class Folk {
   person(p: Person): void {
     const { stage, t } = this;
     const seed = hash(p.id, 11);
-    const cloth: Look = { a: ink(TUNIC[p.look.tunic % TUNIC.length]), b: ink(SKIN[p.look.skin % SKIN.length]), alpha: p.alpha, seed, snow: 0.5 };
+    const cloth: Look = { a: ink(TUNIC[p.look.tunic % TUNIC.length]), b: ink(SKIN[p.look.skin % SKIN.length]), alpha: p.alpha, seed, snow: 0.5, firm: true };
     const hairy: Look = { ...cloth, a: ink(p.elder ? WHITE_HAIR : HAIR[p.look.hair % HAIR.length]) };
     const walk = p.pose === 'walk' ? p.pace : 0;
     const swing = Math.sin(p.stride) * 0.85 * walk;

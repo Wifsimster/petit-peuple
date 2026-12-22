@@ -12,6 +12,8 @@ const FOV = (22 * Math.PI) / 180;
 const TILE = 45.25;
 export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 3;
+/** As close as the eye goes on its own, to see what hands are busy with: further than a hand may take it. */
+export const ZOOM_CLOSE = 4.4;
 const DEFAULT_YAW = Math.PI / 4;
 
 export class Camera {
@@ -20,10 +22,14 @@ export class Camera {
   y = 20;
   zoom = 1.4;
   yaw = DEFAULT_YAW;
-  readonly goal = { x: 20, y: 20, zoom: 1.4, yaw: DEFAULT_YAW, tilt: 0, aside: 0 };
+  readonly goal = { x: 20, y: 20, zoom: 1.4, yaw: DEFAULT_YAW, tilt: 0, aside: 0, lift: 0 };
   tilt = 0;
   /** How far the lens is shifted: what it looks at stands that much to the right of the middle, in half widths. */
   aside = 0;
+  /** The same upwards, in half heights: over a sheet that takes the bottom of a small screen. */
+  lift = 0;
+  /** How briskly it gets where it is asked: 1 under the hand, far less when it strolls on its own. */
+  haste = 1;
   /** Height of the ground at the target. */
   private floor = 0;
   /** Seconds the picture still trembles, after a tremor or a blow. */
@@ -51,6 +57,11 @@ export class Camera {
   glide(x: number, y: number): void {
     this.goal.x = x;
     this.goal.y = y;
+  }
+  /** Is there already. */
+  arrive(): void {
+    const { x, y, zoom, yaw, tilt } = this.goal;
+    Object.assign(this, { x, y, zoom, yaw, tilt });
   }
   /** Drags the ground under the pointer. */
   pan(dx: number, dy: number): void {
@@ -104,13 +115,14 @@ export class Camera {
   }
 
   step(dt: number, floor: (x: number, y: number) => number, still = false): void {
-    const f = still ? 1 : ease(9, dt);
+    const f = still ? 1 : ease(9 * this.haste, dt);
     this.x += (this.goal.x - this.x) * f;
     this.y += (this.goal.y - this.y) * f;
     this.zoom *= Math.exp(Math.log(this.goal.zoom / this.zoom) * f);
-    this.yaw += (this.goal.yaw - this.yaw) * (still ? 1 : ease(7, dt));
+    this.yaw += (this.goal.yaw - this.yaw) * (still ? 1 : ease(7 * this.haste, dt));
     this.tilt += (this.goal.tilt - this.tilt) * (still ? 1 : ease(7, dt));
     this.aside += (this.goal.aside - this.aside) * (still ? 1 : ease(3, dt));
+    this.lift += (this.goal.lift - this.lift) * (still ? 1 : ease(5, dt));
     this.floor += (Math.max(0, floor(this.x, this.y)) - this.floor) * (still ? 1 : ease(3, dt));
     this.tremor = Math.max(0, this.tremor - dt);
     this.view = this.look();
@@ -131,6 +143,7 @@ export class Camera {
     const far = distance * 4 + 40;
     const lens = perspective(FOV, width / height, near, far);
     lens[8] = -this.aside;
+    lens[9] = -this.lift;
     const matrix = multiply(lens, lookAt(eye, target));
     const right = unit(cross([0, 1, 0], back));
     const up = cross(back, right);
@@ -139,7 +152,7 @@ export class Camera {
     const drop = Math.max(0.12, Math.sin(pitch) - half * Math.cos(pitch));
     const reach = eye[1] / drop;
     const wide = reach * half * (width / height) * (1 + Math.abs(this.aside));
-    const deep = reach * (Math.cos(pitch) + half * Math.sin(pitch)) - distance * Math.cos(pitch);
+    const deep = (reach * (Math.cos(pitch) + half * Math.sin(pitch)) - distance * Math.cos(pitch)) * (1 + Math.abs(this.lift));
     return { eye, target, matrix, near, far, radius: Math.hypot(wide, deep), zoom, scale, right, up };
   }
 

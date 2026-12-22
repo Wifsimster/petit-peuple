@@ -1,4 +1,5 @@
-import { clamp } from './engine/math';
+import { arrange } from './bubbles';
+import { clamp, ease } from './engine/math';
 
 /**
  * What must stay readable whatever the hour: words, names, hearts and
@@ -40,6 +41,10 @@ export class Overlay {
   private readonly ctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
   private banners: Banner[] = [];
+  private said: Array<{ id: number; at: At; text: string | null; alpha: number; first: boolean }> = [];
+  /** How well each speaker's bubble shows, 0..1, and how far above them it stands. */
+  private readonly places = new Map<number, { clear: number; lift: number }>();
+  private t = 0;
   private width = 0;
   private height = 0;
   private dpr = 1;
@@ -80,7 +85,8 @@ export class Overlay {
     if (this.banners.length > 3) this.banners.shift();
   }
 
-  begin(): void {
+  begin(t: number): void {
+    this.t = t;
     const { ctx } = this;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
@@ -183,18 +189,45 @@ export class Overlay {
     return lines;
   }
 
-  /** What someone says, or that they are looking for their words. */
-  bubble(at: At, text: string | null, alpha: number, t: number): void {
-    if (!this.seen(at)) return;
-    const { ctx } = this;
+  /** What someone says, or that they are looking for their words. `first` for whoever one is looking at: the others make room. */
+  bubble(id: number, at: At, text: string | null, alpha: number, first: boolean): void {
+    if (this.seen(at)) this.said.push({ id, at, text, alpha, first });
+  }
+
+  /** Finds a place for every bubble: one over another rather than on top of it, and none at all where there are too many to read. */
+  private speak(dt: number): void {
+    const { ctx, places } = this;
+    ctx.font = `600 13.5px ${FONT}`;
+    // Whoever is already read keeps their place.
+    const place = (id: number): number => places.get(id)?.clear ?? 0;
+    this.said.sort((a, b) => Number(b.first) - Number(a.first) || place(b.id) - place(a.id) || a.id - b.id);
+    const papers = this.said.map((s) => {
+      const lines = s.text === null ? [''] : this.wrap(s.text, 210);
+      const w = s.text === null ? 46 : Math.max(...lines.map((l) => ctx.measureText(l).width)) + 24;
+      return { ...s, lines, w, h: s.text === null ? 26 : lines.length * 17 + 14, x: s.at.x, foot: s.at.y - 15 };
+    });
+    const lifts = arrange(papers);
+    const showing: Array<() => void> = [];
+    papers.forEach((p, k) => {
+      const lift = lifts[k]!;
+      const spot = places.get(p.id) ?? { clear: 0, lift: 0 };
+      places.set(p.id, spot);
+      spot.clear = clamp(spot.clear + (lift === null ? -dt : dt) * 7, 0, 1);
+      if (lift !== null) spot.lift = spot.clear < 0.2 ? lift : spot.lift + (lift - spot.lift) * ease(9, dt);
+      if (spot.clear > 0) showing.push(() => this.paper(p, p.alpha * spot.clear, spot.lift));
+    });
+    // Whoever comes first is drawn last: the tail of a bubble that had to rise passes behind the words of the others.
+    for (const show of showing.reverse()) show();
+    for (const id of places.keys()) if (!papers.some((p) => p.id === id)) places.delete(id);
+    this.said = [];
+  }
+
+  private paper({ at, text, lines, w, h }: { at: At; text: string | null; lines: readonly string[]; w: number; h: number }, alpha: number, lift: number): void {
+    const { ctx, t } = this;
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = `600 13.5px ${FONT}`;
-    const lines = text === null ? [''] : this.wrap(text, 210);
-    const w = text === null ? 46 : Math.max(...lines.map((l) => ctx.measureText(l).width)) + 24;
-    const h = text === null ? 26 : lines.length * 17 + 14;
     const pop = 0.92 + 0.08 * alpha;
-    ctx.translate(at.x, at.y - 8);
+    ctx.translate(at.x, at.y - 8 - lift);
     ctx.scale(pop, pop);
     ctx.shadowColor = 'rgba(52, 34, 20, 0.3)';
     ctx.shadowBlur = 12;
@@ -203,7 +236,7 @@ export class Overlay {
     ctx.beginPath();
     ctx.roundRect(-w / 2, -h - 7, w, h, 13);
     ctx.moveTo(-7, -7.5);
-    ctx.quadraticCurveTo(-3, -3, 0, 1);
+    ctx.quadraticCurveTo(-3, -3, 0, 1 + lift * 0.8);
     ctx.quadraticCurveTo(2, -4, 7, -7.5);
     ctx.fill();
     ctx.shadowColor = 'transparent';
@@ -225,6 +258,7 @@ export class Overlay {
   /** Hearts, stars, confetti, then the banners; `where` turns a point of the world into a pixel. */
   end(dt: number, camp: At, where: (x: number, y: number, z: number) => At): void {
     const { ctx } = this;
+    this.speak(dt);
     for (const p of this.particles) {
       p.life -= dt;
       if (p.life <= 0 || p.life > p.max) continue;

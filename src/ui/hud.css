@@ -149,9 +149,10 @@ button.seeking:hover { background: rgba(255, 255, 255, 0.75); }
 #panel .empty { margin: 10px 0 2px; }
 
 /* The ways out of the village, by name. */
-#dock { margin-top: auto; flex: none; display: flex; justify-content: flex-end; gap: 7px; }
+/* Wider than the sheet above it once every way is open: it then grows to the left. */
+#dock { align-self: flex-end; margin-top: auto; flex: none; display: flex; justify-content: flex-end; gap: 7px; width: max-content; min-width: 100%; }
 .dock-button {
-  position: relative; flex: 0 1 75px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 66px; padding: 0 2px 6px; border: 1.5px solid var(--edge); border-radius: 15px; cursor: pointer; color: var(--ink);
+  position: relative; flex: 0 0 75px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 66px; padding: 0 2px 6px; border: 1.5px solid var(--edge); border-radius: 15px; cursor: pointer; color: var(--ink);
   background: linear-gradient(180deg, #fffaf0, var(--paper-2)); box-shadow: var(--rim), var(--lift); font-family: var(--display); font-weight: 500; font-size: 1.7rem; line-height: 1; transition: transform 0.12s, background 0.12s;
 }
 .dock-button .ico { width: 40px; height: 40px; filter: drop-shadow(0 2px 1px rgba(80, 52, 20, 0.28)); transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
@@ -170,7 +171,7 @@ button.seeking:hover { background: rgba(255, 255, 255, 0.75); }
 
 /* When room is short the prayers give way last, the card scrolls, and the journal keeps to a few lines. */
 #left {
-  position: fixed; left: 12px; top: calc(var(--top-h, 48px) + 24px); bottom: 12px; width: min(470px, calc(100vw - 358px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; transition: opacity 0.35s, visibility 0.35s;
+  position: fixed; left: 12px; top: calc(var(--top-h, 48px) + 24px); bottom: 12px; width: min(470px, calc(100vw - 436px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; transition: opacity 0.35s, visibility 0.35s;
 }
 #prayers { width: min(330px, 100%); display: flex; flex-direction: column; gap: 8px; flex: 0 1 auto; min-height: 0; overflow: hidden; pointer-events: none; }
 #prayers:not(:empty) { padding-bottom: 6px; }
@@ -183,7 +184,6 @@ button.seeking:hover { background: rgba(255, 255, 255, 0.75); }
 @keyframes pop { from { transform: scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
 #talk { flex: 0 0 auto; width: 100%; display: flex; flex-direction: column; gap: 7px; pointer-events: none; }
 #person[hidden] + #talk { margin-top: auto; }
-#left:has(#person:not([hidden])) #talk:not(.open) #journal { max-height: 96px; }
 
 /* The journal, unrolled: everything it still remembers, day after day. */
 #to-journal { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-left: -9px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 1.3rem; cursor: pointer; }
@@ -242,12 +242,12 @@ body.bare::after {
 
   #side, #left { display: contents; }
   #dock {
-    position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; gap: 0; justify-content: space-around; padding: 3px 4px max(4px, env(safe-area-inset-bottom)); pointer-events: auto;
+    position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; width: auto; min-width: 0; gap: 0; justify-content: space-around; padding: 3px 4px max(4px, env(safe-area-inset-bottom)); pointer-events: auto;
     background: linear-gradient(180deg, #fffaf0, var(--paper-2)); border-top: 1.5px solid var(--edge); box-shadow: 0 -4px 16px rgba(52, 34, 12, 0.24); transition: opacity 0.35s, visibility 0.35s;
   }
   .dock-button, #to-teach { flex: 1 1 0; max-width: 92px; display: flex; height: 56px; padding-bottom: 3px; border: 0; border-radius: 13px; background: none; box-shadow: none; }
   .dock-button .ico { width: 33px; height: 33px; }
-  .dock-name { font-size: 0.72rem; }
+  .dock-name { font-size: clamp(0.62rem, 2.85vw, 0.72rem); }
   .badge { top: 0; right: calc(50% - 32px); min-width: 21px; padding: 2px 5px 3px; font-size: 0.7rem; }
   #to-teach .badge { background: #a8650a; }
   #to-teach[aria-expanded='true'] { background: #f6dfa4; }
@@ -259,10 +259,7 @@ body.bare::after {
   body.sheet #talk { visibility: hidden; }
   #talk:not(.open) #journal { padding-top: 0; mask-image: none; }
   #talk:not(.open) #journal > :is(.old, :nth-last-child(n + 3)) { display: none; }
-  #prayers, #person { position: fixed; left: 8px; top: calc(var(--top-h, 100px) + 16px); }
-  #prayers { width: auto; right: 8px; max-height: calc(52vh - 96px - var(--top-h, 100px)); }
-  #person { z-index: 1; width: min(330px, calc(100vw - 16px)); max-height: calc(100vh - 150px - var(--top-h, 100px)); }
-  body.sheet #person { max-height: calc(52vh - 96px - var(--top-h, 100px)); }
+  #prayers { position: fixed; left: 8px; right: 8px; top: calc(var(--top-h, 100px) + 16px); width: auto; max-height: calc(52vh - 96px - var(--top-h, 100px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

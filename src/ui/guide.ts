@@ -86,6 +86,7 @@ const STOPS: readonly Stop[] = [
   },
   { target: '#resources', title: 'Leurs réserves', text: 'Nourriture, bois, pierre, et leur humeur. Une flèche dit ce qui monte ou descend ; passe la souris sur un chiffre pour le détail.' },
   { target: '#pop', title: 'Combien ils sont', text: 'Du campement à la mégalopole : clique pour voir ce qu’il leur manque pour franchir le prochain palier.' },
+  { target: '#to-folk', title: 'Leurs visages', text: 'Foyer par foyer, ce que chacun fait à l’instant ; choisis quelqu’un et l’image reste à ses côtés. « Flâner », ou la touche F, laisse le regard aller tout seul de l’un à l’autre : de quoi les regarder vivre pendant des heures.' },
   { target: '#speed', title: 'Le temps', text: 'Pause, vitesse normale, ou accélérée. La barre d’espace met en pause, les touches 1, 2 et 3 règlent la vitesse. Quand tu quittes, la vie continue un peu sans toi.' },
   { target: '#say', title: 'Leur parler', text: 'Écris-leur en français, comme tu veux : « cueillez les baies », « comment ça va ? ». Plus tard, un sanctuaire permettra de vraies conversations.' },
   { target: '#to-journal', title: 'Le journal', text: 'Tout ce qui leur arrive s’écrit juste au-dessus, puis s’efface : naissances, découvertes, saisons, départs de pionniers. Ce bouton, ou la touche J, le rouvre en entier.' },

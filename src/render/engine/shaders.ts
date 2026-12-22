@@ -27,6 +27,7 @@ layout(std140) uniform Globals {
   vec4 u_shallow;
   vec4 u_deep;
   vec4 u_tune;    // cloud shadows, height of the grass, camp x, camp z
+  vec4 u_peek;    // whoever must stay in sight: xyz, how much what hides them gives way
 };
 uniform sampler2D u_noise;
 vec3 lin(vec3 c) { return c * c * (c * .305306 + .682171) + c * .012523; }
@@ -138,7 +139,7 @@ centroid out vec3 v_nrm;
 centroid out vec4 v_col;
 centroid out vec4 v_mat;
 centroid out vec3 v_own;
-flat out vec4 v_par;              // alpha, lit, clip, snow
+flat out vec4 v_par;              // alpha, lit, clip, snow (below 0: what never thins out)
 void main() {
   vec4 p = vec4(a_pos, 1.);
   vec3 P = vec3(dot(i_x, p), dot(i_y, p), dot(i_z, p));
@@ -198,6 +199,18 @@ layout(location=0) out vec4 o_col;
 void main() {
   if (v_pos.y > v_par.z) discard;
   if (v_par.x < .98 && grain(gl_FragCoord.xy + 5.) > v_par.x) discard;
+  bool firm = v_par.w < 0.;
+  if (u_peek.w > 0. && !firm) {
+    // A roof or a tree between the eye and whoever it follows thins out around them.
+    vec3 way = u_peek.xyz - u_eye.xyz;
+    float far = length(way);
+    way /= far;
+    vec3 from = v_pos - u_eye.xyz;
+    float along = dot(from, way);
+    float off = length(from - way * along);
+    float gone = u_peek.w * smoothstep(.4, .75, far - along) * (1. - smoothstep(.24, .58, off));
+    if (grain(gl_FragCoord.xy + 11.) < gone) discard;
+  }
   vec3 N = normalize(v_nrm);
   vec3 albedo = v_col.rgb;
   // Brush marks: nothing in this world is of one flat colour.
@@ -208,7 +221,7 @@ void main() {
   float leaf = clamp(v_mat.x * 8., 0., 1.);
   albedo *= mix(.78 + .36 * n + .08 * fine, 1., leaf * .7);
   float up = N.y + (n - .5) * .9;
-  float snow = smoothstep(.28, .62, up) * u_sky.w * v_mat.y * v_par.w;
+  float snow = smoothstep(.28, .62, up) * u_sky.w * v_mat.y * (firm ? -1. - v_par.w : v_par.w);
   albedo = mix(albedo, vec3(.88, .93, 1.), clamp(snow, 0., 1.));
   // Rain leaves everything a little darker.
   albedo *= 1. - u_gnd.w * .22;

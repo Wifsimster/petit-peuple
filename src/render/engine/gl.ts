@@ -153,6 +153,8 @@ export interface Look {
   shake?: number;
   /** How much snow it wears against its surroundings; 1 by default. */
   snow?: number;
+  /** Never thins out before whoever the eye follows: their neighbours are part of the scene. */
+  firm?: boolean;
 }
 
 const inks = new Map<string, number>();
@@ -242,7 +244,8 @@ export class Batch {
     data[o + 2] = look.seed ?? 0;
     data[o + 3] = look.clip ?? 1e4;
     data[o + 4] = look.shake ?? 0;
-    data[o + 5] = look.snow ?? 1;
+    // Below zero, the same amount of snow on something firm: see THING_FS.
+    data[o + 5] = look.firm ? -1 - (look.snow ?? 1) : look.snow ?? 1;
     this.count++;
   }
 

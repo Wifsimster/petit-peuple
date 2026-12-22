@@ -3,6 +3,7 @@ import { showTopic, topicOf } from './explain';
 import { Herald, newsOf } from './herald';
 import { pictureOf, portraitOf } from './icons';
 import { capitalize, personBody, personHead } from './person';
+import { Roster } from './roster';
 import { raiseSheet } from './sheet';
 import { Stores } from './stores';
 import './hud.css';
@@ -85,6 +86,10 @@ export interface HudActions {
   viewSettlement(id: number): void;
   /** Goes and sees someone: the camera, and their card. */
   look(id: number): void;
+  /** Keeps someone on screen wherever they go, or lets go of them. */
+  follow(id: number | null): void;
+  /** The interface steps aside, and the eye wanders through the village. */
+  stroll(): void;
   /** A little sound for something the player just did in the interface. */
   ui(kind: UiSound): void;
 }
@@ -182,6 +187,8 @@ export class Hud {
   private readonly shrineTalk = el('shrine-talk');
   private readonly shrineAnnals = el('shrine-annals');
   private readonly tip = el('tip');
+  private readonly roster = new Roster((id) => this.actions.look(id));
+  private readonly personFollow = el<HTMLButtonElement>('person-follow');
   private readonly personCard = el('person');
   private readonly personHead = el('person-head');
   private readonly personBody = el('person-body');
@@ -244,6 +251,15 @@ export class Hud {
     this.wireRank();
     this.wireMap();
     el('person-close').addEventListener('click', () => this.closePerson());
+    this.personFollow.addEventListener('click', () => {
+      const on = this.personFollow.getAttribute('aria-pressed') !== 'true';
+      actions.follow(on ? this.personId : null);
+      this.showFollowed(on ? this.personId : null);
+      actions.ui('click');
+    });
+    el('to-folk').addEventListener('click', () => this.toggleFolk());
+    el('folk-close').addEventListener('click', () => this.toggleFolk(false));
+    for (const id of ['folk-stroll', 'to-stroll']) el(id).addEventListener('click', () => actions.stroll());
     this.personCard.addEventListener('click', (e) => {
       const other = (e.target as Element).closest<HTMLElement>('[data-person]');
       if (other) this.actions.look(Number(other.dataset.person));
@@ -341,10 +357,11 @@ export class Hud {
     addEventListener(
       'keydown',
       (e) => {
-        if (e.key !== 'Escape' || document.querySelector('dialog[open]') || document.getElementById('tour')) return;
+        if (e.key !== 'Escape' || document.querySelector('dialog[open]') || document.getElementById('tour') || document.body.classList.contains('stroll')) return;
         if (document.body.classList.contains('bare')) this.bare();
         else if (this.talk.classList.contains('open')) this.unrollJournal(false);
         else if (this.personId !== null) this.closePerson();
+        else if (this.roster.open) this.toggleFolk(false);
         else return;
         e.preventDefault();
       },
@@ -699,14 +716,37 @@ export class Hud {
   /** Opens the card of a settler; it then follows them until closed. */
   showPerson(id: number): void {
     // A new card is read from the top.
-    if (this.personId !== id) this.personCard.scrollTop = 0;
+    if (this.personId !== id) this.personBody.scrollTop = 0;
     this.personId = id;
+    this.sheet(false);
+    this.unrollJournal(false);
     if (this.state) this.updatePerson(this.state);
   }
 
   closePerson(): void {
     this.personId = null;
     this.personCard.hidden = true;
+    // Whoever came from the list goes back to it.
+    if (this.state) this.roster.update(this.state, false);
+  }
+
+  /** The list of everyone, in the place of whatever card was open; the same gesture puts it away. */
+  toggleFolk(on = !(this.roster.open && this.personId === null)): void {
+    if (on) {
+      this.personId = null;
+      this.personCard.hidden = true;
+      this.sheet(false);
+      this.unrollJournal(false);
+    }
+    this.roster.toggle(on);
+    if (this.state) this.roster.update(this.state, false);
+    this.actions.ui(on ? 'open' : 'click');
+  }
+
+  /** Whom the eye stays on, if anyone: the card says so. */
+  showFollowed(id: number | null): void {
+    const on = String(id !== null && id === this.personId);
+    if (this.personFollow.getAttribute('aria-pressed') !== on) this.personFollow.setAttribute('aria-pressed', on);
   }
 
   private updatePerson(state: GameState): void {
@@ -890,6 +930,7 @@ export class Hud {
     if (this.state !== state) this.sheet(!knows(state, 'forage'));
     this.state = state;
     this.updatePerson(state);
+    this.roster.update(state, this.personId !== null);
     this.herald.next();
     this.stores.update(state);
     // What cannot be bought yet fills up on its button as the inspiration comes (hud.css).

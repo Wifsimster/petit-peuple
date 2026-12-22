@@ -11,6 +11,7 @@ import { Mind, murmurPlan } from './llm/mind';
 import { Namer } from './llm/namer';
 import { Scribe } from './llm/scribe';
 import { loadBook, saveBook } from './llm/usage';
+import { vantage } from './render/lookout';
 import { Renderer } from './render/renderer';
 import { applyCommunion, applyIntent, awake, sanctuaryListener } from './sim/creator';
 import { absorb, addReflection, emptyLore, legendOf, lessonsFor, loadLore, saveLore, type Lore } from './save/lore';
@@ -29,6 +30,7 @@ import { Hands } from './ui/hands';
 import { initShortcuts, walking, wantsPause } from './ui/keys';
 import { Hud, colonyTip, monumentTip } from './ui/hud';
 import { startIcons } from './ui/icons';
+import { Stroll } from './ui/stroll';
 import { startTips } from './ui/tips';
 
 const STEP = 1 / 30;
@@ -221,9 +223,10 @@ const hud = new Hud({
     const settler = state.settlers.find((s) => s.id === id);
     if (!settler) return;
     sound.ui('open');
-    renderer.centerOn(settler.x, settler.y);
-    hud.showPerson(id);
+    meet(id);
   },
+  follow: (id) => (renderer.following = id),
+  stroll: () => stroll.toggle(),
   viewSettlement: (id) => {
     const settlement = state.realm.settlements.find((d) => d.id === id);
     if (!settlement) return;
@@ -237,6 +240,35 @@ const hud = new Hud({
   },
   ui: (kind) => sound.ui(kind),
 }, sound);
+
+/** Goes to someone and stays with them, close enough to see what they are at; their card says the rest. */
+function meet(id: number): void {
+  renderer.following = id;
+  const who = renderer.standing(id);
+  const { eye } = renderer;
+  // From where neither a house nor a tree stands in the way.
+  if (who) renderer.aim({ zoom: Math.max(2.2, eye.zoom), ...vantage(state, who.x, who.y, eye.yaw) });
+  hud.showPerson(id);
+  hud.showFollowed(id);
+}
+
+/** Leaves the eye to wander by itself. */
+const stroll: Stroll = new Stroll({
+  state: () => state,
+  renderer,
+  meet: (id) => {
+    stroll.stop();
+    sound.ui('open');
+    meet(id);
+  },
+  turned: (on) => {
+    if (!on) return;
+    hud.bare(false);
+    hud.closePerson();
+    hud.showTip(null);
+  },
+  ui: (kind) => sound.ui(kind),
+});
 
 /** The creator speaks: a settler listens, a mind interprets, the rules decide. */
 async function speak(text: string): Promise<void> {
@@ -439,8 +471,17 @@ const pace = (multiplier: number) => (): void => {
   speed = multiplier;
   sound.ui('click');
 };
-const press = (id: string) => (): void => document.getElementById(id)?.click();
-initShortcuts({ 1: pace(1), 2: pace(2), 3: pace(4), m: press('to-map'), c: press('to-civ'), j: press('to-journal'), h: () => hud.bare() });
+/** What a key opens stands in the interface, which has to be back for it. */
+const back = (run: () => void) => (): void => {
+  stroll.stop();
+  run();
+};
+const press = (id: string): (() => void) => back(() => document.getElementById(id)?.click());
+initShortcuts({
+  1: pace(1), 2: pace(2), 3: pace(4),
+  m: press('to-map'), c: press('to-civ'), j: press('to-journal'), p: press('to-folk'),
+  h: back(() => hud.bare()), f: () => started && stroll.toggle(),
+});
 
 // ------------------------------------------------------------- pointer
 
@@ -452,7 +493,7 @@ function landmarkTip(x: number, y: number): string | null {
 
 const hands = new Hands(canvas, renderer, {
   hover(at) {
-    if (!at) {
+    if (!at || stroll.on) {
       hud.showTip(null);
       return;
     }
@@ -464,7 +505,12 @@ const hands = new Hands(canvas, renderer, {
   },
   tap(x, y) {
     const settler = renderer.settlerAt(state, x, y);
+    // While strolling, a touch only brings the buttons back, unless it is for someone: then one stops by their side.
+    if (stroll.on && !settler) return;
     if (settler) {
+      if (stroll.on) stroll.stop();
+      // Whoever was being followed leaves their place.
+      if (renderer.following !== null) renderer.following = settler.id;
       // A cuddle, and a closer look at who they are.
       pet(state, settler.id, events);
       if (hud.person !== settler.id) sound.ui('open');
@@ -517,6 +563,7 @@ function frame(now: number): void {
     renderer.emit(events);
     sound.emit(events);
     hud.tell(events);
+    stroll.tell(events);
     events.length = 0;
   }
   if (playing) {
@@ -532,9 +579,16 @@ function frame(now: number): void {
   }
   if (started) voices();
   if (started) hands.tick(elapsed);
+  if (!started) stroll.stop();
+  stroll.tick(elapsed, playing);
+  // The eye leaves whoever's card is closed.
+  if (!stroll.on && renderer.following !== null && renderer.following !== hud.person) renderer.following = null;
+  hud.showFollowed(stroll.on ? null : renderer.following);
   renderer.cinematic = !started;
   renderer.covered = hud.mapping;
   renderer.selected = hud.person;
+  // On a phone the card takes the lower half: whom it is about stands in what is left.
+  renderer.lift = hud.person !== null && innerWidth <= 760 ? 0.4 : 0;
   renderer.draw(state, elapsed);
   hudTimer -= elapsed;
   if (hudTimer <= 0) {
@@ -567,6 +621,7 @@ if (import.meta.env.DEV) {
       mind,
       renderer,
       hud,
+      stroll,
       sound,
       chatter,
       scribe,

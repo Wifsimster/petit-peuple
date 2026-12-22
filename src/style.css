@@ -140,11 +140,13 @@ dialog button.primary:disabled, #atlas button:disabled {
 
 /* The journal and the field under it are drawn by the chat components: see ui/chat.css. */
 
-/* The card of the selected settler: between the prayers and the journal, in whatever height they leave; it scrolls rather than cover them. */
+/* The card of the selected settler: between the prayers and the journal, in whatever height they leave. Who it is about stays at the top; the rest scrolls. */
 #person {
-  position: relative; margin-top: auto; flex: 0 5 auto; min-height: 84px; width: min(312px, 100%); overflow-y: auto; pointer-events: auto;
-  padding: 0 12px 13px; font-size: 0.86rem; animation: pop 0.2s ease-out;
+  position: relative; margin-top: auto; flex: 0 5 auto; min-height: 160px; width: min(312px, 100%); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto;
+  font-size: 0.86rem; animation: pop 0.2s ease-out;
 }
+#person-head { flex: none; padding: 0 12px; }
+#person-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 13px; }
 #person[hidden] { display: none; }
 #person-close, #atlas-card-close, .shrine-head > button {
   display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; font-size: 0.85rem; cursor: pointer; color: var(--ink-soft);
