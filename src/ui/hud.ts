@@ -5,6 +5,7 @@ import { pictureOf, portraitOf } from './icons';
 import { capitalize, personBody, personHead } from './person';
 import { Roster } from './roster';
 import { raiseSheet } from './sheet';
+import { interfaceScale } from './size';
 import { Stores } from './stores';
 import './hud.css';
 import { CHANNELS, type Channel, type UiSound } from '../audio/sound';
@@ -157,6 +158,7 @@ export class Hud {
   private readonly homeNote = el('home-note');
   private readonly homeNeed = el('home-need');
   private readonly mindWait = el('mind-wait');
+  private readonly paused = el<HTMLButtonElement>('paused');
   private readonly homeUsage = el('home-usage');
   private readonly homeLimit = el<HTMLSelectElement>('home-limit');
   private readonly homeTalk = el<HTMLSelectElement>('home-talk');
@@ -190,6 +192,9 @@ export class Hud {
   private readonly shrineTitle = el('shrine-title');
   private readonly shrineDesc = el('shrine-desc');
   private readonly shrineNotion = el('shrine-notion');
+  private allCustoms = false;
+  /** Pixels the top bar takes, down from the edge of the screen. */
+  headroom = 0;
   private readonly shrineChat = new MessageScroller(el('shrine-chat'));
   private readonly shrineInput = el<HTMLTextAreaElement>('shrine-input');
   private shrineComposer!: Composer;
@@ -252,6 +257,11 @@ export class Hud {
       this.showSpeed(speed);
       next.focus({ preventScroll: true });
     });
+    this.paused.addEventListener('click', () => {
+      actions.speed(1);
+      actions.ui('click');
+      this.showSpeed(1);
+    });
     new Composer(el<HTMLFormElement>('say'), (text) => actions.say(text));
     el('to-home').addEventListener('click', () => actions.home());
     this.toTeach.addEventListener('click', () => {
@@ -290,10 +300,22 @@ export class Hud {
     });
     // Everything under the top bar starts below it, however many lines it takes at this width and with these names.
     const top = el('top');
-    const measure = (): void => document.documentElement.style.setProperty('--top-h', `${Math.ceil(top.offsetHeight)}px`);
+    const measure = (): void => {
+      document.documentElement.style.setProperty('--top-h', `${Math.ceil(top.offsetHeight)}px`);
+      this.headroom = top.offsetTop + top.offsetHeight;
+    };
     if (typeof ResizeObserver === 'function') new ResizeObserver(measure).observe(top);
     measure();
-    this.shrine.addEventListener('close', () => speechSynthesis?.cancel());
+    this.shrine.addEventListener('close', () => {
+      this.allCustoms = false;
+      speechSynthesis?.cancel();
+    });
+    this.shrineNotion.addEventListener('click', (e) => {
+      if (!(e.target as HTMLElement).closest('[data-all]')) return;
+      this.allCustoms = true;
+      if (this.state) this.updateShrine(this.state);
+      actions.ui('click');
+    });
     this.shrineIdea.addEventListener('click', () => {
       this.shrineIdea.setAttribute('aria-pressed', String(this.shrineIdea.getAttribute('aria-pressed') !== 'true'));
       this.shrineInput.placeholder = this.asIdea ? 'Souffle-leur une idée… « Partagez toujours le repas »' : 'Parle-leur, pose une question…';
@@ -587,7 +609,7 @@ export class Hud {
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(() => {
         if (!this.atlas.open) return;
-        this.map.resize();
+        this.map.resize(interfaceScale());
         this.placeCard();
       }).observe(canvas);
     }
@@ -605,7 +627,7 @@ export class Hud {
     this.popBox.classList.remove('open');
     this.actions.ui('open');
     this.atlas.showModal();
-    this.map.resize();
+    this.map.resize(interfaceScale());
     this.map.focus(this.state);
     this.updateAtlas(this.state);
     const run = ++this.mapRun;
@@ -880,10 +902,13 @@ export class Hud {
     this.shrineIdea.disabled = !!state.notion || state.inspiration < cost;
     if (this.shrineIdea.disabled && this.asIdea) this.shrineIdea.setAttribute('aria-pressed', 'false');
     const notion = state.notion;
-    const customs = state.customs.length
-      ? `<div class="customs">${state.customs
+    // The latest first; the older ones when asked for, rather than a list to scroll above the conversation.
+    const latest = [...state.customs].reverse();
+    const kept = this.allCustoms || latest.length <= CUSTOMS_SHOWN + 1 ? latest : latest.slice(0, CUSTOMS_SHOWN);
+    const customs = kept.length
+      ? `<div class="customs">${kept
           .map((c) => `<span title="${escapeHtml(`${c.desc} (${EFFECT_LABELS[c.effect]})`)}">${pictureFor(c, '🌿')} ${escapeHtml(c.name)}</span>`)
-          .join('')}</div>`
+          .join('')}${kept.length < latest.length ? `<button type="button" data-all>et ${latest.length - kept.length} autres coutumes</button>` : ''}</div>`
       : '';
     this.set(
       this.shrineNotion,
@@ -1033,6 +1058,7 @@ export class Hud {
 
   private showSpeed(speed: number): void {
     for (const button of this.speedBox.querySelectorAll('button')) button.classList.toggle('on', Number(button.dataset.speed) === speed);
+    this.paused.hidden = speed > 0;
     // Where only one of them shows, it does more than its name says.
     if (narrow()) this.speedBox.setAttribute('aria-description', 'Un appui passe à la vitesse suivante');
     else this.speedBox.removeAttribute('aria-description');
@@ -1239,6 +1265,8 @@ export class Hud {
 
 /** How long a line stays over the map, in the village's own time: about two minutes at an ordinary pace. */
 const NEWS_LIFE = 120;
+/** Customs listed above the conversation of the sanctuary; the others are one click away. */
+const CUSTOMS_SHOWN = 5;
 const VOICE_KEY = 'petit-peuple-voice';
 
 /** What is said of the direction they pursue, by what it will become. */

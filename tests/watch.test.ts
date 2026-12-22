@@ -184,6 +184,11 @@ describe('what everyone says at once', () => {
     expect(lifts.filter((l) => l === null).length).toBeGreaterThan(4);
     for (const l of lifts) expect(l ?? 0).toBeLessThanOrEqual(LIFT);
   });
+  it('says nothing behind the top bar, nor for someone off the picture, and takes no room for them', () => {
+    expect(arrange([at(100, 80), at(300, 200)], 56)).toEqual([null, 0]);
+    expect(arrange([at(100, 100), at(110, 100)], 56)).toEqual([0, null]);
+    expect(arrange([{ ...at(100, 100), away: true }, at(110, 100)])).toEqual([null, 0]);
+  });
 });
 
 describe('where to stand to see someone', () => {

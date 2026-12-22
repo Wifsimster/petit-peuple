@@ -1,6 +1,7 @@
 import type { Plugin } from 'vite';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
+import { inRem } from './scripts/rem.ts';
 import { hasCustomTarget, relay } from './server/relay.ts';
 import { saves } from './server/saves.ts';
 
@@ -13,6 +14,7 @@ const llmRelay: Plugin = {
 
 export default defineConfig({
   plugins: [llmRelay],
+  css: { postcss: { plugins: [inRem] } },
   define: {
     __LLM_CUSTOM__: JSON.stringify(hasCustomTarget),
     __APP_VERSION__: JSON.stringify(

@@ -55,6 +55,7 @@ Tu veilles sur un petit peuple dont tu connais chaque visage, de ses premiers pa
 - 🕰️ **Un temps long** : une journée dure six minutes, et les nouveaux venus arrivent un par un, enfant d'un couple ou voyageur venu de la mer. Vingt habitants au bout de quatre à cinq heures, et chacun a un visage et un nom.
 - 🔥 **Des journées à regarder** : repas partagés, études, petites tâches, objets faits à la main et offerts, jeux des enfants, veillées. La fiche de chacun raconte sa vie depuis le premier jour.
 - 🔭 **Le jeu tourne, tu regardes** : lance « Flâner », et l'image passe d'une dispute à une flûte qu'on taille, d'une étude à la veillée. Ou choisis quelqu'un et suis sa journée pas à pas.
+- 🖥️ **Du portable au grand écran** : l'interface et le village grandissent avec la fenêtre, et la taille se règle dans *Paramètres › Image*.
 - 🌱 **Leurs propres découvertes** : leur esprit (le LLM) imagine et nomme lui-même chaque découverte. Aucune partie ne ressemble à une autre.
 - 🧪 **Une expérience** : 12 leviers à monter dans l'ordre que l'esprit choisit, sans que le jeu le rattrape. La « Mémoire des mondes » compare les modèles : jours vécus, rang atteint, aides reçues. `pnpm bench` les fait jouer les mêmes îles, sans écran.
 - 🗿 **32 savoirs tirés de l'archéologie**, du Paléolithique à l'âge du bronze, rangés en leviers : ils font tourner la mécanique et servent de secours sans LLM. La fiche d'une découverte faite dit comment notre histoire l'a appelée.

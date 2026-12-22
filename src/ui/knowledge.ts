@@ -15,6 +15,8 @@ import './knowledge.css';
  * then the works that stand on nothing but themselves.
  */
 
+/** A length of the map, which grows with the rest of the interface. */
+const rem = (px: number): string => `${px / 16}rem`;
 const escape = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 const KINDS: Record<KnowledgeKind, string> = { skill: 'Savoir', tool: 'Outil', invention: 'Invention', custom: 'Coutume', monument: 'Édifice', step: 'Voie' };
@@ -80,8 +82,8 @@ function mapHtml(nodes: readonly KnowledgeNode[], seek: string): string {
       }),
     )
     .join('');
-  const cards = nodes.map((n, i) => card(n, seek, ` style="left:${at(n).x}px;top:${at(n).y}px" data-i="${i}" data-line="${[...line.get(n.name)!].join(' ')}"`)).join('');
-  return `<div class="k-map" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}" aria-hidden="true">${edges}</svg><ol>${cards}</ol></div>`;
+  const cards = nodes.map((n, i) => card(n, seek, ` style="left:${rem(at(n).x)};top:${rem(at(n).y)}" data-i="${i}" data-line="${[...line.get(n.name)!].join(' ')}"`)).join('');
+  return `<div class="k-map" style="width:${rem(width)};height:${rem(height)}"><svg viewBox="0 0 ${width} ${height}" aria-hidden="true">${edges}</svg><ol>${cards}</ol></div>`;
 }
 
 const RANKS: Record<KnowledgeNode['status'], number> = { researching: 0, open: 1, acquired: 2 };

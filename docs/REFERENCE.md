@@ -235,6 +235,19 @@ des feuilles : la personne que l'on suit se tient au-dessus.
 
 ![Le menu, la gazette et le premier jour sur un téléphone](telephone.webp)
 
+**À la taille de la fenêtre** (`src/ui/size.ts`) : l'interface est dessinée pour une fenêtre d'environ
+1500 × 820. Dans une plus grande, textes, panneaux, bulles, noms et carte du monde grandissent d'autant,
+et le village est vu d'aussi près : un grand écran montre la même scène, en plus grand, au lieu de plus
+de forêt autour. Dans une fenêtre basse (640 px de haut, un portable 1366 × 768), les fenêtres du jeu se
+resserrent sans rien pousser dehors. *Paramètres › Image › Taille de l'interface* la veut plus petite
+(× 0,9), plus grande (× 1,2) ou très grande (× 1,45), aussi loin que la fenêtre le permet. Les feuilles
+de style restent écrites en pixels ; `scripts/rem.ts` les convertit au passage.
+
+![La même scène dans une petite et une grande fenêtre](tailles.webp)
+
+**En pause**, un bandeau le dit sous la barre du haut et l'image s'assombrit sur les bords ; un clic
+dessus, ou `Espace`, relance le temps.
+
 Un monde commence auprès d'eux : le regard se pose sur les deux premiers êtres et reste avec l'un d'eux
 jusqu'à ce qu'une main fasse glisser le sol.
 
@@ -276,7 +289,8 @@ Ce qui s'est passé pendant qu'on regardait ailleurs, sur une page (`src/sim/gaz
   hauteur quand aucun côté n'est dégagé.
 - **Bulles** (`src/render/bubbles.ts`) : elles se rangent l'une au-dessus de l'autre au lieu de se
   recouvrir ; dans une foule, celles qu'on ne pourrait pas lire attendent leur tour. La personne que
-  l'on suit passe toujours la première.
+  l'on suit passe toujours la première. Au bord de l'image, une bulle se décale pour rester entière, sa
+  pointe toujours sur qui parle, et rien ne s'écrit derrière la barre du haut.
 
 ![Flâner dans le village](flaner.webp)
 
@@ -793,8 +807,9 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
-| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
+| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
+| `scripts/rem.ts` | Convertit les pixels des feuilles de style en `rem`, pour que toute l'interface change de taille d'un coup. |
 
 TypeScript strict, Vite, Vitest. Aucun fichier de modèle, de texture ni de son : seuls le logo, deux
 polices et le grain du papier sont des fichiers.

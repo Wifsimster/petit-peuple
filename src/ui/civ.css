@@ -168,3 +168,13 @@
     margin-left: 16px;
   }
 }
+
+/* Eight domains at a glance, even on a low screen. */
+@media (max-height: 720px) {
+  .civ-list {
+    gap: 5px;
+  }
+  .civ-list summary {
+    padding-block: 3px;
+  }
+}

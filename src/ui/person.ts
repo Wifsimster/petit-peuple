@@ -41,7 +41,7 @@ export function personHead(state: GameState, s: Settler): string {
   const now = activity(state, s);
   const hunger = s.hunger > 70 ? 'le ventre plein' : s.hunger > 40 ? 'un petit creux' : s.hunger > 15 ? 'faim' : 'le ventre qui crie';
   return [
-    `<header>${face(s)}<span class="who"><strong>${escapeHtml(s.name)}</strong><span class="tag${s.elder ? ' elder' : ''}">${ageOf(s)}</span></span></header>`,
+    `<header>${face(s)}<span class="who"><strong>${escapeHtml(s.name)}</strong><span class="is"><span class="tag${s.elder ? ' elder' : ''}">${ageOf(s)}</span>${s.craft ? escapeHtml(CRAFTS[s.craft].title) : ''}</span></span></header>`,
     `<p class="now">${now.emoji}<span>${escapeHtml(capitalize(now.text))}</span></p>`,
     `<p class="feels">${moodOf(s)} · ${hunger}${s.cold ? ' · 🥶 a froid' : ''}${s.sick > 0 ? ' · 🤧 de la fièvre' : ''}</p>`,
     `<div class="meters">${meter('😊', 'Humeur', s.mood)}${meter('🍞', 'Ventre plein', s.hunger)}${meter('❤️', 'Santé', s.health)}</div>`,

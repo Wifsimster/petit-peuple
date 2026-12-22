@@ -31,6 +31,7 @@ import { initShortcuts, walking, wantsPause } from './ui/keys';
 import { Absence, Newsstand } from './ui/gazette';
 import { Hud, colonyTip, monumentTip } from './ui/hud';
 import { startIcons } from './ui/icons';
+import { startSize } from './ui/size';
 import { Stroll } from './ui/stroll';
 import { startTips } from './ui/tips';
 
@@ -50,6 +51,7 @@ const renderer = ((): Renderer => {
     throw e;
   }
 })();
+startSize((scale, ample) => renderer.scaleTo(scale, ample));
 startIcons();
 startTips();
 const events: GameEvent[] = [];
@@ -642,6 +644,7 @@ function frame(now: number): void {
   renderer.selected = hud.person;
   // On a phone the card takes the lower half, or the sheet, or the menu: what one looks at stands in what is left.
   renderer.lift = innerWidth > 760 ? 0 : !started ? 0.12 : hud.person !== null || document.body.classList.contains('sheet') ? 0.4 : 0;
+  renderer.headroom = started && !stroll.on && !document.body.classList.contains('bare') ? hud.headroom : 0;
   renderer.draw(state, elapsed);
   hudTimer -= elapsed;
   if (hudTimer <= 0) {

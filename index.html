@@ -26,7 +26,7 @@
       <div class="top-group end">
       <div id="clock" class="chip"></div>
       <div id="speed" class="segmented" role="group" aria-label="Vitesse du temps">
-        <button type="button" data-speed="0" aria-label="Pause" data-tip="Le monde s’arrête, tu gardes la main." data-tip-name="Pause" data-key="Espace"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.8"/><rect x="14" y="4" width="5" height="16" rx="1.8"/></svg></button>
+        <button type="button" data-speed="0" aria-label="Pause" data-tip="Le monde s’arrête, tu gardes la main." data-tip-name="Pause" data-key="Espace"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.8"/><rect x="14" y="4" width="5" height="16" rx="1.8"/></svg></button>
         <button type="button" data-speed="1" aria-label="Vitesse normale" data-tip="Le temps du village." data-tip-name="Vitesse normale" data-key="1">×1</button>
         <button type="button" data-speed="2" aria-label="Deux fois plus vite" data-tip="Les journées passent deux fois plus vite." data-tip-name="Vitesse double" data-key="2">×2</button>
         <button type="button" data-speed="4" aria-label="Quatre fois plus vite" data-tip="Pour regarder grandir le village." data-tip-name="Vitesse quadruple" data-key="3">×4</button>
@@ -76,7 +76,7 @@
           <textarea id="say-input" rows="1" maxlength="300" placeholder="Parle à ton peuple…" aria-label="Parler à ton peuple" enterkeyhint="send"></textarea>
           <div class="composer-addon">
             <button type="submit" class="composer-send" title="Dire (Entrée)" aria-label="Dire">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
             </button>
           </div>
         </form>
@@ -85,6 +85,7 @@
 
     <div id="tip" role="tooltip" hidden></div>
     <div id="mind-wait" role="status" aria-live="polite" hidden></div>
+    <button type="button" id="paused" aria-label="En pause : reprendre" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.8"/><rect x="14" y="4" width="5" height="16" rx="1.8"/></svg><strong>En pause</strong><span class="by-key"><kbd>Espace</kbd> pour reprendre</span><span class="by-hand">touche ici pour reprendre</span></button>
 
     <dialog id="home" aria-labelledby="menu-title">
       <form method="dialog">
@@ -153,8 +154,11 @@
               <span class="setting-text"><b>Qualité de l’image</b><small id="home-quality-note"></small></span>
               <select id="home-quality"></select>
             </label>
+            <label class="setting">
+              <span class="setting-text"><b>Taille de l’interface</b><small id="home-size-note"></small></span>
+              <select id="home-size"></select>
+            </label>
             <p class="note">Glisse pour te déplacer, molette pour approcher. Clic droit, ou les touches A et E, pour tourner autour du village ; la touche Début (↖) remet la vue droite. Au doigt : pince pour approcher, tourne deux doigts pour pivoter.</p>
-            <p class="note">Sur un grand écran, ou de loin : Ctrl et + agrandit toute l’interface, Ctrl et − la réduit, Ctrl et 0 la remet à sa taille.</p>
           </section>
         </div>
       </form>
@@ -184,7 +188,7 @@
             <button type="button" id="shrine-idea" aria-pressed="false" title="Souffler une idée : elle part d’un colon et se propage de bouche à oreille. Adoptée par tout le village, elle devient une coutume."></button>
             <span class="spacer"></span>
             <button type="submit" class="composer-send" title="Dire (Entrée)" aria-label="Dire">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
             </button>
           </div>
         </form>

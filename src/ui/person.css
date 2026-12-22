@@ -1,5 +1,5 @@
 /* Someone's card: see person.ts. The sheet itself, its header and its rows are in style.css. */
-#person .now { display: flex; align-items: center; gap: 7px; font-family: var(--display); font-weight: 600; font-size: 0.98rem; line-height: 1.22; min-height: 26px; margin-bottom: 7px; text-wrap: pretty; }
+#person .now { display: flex; align-items: center; gap: 7px; margin: 0 0 7px; color: var(--ink); font-family: var(--display); font-weight: 600; font-size: 0.98rem; line-height: 1.22; min-height: 26px; text-wrap: pretty; }
 #person .now .ico { flex: none; width: 23px; height: 23px; }
 #person .feels { margin: 0 2px 7px; }
 

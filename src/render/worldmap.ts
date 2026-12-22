@@ -124,6 +124,8 @@ export class WorldMap {
   private mw = 1;
   private mh = 1;
   private k = 1;
+  /** How large the interface is drawn: what comes from the pointer or goes to a card is in the screen's pixels, `ui` times ours. */
+  private ui = 1;
   /** The view: how much the world is magnified, and the point of the world (0..1) at the centre of the canvas. */
   private z = 1;
   private cx = 0.5;
@@ -187,10 +189,12 @@ export class WorldMap {
   }
 
   /** Fits the canvas to the room its element has. Everything painted in advance is painted again at the next frame. */
-  resize(): void {
-    const w = Math.max(1, Math.round(this.canvas.clientWidth));
-    const h = Math.max(1, Math.round(this.canvas.clientHeight));
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+  resize(ui = this.ui): void {
+    this.ui = ui;
+    // Measured as if the interface had its ordinary size: more pixels each, and every name and picture grows with it.
+    const w = Math.max(1, Math.round(this.canvas.clientWidth / ui));
+    const h = Math.max(1, Math.round(this.canvas.clientHeight / ui));
+    const dpr = Math.min(2, window.devicePixelRatio || 1) * ui;
     if (w === this.w && h === this.h && dpr === this.dpr) return;
     this.w = w;
     this.h = h;
@@ -236,13 +240,15 @@ export class WorldMap {
 
   /** Moves the view by so many screen pixels: the map follows the hand. */
   pan(dx: number, dy: number): void {
-    this.cx -= dx / this.z / this.mw;
-    this.cy -= dy / this.z / this.mh;
+    this.cx -= dx / this.ui / this.z / this.mw;
+    this.cy -= dy / this.ui / this.z / this.mh;
     this.look();
   }
 
   /** Zooms by `factor` around a point of the canvas, which stays under the pointer. */
-  zoom(factor: number, x = this.w / 2, y = this.h / 2): void {
+  zoom(factor: number, px = (this.w * this.ui) / 2, py = (this.h * this.ui) / 2): void {
+    const x = px / this.ui;
+    const y = py / this.ui;
     const before = this.z;
     const wx = this.camX + x / before;
     const wy = this.camY + y / before;
@@ -776,7 +782,7 @@ export class WorldMap {
   targetAt(state: GameState, sx: number, sy: number): MapTarget | null {
     if (!this.scape) return null;
     const k = this.ko;
-    const { x, y } = this.world(sx, sy);
+    const { x, y } = this.world(sx / this.ui, sy / this.ui);
     for (const p of state.realm.parties) {
       const at = this.partyPoint(state, p);
       if (Math.hypot(at.x - x, at.y - 6 * k - y) < 15 * k) return { kind: 'party', id: p.id };
@@ -800,7 +806,8 @@ export class WorldMap {
   /** Where something is on the canvas, and how much room it takes: for a card to open beside it. */
   anchor(state: GameState, target: MapTarget): { x: number; y: number; r: number } | null {
     const at = this.spot(state, target);
-    return at ? { x: (at.x - this.camX) * this.z, y: (at.y - this.camY) * this.z, r: at.r * this.z } : null;
+    const px = this.z * this.ui;
+    return at ? { x: (at.x - this.camX) * px, y: (at.y - this.camY) * px, r: at.r * px } : null;
   }
 
   /** The same, in the world's own pixels. */
@@ -830,7 +837,8 @@ export class WorldMap {
     const m = this.marks.find((o) => sameTarget(o.target, target));
     if (!m) return null;
     const l = m.label?.rect;
-    return { left: (Math.min(m.box.x, l ? l.x : Infinity) - this.camX) * this.z, right: (Math.max(m.box.x + m.box.w, l ? l.x + l.w : -Infinity) - this.camX) * this.z };
+    const px = this.z * this.ui;
+    return { left: (Math.min(m.box.x, l ? l.x : Infinity) - this.camX) * px, right: (Math.max(m.box.x + m.box.w, l ? l.x + l.w : -Infinity) - this.camX) * px };
   }
 
   private freeSites(state: GameState): Site[] {

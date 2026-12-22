@@ -1,5 +1,6 @@
 import type { Quality, TierId } from '../render/quality';
 import { openIntro, wishTour } from './guide';
+import { SIZES, chooseSize, cramped, interfaceSize, type Size } from './size';
 import './menu.css';
 
 /** What the settings need to know of the picture, and to change in it. */
@@ -34,6 +35,24 @@ function initImage(image: Picture): void {
   show();
 }
 
+/** How large the interface is written: what was chosen, and what the window allows of it. */
+function initSize(): void {
+  const select = document.getElementById('home-size') as HTMLSelectElement | null;
+  const note = document.getElementById('home-size-note');
+  if (!select || !note) return;
+  for (const [id, name] of Object.entries(SIZES)) select.append(new Option(name, id));
+  const show = (): void => {
+    select.value = interfaceSize();
+    note.textContent = cramped() ? 'Aussi grande que la fenêtre du jeu le permet : agrandis-la pour aller plus loin.' : 'Textes, panneaux et bulles. D’elle-même, elle grandit avec l’écran.';
+  };
+  select.addEventListener('change', () => {
+    chooseSize(select.value as Size);
+    show();
+  });
+  addEventListener('resize', show);
+  show();
+}
+
 /**
  * The main menu the game opens on: continue, new game, load, settings, quit.
  * The settings are a second page of the same dialog, cut into tabs; the
@@ -42,6 +61,7 @@ function initImage(image: Picture): void {
  */
 export function initMenu(image: Picture): void {
   initImage(image);
+  initSize();
   const main = document.getElementById('menu-main');
   const settings = document.getElementById('menu-settings');
   const dialog = document.getElementById('home') as HTMLDialogElement | null;

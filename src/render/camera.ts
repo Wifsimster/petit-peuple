@@ -8,7 +8,7 @@ import type { View } from './engine/stage';
  */
 
 const FOV = (22 * Math.PI) / 180;
-/** Pixels a tile takes across at zoom 1, whatever the window: the measure the rest of the game was tuned with. */
+/** Pixels a tile takes across at zoom 1, in a window of ordinary size: the measure the rest of the game was tuned with. */
 const TILE = 45.25;
 export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 3;
@@ -36,6 +36,8 @@ export class Camera {
   private tremor = 0;
   view: View;
   private inverse: Mat4;
+  /** How much larger than usual the window is: it shows the same view, larger, rather than more of it. */
+  ample = 1;
   private width = 1;
   private height = 1;
   /** Bounds of what can be looked at, in tiles. */
@@ -65,7 +67,7 @@ export class Camera {
   }
   /** Drags the ground under the pointer. */
   pan(dx: number, dy: number): void {
-    const k = 1 / (TILE * this.zoom);
+    const k = 1 / (TILE * this.ample * this.zoom);
     const side = -dx * k;
     // The picture is foreshortened: what goes up on screen goes further away on the ground.
     const away = (dy * k) / Math.sin(this.pitch());
@@ -131,7 +133,7 @@ export class Camera {
 
   private look(): View {
     const { width, height, zoom, yaw } = this;
-    const scale = TILE * zoom;
+    const scale = TILE * this.ample * zoom;
     const distance = height / (2 * Math.tan(FOV / 2) * scale);
     const pitch = this.pitch();
     const quake = this.tremor > 0 ? Math.min(1, this.tremor) * 0.09 : 0;

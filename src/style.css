@@ -32,15 +32,18 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* Every length of the style sheets follows the size of the root: see src/ui/size.ts and scripts/rem.ts. */
+html { font-size: calc(100% * var(--ui, 1)); }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #3f97c9; }
 #world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 #world.dragging { cursor: grabbing; }
 #world.pointing { cursor: pointer; }
 /* Words, names and hearts: a sheet of glass over the picture. */
-#overlay { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#overlay { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: box-shadow 0.25s; }
 /* No graphics card to talk to: all there is to see. */
 #no-picture { position: fixed; inset: 0; margin: auto; width: min(34rem, calc(100% - 32px)); height: fit-content; padding: 24px 28px; border-radius: 20px; background: var(--paper); line-height: 1.5; text-align: center; }
 button, input, select { font: inherit; color: inherit; }
+button > svg { width: 18px; height: 18px; }
 h1, h2, h3, h4 { font-family: var(--display); font-weight: 600; }
 h2 { font-size: 1.02rem; color: var(--ink); margin: 14px 2px 8px; }
 .spacer { flex: 1; }
@@ -154,22 +157,22 @@ dialog button.primary:disabled, #atlas button:disabled {
 }
 #person-close, #atlas-card-close { position: absolute; top: 9px; right: 9px; z-index: 1; }
 :is(#person-close, #atlas-card-close, .sheet-close):hover { background: #fff; color: var(--accent); }
-/* Their portrait, in front of a piece of their island. */
+/* Their portrait, in front of a piece of their island; their name under the horizon, in ink on paper. */
 #person header {
-  display: flex; align-items: flex-end; gap: 11px; margin: 0 -12px 10px; padding: 12px 46px 10px 12px; border-radius: 16px 16px 0 0;
-  background: linear-gradient(180deg, #a9dcf3 0 42%, #e6f4d6 42.5% 46%, #9fce72 47%, #86bb58);
+  display: flex; align-items: flex-start; gap: 12px; margin: 0 -12px 9px; padding: 11px 12px 0; border-radius: 16px 16px 0 0;
+  background: linear-gradient(180deg, #a9dcf3 0 48%, #e6f4d6 49% 55%, #9fce72 56%, #86bb58) 0 0 / 100% 49px no-repeat;
 }
 #person header .portrait {
-  flex: none; width: 86px; height: 86px; margin-bottom: -20px; border-radius: 22px; border: 3px solid #fffaf0;
+  flex: none; width: 86px; height: 86px; border-radius: 22px; border: 3px solid #fffaf0;
   background: radial-gradient(circle at 50% 24%, #fff6dc, #f4d89c); box-shadow: 0 0 0 1.5px var(--edge), 0 4px 10px rgba(52, 34, 12, 0.28); overflow: hidden;
 }
 #person header .portrait img { display: block; width: 100%; height: 100%; }
-#person header .who { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-#person header strong { font-family: var(--display); font-weight: 600; font-size: 1.32rem; line-height: 1.1; color: #fff; text-shadow: 0 1.5px 0 rgba(48, 72, 22, 0.75), 0 0 6px rgba(48, 72, 22, 0.5); overflow-wrap: anywhere; }
-#person .tag { background: #fffaf0; color: #3f7327; box-shadow: 0 1px 2px rgba(48, 72, 22, 0.3); }
+#person header .who { min-width: 0; padding-top: 43px; }
+#person header strong { display: block; font-family: var(--display); font-weight: 600; font-size: 1.42rem; line-height: 1.1; overflow-wrap: anywhere; }
+#person header .is { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; margin-top: 4px; font-size: 0.86rem; font-weight: 700; color: var(--ink-soft); }
+#person .tag { background: var(--green-soft); color: #3f6b27; }
 #person .tag.elder { background: #f0eafa; color: #5f4a86; }
 #person p { margin: 2px 0 0; color: var(--ink-soft); font-size: 0.81rem; line-height: 1.38; }
-#person .now { margin: 0 0 9px; padding-left: 98px; min-height: 22px; color: var(--ink); font-weight: 600; }
 .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 9px; }
 .meters > span { display: flex; align-items: center; gap: 5px; font-size: 1.05rem; }
 .meters .bar { flex: 1; margin: 0; height: 9px; }
@@ -241,20 +244,28 @@ dialog button.big { font-size: 1.05rem; padding: 10px 24px 11px; }
 dialog button.danger { background: none; box-shadow: none; color: var(--accent-deep); padding-left: 0; }
 
 #shrine { width: min(640px, 94vw); }
+/* However low the window, the field to write in is never pushed out of the sheet: the conversation gives way. */
+#shrine[open], #shrine-talk { display: flex; flex-direction: column; }
+#shrine > *, #shrine-talk > * { flex: none; }
+#shrine-talk { flex: 0 1 auto; min-height: 0; }
+#shrine-talk .message-scroller-frame { flex: 0 1 min(48vh, 420px); min-height: 130px; margin: 10px 0; }
 #shrine-notion { margin-top: 10px; font-size: 0.88rem; }
 #shrine-notion .idea { background: #fffaeb; border: 1.5px solid var(--gold); border-radius: 14px; padding: 9px 13px 11px; }
-#shrine-notion .customs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 68px; overflow-y: auto; }
-#shrine-notion .customs span { background: var(--green-soft); border-radius: 999px; padding: 3px 11px 3px 7px; font-size: 0.8rem; font-weight: 600; }
+#shrine-notion .customs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: min(24vh, 160px); overflow-y: auto; }
+#shrine-notion .customs > * { background: var(--green-soft); border-radius: 999px; padding: 3px 11px 3px 7px; font-size: 0.8rem; font-weight: 600; line-height: 1.5; }
+#shrine-notion .customs button { padding-inline: 11px; background: none; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--ink-soft); }
+#shrine-notion .customs button:hover { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--edge); }
 #shrine-idea[aria-pressed="true"] { background: var(--gold-soft); outline: 2px solid var(--gold); }
 #shrine-mic.on { background: var(--accent); color: #fff; }
 
 /* The chronicle the people keep, in the sanctuary. */
-#shrine-tabs { display: inline-flex; margin-top: 12px; box-shadow: none; }
+#shrine .annals { flex: 0 1 min(58vh, 470px); min-height: 160px; }
+#shrine-tabs { display: inline-flex; align-self: flex-start; margin-top: 12px; box-shadow: none; }
 #shrine-tabs[hidden], #shrine-talk[hidden], #shrine-annals[hidden] { display: none; }
 #shrine-tabs button { background: none; box-shadow: none; border-radius: 0; color: var(--ink); padding: 0 15px; transform: none; }
 #shrine-tabs button.on { background: linear-gradient(180deg, #fbc95c, #eca62c); color: var(--on-gold); }
 .annals {
-  margin: 12px 0 0; height: min(58vh, 470px); overflow-y: auto; display: flex; flex-direction: column; gap: 11px;
+  margin: 12px 0 0; overflow-y: auto; display: flex; flex-direction: column; gap: 11px;
   background: var(--paper-2); border: 1.5px solid var(--line); border-radius: 16px; padding: 14px 16px; box-shadow: inset 0 2px 6px rgba(110, 76, 32, 0.12);
 }
 .annal { position: relative; padding: 1px 0 1px 20px; }
@@ -371,7 +382,24 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent-d
 #mind-wait strong { display: block; font-family: var(--display); font-weight: 600; font-size: 1.15rem; margin-bottom: 4px; }
 #mind-wait span { color: var(--ink-soft); font-weight: 600; }
 
+/* Stopped on purpose: said at the top, where a click sets the world going again, and the light goes down a little. */
+#paused {
+  position: fixed; z-index: 2; top: calc(var(--top-h, 46px) + 24px); left: 0; right: 0; margin: auto; width: max-content; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 9px; padding: 8px 18px 9px 13px;
+  border: 1.5px solid var(--gold-deep); border-radius: 999px; background: url('/paper.png'), linear-gradient(180deg, #fff8df, #ffe9b4); color: var(--ink); box-shadow: var(--rim), var(--lift-high); font-size: 0.88rem; cursor: pointer; animation: pop 0.2s ease-out;
+}
+body:not(.bare):not(:has(#home[open])):has(#paused:not([hidden])) #overlay { box-shadow: inset 0 0 170px rgba(46, 30, 62, 0.62); }
+#paused:is([hidden], #mind-wait:not([hidden]) ~ *) { display: none; }
+#paused:hover { background: url('/paper.png'), linear-gradient(180deg, #fffcef, #ffefc4); }
+#paused > svg { width: 20px; height: 20px; color: var(--gold-deep); }
+#paused strong { font-family: var(--display); font-weight: 600; font-size: 1.08rem; }
+#paused span { color: var(--ink-soft); font-weight: 700; }
+#paused kbd { padding: 2px 8px 3px; border-radius: 7px; background: rgba(255, 253, 246, 0.9); box-shadow: 0 0 0 1px var(--edge); font-family: var(--display); font-weight: 600; font-size: 0.8rem; color: var(--ink); }
+#paused .by-hand { display: none; }
+body:has(#paused:not([hidden])) #herald { top: calc(var(--top-h, 46px) + 84px); }
+@media (hover: none) { #paused .by-key { display: none; } #paused .by-hand { display: inline; } }
+@media (prefers-reduced-motion: reduce) { #paused { animation: none; } }
+
 /* While the title screen is up, the world is the picture: everything else steps back. */
-body:has(#home[open]) :is(#top, #side, #dock, #left, #talk, #mind-wait) { opacity: 0; visibility: hidden; }
+body:has(#home[open]) :is(#top, #side, #dock, #left, #talk, #mind-wait, #paused) { opacity: 0; visibility: hidden; }
 body:has(#home[open]) #top { transform: translateY(-12px); }
 body:has(#home[open]) #side { transform: translateX(12px); }

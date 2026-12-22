@@ -36,6 +36,8 @@ export class Renderer {
   private readonly peek: { at: Vec3; much: number } = { at: [0, 0, 0], much: 0 };
   /** How far above the middle what is looked at stands, in half heights: a sheet may take the bottom of a phone. */
   lift = 0;
+  /** Pixels the top bar covers: nothing is said behind it. */
+  headroom = 0;
   /** Times the ground was slid by hand: whoever moves the eye on their own steps aside. */
   slides = 0;
   /** The world map lies over the village: one frame a second is enough for the rim that still shows. */
@@ -71,6 +73,8 @@ export class Renderer {
   private last = 0;
   private width = 0;
   private height = 0;
+  /** How large the interface is drawn: what is written over the picture follows. */
+  private ui = 1;
   private lost = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -125,6 +129,12 @@ export class Renderer {
 
   // ----------------------------------------------------------- camera
 
+  /** How large what is written over the picture is, and how much larger than usual the window it is seen in. */
+  scaleTo(ui: number, ample: number): void {
+    this.ui = ui;
+    this.overlay.ui = ui;
+    this.camera.ample = ample;
+  }
   resize(): void {
     this.width = this.canvas.clientWidth || 1;
     this.height = this.canvas.clientHeight || 1;
@@ -351,7 +361,7 @@ export class Renderer {
     if (kept) this.peek.at = [kept.x, kept.y + kept.tall * 0.5, kept.z];
     this.peek.much = clamp(this.peek.much + (kept ? dt : -dt) * 2.5, 0, 0.92);
     // The title screen keeps its left side for the menu.
-    camera.goal.aside = this.cinematic && innerWidth > 760 ? Math.min(0.3, 300 / innerWidth) : 0;
+    camera.goal.aside = this.cinematic && innerWidth > 760 ? Math.min(0.3, (300 * this.ui) / innerWidth) : 0;
     camera.goal.lift = this.lift;
     camera.step(dt, (x, y) => scene.land?.height(x, y) ?? 0, this.calm.matches);
 
@@ -393,6 +403,7 @@ export class Renderer {
         else overlay.idea(at, t, s.id);
       }
     }
+    overlay.headroom = this.headroom;
     overlay.end(dt, this.on(state.camp.x, state.camp.y, 0.5), (x, y, z) => camera.screen(x, y, z));
   }
 }

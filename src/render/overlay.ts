@@ -1,4 +1,4 @@
-import { arrange } from './bubbles';
+import { arrange, inside, wrap } from './bubbles';
 import { clamp, ease } from './engine/math';
 
 /**
@@ -33,6 +33,11 @@ interface Banner {
   text: string;
   life: number;
 }
+interface Wrapped {
+  text: string;
+  lines: string[];
+  w: number;
+}
 const BANNER_TIME = 4.8;
 const CONFETTI = ['#e4572e', '#4f86c6', '#76b041', '#e8a93a', '#a56cc1', '#ffd23f', '#e77fa1'] as const;
 
@@ -44,10 +49,15 @@ export class Overlay {
   private said: Array<{ id: number; at: At; text: string | null; alpha: number; first: boolean }> = [];
   /** How well each speaker's bubble shows, 0..1, and how far above them it stands. */
   private readonly places = new Map<number, { clear: number; lift: number }>();
+  private readonly wrapped = new Map<number, Wrapped>();
   private t = 0;
   private width = 0;
   private height = 0;
   private dpr = 1;
+  /** How large it is all written, 1 on a window of ordinary size. Everything below is measured before that. */
+  ui = 1;
+  /** Pixels covered at the top: what would be written there is not. */
+  headroom = 0;
 
   constructor(under: HTMLCanvasElement) {
     this.canvas = document.createElement('canvas');
@@ -88,19 +98,30 @@ export class Overlay {
   begin(t: number): void {
     this.t = t;
     const { ctx } = this;
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.clearRect(0, 0, this.width, this.height);
+    ctx.setTransform(this.dpr * this.ui, 0, 0, this.dpr * this.ui, 0, 0);
+    ctx.clearRect(0, 0, this.wide, this.high);
     ctx.globalAlpha = 1;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.lineJoin = 'round';
   }
+  private get wide(): number {
+    return this.width / this.ui;
+  }
+  private get high(): number {
+    return this.height / this.ui;
+  }
+  /** From a pixel of the picture to a point of this sheet. */
+  private on(at: At): At {
+    return { x: at.x / this.ui, y: at.y / this.ui, k: at.k };
+  }
   private seen(at: At, room = 160): boolean {
-    return at.x > -room && at.y > -room && at.x < this.width + room && at.y < this.height + room;
+    return at.x > -room && at.y > -room && at.x < this.wide + room && at.y < this.high + room;
   }
 
   /** The breath of those who sleep, rising from a roof. */
-  sleep(at: At, text: string, t: number, seed: number, zoom: number): void {
+  sleep(pixel: At, text: string, t: number, seed: number, zoom: number): void {
+    const at = this.on(pixel);
     if (!this.seen(at)) return;
     const { ctx } = this;
     for (let k = 0; k < text.length + 1; k++) {
@@ -120,10 +141,12 @@ export class Overlay {
   }
 
   /** The name of a place, on a small paper label. */
-  place(at: At, name: string, alpha: number): void {
-    if (!this.seen(at) || alpha <= 0) return;
+  place(pixel: At, name: string, alpha: number): void {
+    const at = this.on(pixel);
+    const clear = clamp((at.y - 26 - this.headroom / this.ui) / 14, 0, 1);
+    if (!this.seen(at) || alpha * clear <= 0) return;
     const { ctx } = this;
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = alpha * clear;
     ctx.font = `700 13px ${FONT}`;
     const label = name.length > 26 ? `${name.slice(0, 25).trimEnd()}…` : name;
     const w = ctx.measureText(label).width + 22;
@@ -150,7 +173,8 @@ export class Overlay {
   }
 
   /** An idea from the creator, carried in someone's head. */
-  idea(at: At, t: number, seed: number): void {
+  idea(pixel: At, t: number, seed: number): void {
+    const at = this.on(pixel);
     if (!this.seen(at)) return;
     const { ctx } = this;
     const y = at.y - 12 + Math.sin(t * 2 + seed) * 2;
@@ -175,22 +199,20 @@ export class Overlay {
     ctx.stroke();
   }
 
-  private wrap(text: string, most: number): string[] {
-    const lines: string[] = [];
-    let line = '';
-    for (const word of text.split(' ')) {
-      const next = line ? `${line} ${word}` : word;
-      if (line && this.ctx.measureText(next).width > most) {
-        lines.push(line);
-        line = word;
-      } else line = next;
-    }
-    if (line) lines.push(line);
-    return lines;
+  /** The lines of what someone says; worked out once, as it stays up for a few seconds. */
+  private linesOf(id: number, text: string): Wrapped {
+    const had = this.wrapped.get(id);
+    if (had?.text === text) return had;
+    const measure = (line: string): number => this.ctx.measureText(line).width;
+    const lines = wrap(text, 210, measure);
+    const made = { text, lines, w: Math.max(...lines.map(measure)) + 24 };
+    this.wrapped.set(id, made);
+    return made;
   }
 
   /** What someone says, or that they are looking for their words. `first` for whoever one is looking at: the others make room. */
-  bubble(id: number, at: At, text: string | null, alpha: number, first: boolean): void {
+  bubble(id: number, pixel: At, text: string | null, alpha: number, first: boolean): void {
+    const at = this.on(pixel);
     if (this.seen(at)) this.said.push({ id, at, text, alpha, first });
   }
 
@@ -202,11 +224,10 @@ export class Overlay {
     const place = (id: number): number => places.get(id)?.clear ?? 0;
     this.said.sort((a, b) => Number(b.first) - Number(a.first) || place(b.id) - place(a.id) || a.id - b.id);
     const papers = this.said.map((s) => {
-      const lines = s.text === null ? [''] : this.wrap(s.text, 210);
-      const w = s.text === null ? 46 : Math.max(...lines.map((l) => ctx.measureText(l).width)) + 24;
-      return { ...s, lines, w, h: s.text === null ? 26 : lines.length * 17 + 14, x: s.at.x, foot: s.at.y - 15 };
+      const { lines, w } = s.text === null ? { lines: [], w: 46 } : this.linesOf(s.id, s.text);
+      return { ...s, lines, w, h: s.text === null ? 26 : lines.length * 17 + 14, x: inside(s.at.x, w, this.wide), foot: s.at.y - 15, away: s.at.x < -12 || s.at.x > this.wide + 12 || s.at.y > this.high + 30 };
     });
-    const lifts = arrange(papers);
+    const lifts = arrange(papers, this.headroom / this.ui);
     const showing: Array<() => void> = [];
     papers.forEach((p, k) => {
       const lift = lifts[k]!;
@@ -218,23 +239,29 @@ export class Overlay {
     });
     // Whoever comes first is drawn last: the tail of a bubble that had to rise passes behind the words of the others.
     for (const show of showing.reverse()) show();
-    for (const id of places.keys()) if (!papers.some((p) => p.id === id)) places.delete(id);
+    for (const id of places.keys())
+      if (!papers.some((p) => p.id === id)) {
+        places.delete(id);
+        this.wrapped.delete(id);
+      }
     this.said = [];
   }
 
-  private paper({ at, text, lines, w, h }: { at: At; text: string | null; lines: readonly string[]; w: number; h: number }, alpha: number, lift: number): void {
+  private paper({ at, x, text, lines, w, h }: { at: At; x: number; text: string | null; lines: readonly string[]; w: number; h: number }, alpha: number, lift: number): void {
     const { ctx, t } = this;
     ctx.save();
     ctx.globalAlpha = alpha;
     const pop = 0.92 + 0.08 * alpha;
     ctx.translate(at.x, at.y - 8 - lift);
     ctx.scale(pop, pop);
+    // The tail stays on whoever speaks; the paper may stand a little to one side.
+    const mid = x - at.x;
     ctx.shadowColor = 'rgba(52, 34, 20, 0.3)';
     ctx.shadowBlur = 12;
     ctx.shadowOffsetY = 3;
     ctx.fillStyle = PAPER;
     ctx.beginPath();
-    ctx.roundRect(-w / 2, -h - 7, w, h, 13);
+    ctx.roundRect(mid - w / 2, -h - 7, w, h, 13);
     ctx.moveTo(-7, -7.5);
     ctx.quadraticCurveTo(-3, -3, 0, 1 + lift * 0.8);
     ctx.quadraticCurveTo(2, -4, 7, -7.5);
@@ -245,25 +272,26 @@ export class Overlay {
       for (let k = 0; k < 3; k++) {
         ctx.globalAlpha = alpha * (0.35 + 0.65 * Math.max(0, Math.sin(t * 5 - k * 0.9)));
         ctx.beginPath();
-        ctx.arc((k - 1) * 10, -h / 2 - 7 - Math.max(0, Math.sin(t * 5 - k * 0.9)) * 2.5, 3, 0, Math.PI * 2);
+        ctx.arc(mid + (k - 1) * 10, -h / 2 - 7 - Math.max(0, Math.sin(t * 5 - k * 0.9)) * 2.5, 3, 0, Math.PI * 2);
         ctx.fill();
       }
     } else {
       ctx.textBaseline = 'middle';
-      lines.forEach((l, k) => ctx.fillText(l, 0, -h - 7 + 15.5 + k * 17));
+      lines.forEach((l, k) => ctx.fillText(l, mid, -h - 7 + 15.5 + k * 17));
     }
     ctx.restore();
   }
 
   /** Hearts, stars, confetti, then the banners; `where` turns a point of the world into a pixel. */
-  end(dt: number, camp: At, where: (x: number, y: number, z: number) => At): void {
+  end(dt: number, middle: At, where: (x: number, y: number, z: number) => At): void {
     const { ctx } = this;
+    const camp = this.on(middle);
     this.speak(dt);
     for (const p of this.particles) {
       p.life -= dt;
       if (p.life <= 0 || p.life > p.max) continue;
       const f = 1 - p.life / p.max;
-      const at = where(p.x, p.y + 0.62, p.z);
+      const at = this.on(where(p.x, p.y + 0.62, p.z));
       ctx.save();
       ctx.globalAlpha = Math.min(1, p.life * 2, f * 8);
       ctx.translate(at.x + p.dx * f, at.y - f * 46);
@@ -295,7 +323,7 @@ export class Overlay {
       // It pops in a little too big, then settles.
       const pop = age < 0.3 ? 0.55 + (age / 0.3) * 0.53 : Math.max(1, 1.08 - (age - 0.3) * 0.4);
       ctx.save();
-      ctx.translate(clamp(camp.x, 170, this.width - 170), clamp(camp.y - 120, 130, this.height - 60) - (this.banners.length - 1 - i) * 56);
+      ctx.translate(clamp(camp.x, 170, this.wide - 170), clamp(camp.y - 120, 130, this.high - 60) - (this.banners.length - 1 - i) * 56);
       ctx.scale(pop, pop);
       ctx.globalAlpha = Math.min(1, age / 0.15, banner.life / 0.7);
       ctx.font = `800 25px ${FONT}`;

@@ -211,7 +211,7 @@ button.seeking:hover { background: rgba(255, 255, 255, 0.75); }
 .journal-day:first-child { margin-top: 0; }
 
 /* Nothing but the village: the key that hid the rest says how to bring it back, once. */
-body.bare :is(#top, #side, #left, #herald) { opacity: 0; visibility: hidden; }
+body.bare :is(#top, #side, #left, #herald, #paused) { opacity: 0; visibility: hidden; }
 body.bare::after {
   content: 'H, ou Échap, pour tout faire revenir'; position: fixed; left: 50%; bottom: 26px; translate: -50% 0; padding: 7px 16px 8px; border-radius: 99px; background: rgba(58, 40, 26, 0.86); color: #fff6e3; font-weight: 700; font-size: 0.9rem; pointer-events: none;
   animation: aside 3.4s ease-in forwards;

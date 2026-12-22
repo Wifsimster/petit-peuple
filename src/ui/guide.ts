@@ -1,5 +1,6 @@
 import { headOf, leaveBeside } from './dialog';
 import { raiseSheet } from './sheet';
+import { interfaceScale } from './size';
 import './guide.css';
 
 /**
@@ -174,7 +175,7 @@ export function startTour(): void {
     back.disabled = at === 0;
     next.textContent = at === stops.length - 1 ? 'Terminer' : 'Suivant';
     // Beside the element where there is room: below, else above, else over the middle of the screen.
-    const w = Math.min(400, innerWidth - 24);
+    const w = Math.min(400 * interfaceScale(), innerWidth - 24);
     card.style.width = `${w}px`;
     const h = card.offsetHeight;
     const left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2));
