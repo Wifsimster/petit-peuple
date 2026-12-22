@@ -366,6 +366,8 @@ export class Worldscape {
 
   /** Runs everything once on next to nothing: a graphics card only gets a program really ready the first time it is used. */
   rehearse(): void {
+    // Too late if a world stands already: it would be replaced by the next to nothing.
+    if (this.high) return;
     this.raise({ cols: 2, rows: 2, grid: 1, w: 2, h: 2, k: 1, data: new Float32Array(16) });
     const view = { x: 0, y: 0, step: 1 };
     this.ground(2, 2, view, 0, 'summer');

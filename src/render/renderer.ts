@@ -34,6 +34,8 @@ export class Renderer {
   /** The world map lies over the village: one frame a second is enough for the rim that still shows. */
   covered = false;
   private missed = 0;
+  /** Changing the size of the canvas wipes it: the next frame cannot wait. */
+  private wiped = false;
   /** Behind the home menu the camera drifts slowly around the village. */
   get cinematic(): boolean {
     return this.drifting;
@@ -122,6 +124,7 @@ export class Renderer {
     const dpr = Math.min(this.tier.dpr, window.devicePixelRatio || 1) * (this.quality === 'auto' ? this.pace.squeeze : 1);
     this.canvas.width = Math.max(1, Math.round(this.width * dpr));
     this.canvas.height = Math.max(1, Math.round(this.height * dpr));
+    this.wiped = true;
     this.stage.pixels = dpr;
     this.stage.resize(this.canvas.width, this.canvas.height);
     this.camera.resize(this.width, this.height);
@@ -282,7 +285,8 @@ export class Renderer {
     this.last = clock;
     if (this.lost) return;
     this.missed += dt;
-    if (this.covered && this.missed < 1) return;
+    if (this.covered && this.missed < 1 && !this.wiped) return;
+    this.wiped = false;
     dt = this.missed;
     this.missed = 0;
     if (this.quality === 'auto' && !this.covered && !document.hidden && this.pace.tick(real)) {

@@ -463,7 +463,13 @@ export class WorldMap {
     this.lay = lay;
     this.clear = clear;
 
-    if (!this.scape || this.scape.lost) this.scape = new Worldscape();
+    if (!this.scape || this.scape.lost) {
+      // A graphics card that was taken back may have taken the pictures along: they are all taken again.
+      this.waysKey = '';
+      this.pictures.clear();
+      this.sizes.clear();
+      this.scape = new Worldscape();
+    }
     this.scape.raise({ cols, rows, grid: GRID, w, h, k, data: lay });
 
     const random = dice(state.seed ^ 0x3a9c11);

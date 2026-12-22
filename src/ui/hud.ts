@@ -465,8 +465,9 @@ export class Hud {
     const run = ++this.mapRun;
     const frame = (now: number): void => {
       if (run !== this.mapRun || !this.atlas.open) return;
-      if (this.state) this.map.draw(this.state, now / 1000);
+      // Asked for first: should the graphics card fail this one, the next may be fine.
       requestAnimationFrame(frame);
+      if (this.state) this.map.draw(this.state, now / 1000);
     };
     requestAnimationFrame(frame);
   }

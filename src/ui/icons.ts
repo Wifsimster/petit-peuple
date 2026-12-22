@@ -113,7 +113,7 @@ export function pictureOf(emoji: string): string | null {
   if (had) return had;
   let url: string | null = null;
   const drawing = DRAWN[key] ?? SIGNS[key];
-  if (drawing) url = URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${drawing}</svg>`], { type: 'image/svg+xml' }));
+  if (drawing) url = URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24">${drawing}</svg>`], { type: 'image/svg+xml' }));
   else {
     const photo = PHOTOS[key];
     if (!photo) return null;
