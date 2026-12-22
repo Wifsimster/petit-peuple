@@ -1,22 +1,29 @@
 import { formatPop, population, rankDef } from '../sim/ranks';
-import { CHART, HOME_SCALE, LAND, SITES, convoyPhase, knownShare, knownSites, partyAt, placeOf, relief, scoutAt, settlementById, siteOf } from '../sim/realm';
-import type { GameState, Party, Settlement, Site, SiteKind } from '../sim/types';
+import { CHART, HOME_SCALE, LAND, SITES, convoyPhase, partyAt, placeOf, relief, scoutAt, settlementById, siteOf } from '../sim/realm';
+import { seasonIndex, seasonOf } from '../sim/seasons';
+import type { GameState, Party, Scout, Settlement, Site, Speciality } from '../sim/types';
+import { dice, hash, smoothstep } from './engine/math';
+import { place, plots, rock, roomOf, STEPS, tree, TREE_KINDS, vessel, wagon, walkers, type Pose } from './miniatures';
+import { Studio } from './studio';
+import { Worldscape } from './worldscape';
 
 /**
  * The world map: the lands, the islands, the daughter settlements, the
- * pioneers and the explorers on their way, drawn in the same soft hand as the
- * village, and the clouds over everything nobody has seen yet.
+ * pioneers and the explorers on their way, and the clouds over everything
+ * nobody has seen yet. The ground is painted in relief by the graphics card
+ * (worldscape.ts); what stands on it are photographs of the island's own
+ * models (miniatures.ts), so that a village looks the same from here.
  *
  * The world is much larger than the canvas: the view is a window on it that
  * the player drags and zooms. At zoom 1 the home region (the whole map of
  * earlier versions) fills the canvas, as it always did.
  *
- * Land and sea only depend on the seed and on the size of the canvas, so the
- * whole world is painted once into an offscreen canvas (as are the little
- * pictures of the settlements, one per rank); a frame then only copies the
- * part in view and draws what moves. Everything is laid out in the world's
- * own pixels; pictures and names are sized so that they stay readable on
- * screen at any zoom. The map reads the game and never changes it.
+ * Heights, woods and rivers only depend on the seed, the season and the size
+ * of the canvas, so they are worked out once, as are the little pictures; a
+ * frame then only copies the part in view and draws what moves. Everything is
+ * laid out in the world's own pixels; pictures and names are sized so that
+ * they stay readable on screen at any zoom. The map reads the game and never
+ * changes it.
  */
 
 /** Something of the map the pointer can be on. */
@@ -25,45 +32,40 @@ export type MapTarget = { kind: 'home' } | { kind: 'settlement'; id: number } | 
 export const sameTarget = (a: MapTarget | null, b: MapTarget | null): boolean =>
   a === b || (!!a && !!b && a.kind === b.kind && ('id' in a ? a.id : 0) === ('id' in b ? b.id : 0));
 
-const FONT = 'ui-rounded, "Nunito", "Segoe UI", system-ui, sans-serif';
+const FONT = 'Nunito, ui-rounded, "Segoe UI", system-ui, sans-serif';
+const DISPLAY = 'Fredoka, ui-rounded, "Segoe UI", system-ui, sans-serif';
 const PAPER = '#fff8e8';
-const INK = '#4a382b';
+const INK = '#4a3527';
 const INK_SOFT = '#8a735f';
 const ACCENT = '#e4572e';
-const GOLD = '#e0a422';
-const TUNICS = ['#e4572e', '#4f86c6', '#76b041', '#e8a93a', '#a56cc1', '#3fb8af'];
+const GOLD = '#f2b233';
 
-/** Heights at which the colour changes, from the open sea to the high ground: flat bands, like cut paper. */
-const BANDS: ReadonlyArray<readonly [number, number, number, number]> = [
-  [LAND - 0.34, 0x3d, 0x93, 0xc6],
-  [LAND - 0.17, 0x4a, 0xa0, 0xd0],
-  [LAND - 0.07, 0x5c, 0xb0, 0xda],
-  [LAND - 0.026, 0x86, 0xca, 0xe4],
-  [LAND, 0xb4, 0xe2, 0xec],
-  [LAND + 0.022, 0xf5, 0xe6, 0xb3],
-  [LAND + 0.17, 0xac, 0xda, 0x76],
-  [LAND + 0.33, 0x98, 0xcf, 0x68],
-  [LAND + 0.48, 0x86, 0xc2, 0x5e],
-  [LAND + 0.64, 0xb4, 0xc4, 0x80],
-  [Infinity, 0xcf, 0xcb, 0x9c],
-];
+/** Size of a tile of the island on the map, in details, for the places and for what grows between them, and how steeply the little pictures are looked down on. */
+const TILE = 10;
+const GROWTH = 8.5;
+const PITCH = 0.68;
+/** The same for those who travel: a person has to be seen, whatever the size of the houses. */
+const STRIDE = 21;
 
-/** How large the picture of a settlement of each rank is, before scaling: it visibly grows with rank. */
-const ICON: ReadonlyArray<{ w: number; h: number }> = [
-  { w: 16, h: 12 },
-  { w: 22, h: 12 },
-  { w: 24, h: 13 },
-  { w: 30, h: 15 },
-  { w: 36, h: 19 },
-  { w: 42, h: 26 },
-  { w: 50, h: 32 },
-  { w: 58, h: 40 },
-  { w: 72, h: 48 },
-];
-const iconOf = (rank: number): { w: number; h: number } => ICON[Math.max(0, Math.min(ICON.length - 1, rank))] as { w: number; h: number };
-/** The humblest places are drawn a little larger than life, or a tent would be a speck: the ladder still climbs at every rung. */
-const ZOOM: readonly number[] = [1.4, 1.4, 1.38, 1.34, 1.3, 1.2, 1.1, 1.02, 1];
+/** The room a settlement of each rank takes around the point it stands on, before scaling: it visibly grows with rank. */
+const iconOf = (rank: number): { w: number; up: number; down: number } => {
+  const { x, y, z } = roomOf(rank);
+  const deep = z * Math.sin(PITCH);
+  return { w: 2 * x * TILE, up: (deep + y * Math.cos(PITCH)) * TILE, down: deep * TILE };
+};
+/** The humblest places are drawn a little larger than life, or a hut would be a speck: the ladder still climbs at every rung. */
+const ZOOM: readonly number[] = [1.5, 1.4, 1.3, 1.18, 1.1, 1, 0.94, 0.92, 0.92];
 const zoomOf = (rank: number): number => ZOOM[Math.max(0, Math.min(ZOOM.length - 1, rank))] as number;
+/** The home village stands out a little. */
+const HOME = 1.12;
+
+/** A little picture: where its foot is on it, and how many of its pixels make a tile. */
+interface Picture {
+  canvas: HTMLCanvasElement;
+  x: number;
+  y: number;
+  unit: number;
+}
 
 interface Rect {
   x: number;
@@ -85,6 +87,8 @@ interface Mark {
   x: number;
   y: number;
   rank: number;
+  speciality: Speciality | null;
+  seed: number;
   scale: number;
   box: Rect;
   name: string;
@@ -103,17 +107,6 @@ interface Route {
 }
 
 const overlap = (a: Rect, b: Rect, pad = 0): boolean => a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
-
-/** A small generator of its own: the map's trees and waves never touch the dice of the game. */
-function dice(seed: number): () => number {
-  let a = seed | 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 export class WorldMap {
   /** What the player clicked: ringed on the map. */
@@ -141,19 +134,35 @@ export class WorldMap {
   /** World pixels per screen pixel for what must stay readable (pictures, names), and the scale of those pictures. */
   private u = 1;
   private ko = 1;
+  /** The same for the settlements: they grow a little more when the eye comes closer. */
+  private kp = 1;
   /** The scale of the ways: they never get thinner than the eye can follow. */
   private kr = 1;
   /** Pixels of the layers painted in advance per world pixel: the whole world must fit in memory. */
   private bd = 1;
   private viewKey = '';
 
-  private base: HTMLCanvasElement | null = null;
+  /** What paints the ground and the clouds; made at the first look. */
+  private scape: Worldscape | null = null;
+  /** Woods, wheat and rocks, painted once for this world, this size and this season. */
+  private grove: HTMLCanvasElement | null = null;
   private baseKey = '';
-  /** Heights on a coarse grid of the canvas, islands included: what the base was painted from. */
+  /** Heights on a coarse grid of the canvas, islands included; and all the ground is painted from, four numbers a point. */
   private field = new Float32Array(0);
+  private lay = new Float32Array(0);
+  /** Where nothing grows, a place standing there or likely to: from 0 to 1 on the same grid. */
+  private clear = new Float32Array(0);
   private cols = 0;
-  private waves: Array<{ x: number; y: number; phase: number; cell: number }> = [];
-  private readonly sprites = new Map<string, HTMLCanvasElement>();
+  /** The rivers, from source to sea. */
+  private rivers: Path2D[] = [];
+  /** Pictures by name and size, the last used at the end; the size each was last taken at; and how many this frame has taken. */
+  private readonly pictures = new Map<string, Picture>();
+  private readonly sizes = new Map<string, string>();
+  private taken = 0;
+  private warmth = 0;
+  private readonly signs = new Map<string, HTMLImageElement | null>();
+  private season = -1;
+  private snowy = false;
   private readonly routes = new Map<string, Route>();
   private readonly widths = new Map<string, number>();
   private marks: Mark[] = [];
@@ -161,13 +170,17 @@ export class WorldMap {
   /** The ways between settlements, painted once for as long as no settlement appears or moves: dashes are dear to draw. */
   private ways: HTMLCanvasElement | null = null;
   private waysKey = '';
-  /** The clouds over what nobody has seen, painted again each time the fog is pushed back. */
-  private fog: HTMLCanvasElement | null = null;
+  /** How much of the world the clouds were last told of, and whether there are any left. */
   private fogKey = '';
+  private veiled = false;
   /** The home island as the base painted it: the clouds never hide it. */
   private isle = { x: 0, y: 0, rx: 0, ry: 0 };
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  /** `sign` gives the address of the picture that stands for an emoji, if there is one. */
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly sign: (emoji: string) => string | null = () => null,
+  ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D indisponible');
     this.ctx = ctx;
@@ -192,7 +205,6 @@ export class WorldMap {
     this.mh = rh / HOME_SCALE;
     this.k = Math.max(0.8, Math.min(1.2, Math.min(rw / 880, rh / 590)));
     this.bd = Math.min(dpr, Math.sqrt(BASE_PIXELS / (this.mw * this.mh)));
-    this.sprites.clear();
     this.baseKey = '';
     this.marksKey = '';
     this.look();
@@ -252,9 +264,9 @@ export class WorldMap {
     this.cx = (this.camX + halfW) / this.mw;
     this.cy = (this.camY + halfH) / this.mh;
     // Zoomed out, pictures and names shrink less than the land does: there are fewer pixels, not fewer things to read.
-    const g = Math.max(0.74, Math.min(1.12, this.z ** 0.35));
-    this.u = g / this.z;
-    this.ko = this.k * this.u;
+    this.u = Math.max(0.74, Math.min(1.12, this.z ** 0.35)) / this.z;
+    this.ko = (this.k * Math.max(0.6, Math.min(1.1, this.z ** 0.5))) / this.z;
+    this.kp = (this.k * Math.max(0.58, this.z ** 0.66)) / this.z;
     this.kr = this.k * Math.max(1, 0.75 / this.z);
     const key = this.z.toFixed(3);
     if (key !== this.viewKey) {
@@ -286,7 +298,7 @@ export class WorldMap {
     const d = id === 0 ? null : settlementById(state, id);
     if (!d?.local) return this.px(placeOf(state, id));
     const home = this.px(placeOf(state, 0));
-    return { x: home.x + (iconOf(state.rank).w * 0.56 * zoomOf(state.rank) * 1.12 + 30) * this.ko, y: home.y - 9 * this.ko };
+    return { x: home.x + (iconOf(state.rank).w * 0.5 * zoomOf(state.rank) * HOME + iconOf(d.rank).w * 0.5 * zoomOf(d.rank) + 2) * this.kp, y: home.y - 7 * this.kp };
   }
 
   /** Height of the painted world at one of its pixels. */
@@ -335,10 +347,37 @@ export class WorldMap {
 
   // ---------------------------------------------------- painted in advance
 
-  /** Land and sea, rivers, trees and hills: painted once for this seed and this size. */
+  /**
+   * Makes ready, one small step a call, what does not depend on the world: the
+   * painter's programs and the models of what stands on the map. Called now
+   * and then before the first look, the map then opens at once. True while
+   * there is more to do.
+   */
+  warm(): boolean {
+    const step = this.warmth++;
+    if (step === 0) this.scape ??= new Worldscape();
+    else if (step === 1) this.scape?.rehearse();
+    else if (step < 5) {
+      const [from, to] = Object.values(TREE_KINDS)[step - 2];
+      for (let kind = from; kind < to; kind++) this.photograph(tree(kind, 1), 2, 0, 0);
+    } else if (step < 14) this.photograph(place(step - 5, null, 0), 2, 0, 0);
+    return step < 14;
+  }
+
+  /** The world as it is this season, worked out only when something of it changed. */
   private paintBase(state: GameState): void {
+    const season = seasonIndex(state);
     const key = `${state.seed}:${this.mw.toFixed(1)}:${this.mh.toFixed(1)}:${this.bd.toFixed(3)}:${state.rank}`;
-    if (this.baseKey === key && this.base) return;
+    const same = this.baseKey === key && !!this.scape && !this.scape.lost;
+    if (same && this.season === season) return;
+    if (!same) this.raiseLand(state, key);
+    this.season = season;
+    this.snowy = season === 3;
+    this.paintGrove(state, season);
+  }
+
+  /** Heights, shores, woods and hills: they only depend on the seed and on the size of the canvas. */
+  private raiseLand(state: GameState, key: string): void {
     this.baseKey = key;
     this.routes.clear();
     this.marksKey = '';
@@ -349,10 +388,11 @@ export class WorldMap {
     const sites = state.realm.sites;
     const home = this.px(placeOf(state, 0));
     // The home island is as wide as it takes to carry the village's picture and the hamlet beside it.
-    const half = iconOf(state.rank).w * 0.56 * zoomOf(state.rank) * 1.12;
-    const shoreL = -(half + 20) * k;
-    const shoreR = (half + 30 + 36) * k;
-    const isle = { x: home.x + (shoreL + shoreR) / 2, y: home.y - 8 * k, rx: (shoreR - shoreL) / 2 / 0.9, ry: 46 * k };
+    const icon = iconOf(state.rank);
+    const half = icon.w * 0.5 * zoomOf(state.rank) * HOME;
+    const shoreL = -(half + 22) * k;
+    const shoreR = (half + 22 + iconOf(3).w * zoomOf(3)) * k;
+    const isle = { x: home.x + (shoreL + shoreR) / 2, y: home.y - 3 * k, rx: (shoreR - shoreL) / 2 / 0.9, ry: (icon.down * zoomOf(state.rank) * HOME + 34) * k };
     this.isle = isle;
 
     // Heights on a coarse grid. Islands are not in the game's relief (their sites lie in open sea): each is a soft bump raised here.
@@ -360,140 +400,154 @@ export class WorldMap {
     const rows = Math.ceil(h / GRID) + 2;
     const field = new Float32Array(cols * rows);
     const height = relief(state.seed);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) field[j * cols + i] = height((i * GRID - this.ox) / w, (j * GRID - this.oy) / h);
+    /** Does something at every point of the grid around a place. */
+    const around = (x: number, y: number, rx: number, ry: number, f: (n: number, dx: number, dy: number) => void): void => {
+      for (let j = Math.max(0, Math.ceil((y - ry) / GRID)); j <= Math.min(rows - 1, (y + ry) / GRID); j++) {
+        for (let i = Math.max(0, Math.ceil((x - rx) / GRID)); i <= Math.min(cols - 1, (x + rx) / GRID); i++) f(j * cols + i, (i * GRID - x) / rx, (j * GRID - y) / ry);
+      }
+    };
     const bumps = sites
       .filter((s) => s.kind === 'island')
       .map((s) => {
         const p = this.px(s);
-        return s.id === state.realm.home
-          ? { ...isle, phase: 1.3 }
-          : { x: p.x, y: p.y - 2 * k, rx: 30 * k, ry: 22 * k, phase: s.id * 1.7 };
+        return s.id === state.realm.home ? { ...isle, phase: 1.3 } : { x: p.x, y: p.y, rx: 36 * k, ry: 25 * k, phase: s.id * 1.7 };
       });
-    for (let j = 0; j < rows; j++) {
-      for (let i = 0; i < cols; i++) {
-        const x = i * GRID;
-        const y = j * GRID;
-        let e = height((x - this.ox) / this.mw, (y - this.oy) / this.mh);
-        for (const b of bumps) {
-          if (Math.abs(x - b.x) > b.rx * 1.8 || Math.abs(y - b.y) > b.ry * 1.8) continue;
-          const dx = (x - b.x) / b.rx;
-          const dy = (y - b.y) / b.ry;
-          const d2 = dx * dx + dy * dy;
-          if (d2 > 3) continue;
-          const a = Math.atan2(dy, dx);
-          const wobble = 1 + 0.1 * Math.sin(3 * a + b.phase) + 0.06 * Math.sin(5 * a + b.phase * 2);
-          e = Math.max(e, LAND + 0.14 * (1 - d2 / (wobble * wobble)));
-        }
-        field[j * cols + i] = e;
-      }
+    for (const b of bumps) {
+      around(b.x, b.y, b.rx * 1.8, b.ry * 1.8, (n, u, v) => {
+        const d2 = (u * u + v * v) * 3.24;
+        const a = Math.atan2(v, u);
+        const wobble = 1 + 0.1 * Math.sin(3 * a + b.phase) + 0.06 * Math.sin(5 * a + b.phase * 2);
+        field[n] = Math.max(field[n], LAND + 0.14 * (1 - d2 / (wobble * wobble)));
+      });
     }
     this.field = field;
     this.cols = cols;
 
-    const base = this.base ?? document.createElement('canvas');
-    this.base = base;
-    base.width = Math.round(w * this.bd);
-    base.height = Math.round(h * this.bd);
-    const ctx = base.getContext('2d') as CanvasRenderingContext2D;
-    const image = ctx.createImageData(base.width, base.height);
-    const data = image.data;
-    const soft = 0.006;
-    for (let Y = 0; Y < base.height; Y++) {
-      const fy = Math.min(rows - 1.001, Y / this.bd / GRID);
-      const j = Math.floor(fy);
-      const ty = fy - j;
-      for (let X = 0; X < base.width; X++) {
-        const fx = Math.min(cols - 1.001, X / this.bd / GRID);
-        const i = Math.floor(fx);
-        const tx = fx - i;
-        const n = j * cols + i;
-        const a = (field[n] as number) + ((field[n + 1] as number) - (field[n] as number)) * tx;
-        const b = (field[n + cols] as number) + ((field[n + cols + 1] as number) - (field[n + cols] as number)) * tx;
-        const e = a + (b - a) * ty;
-        let band = 0;
-        while (e >= (BANDS[band] as (typeof BANDS)[number])[0]) band++;
-        const c = BANDS[band] as (typeof BANDS)[number];
-        let r = c[1];
-        let g = c[2];
-        let bl = c[3];
-        // A hair of blending just under each edge, so that the bands are crisp without being jagged.
-        const edge = c[0] - e;
-        if (edge < soft && band + 1 < BANDS.length) {
-          const next = BANDS[band + 1] as (typeof BANDS)[number];
-          const t = 0.5 * (1 - edge / soft);
-          r += (next[1] - r) * t;
-          g += (next[2] - g) * t;
-          bl += (next[3] - bl) * t;
-        }
-        const o = (Y * base.width + X) * 4;
-        data[o] = r;
-        data[o + 1] = g;
-        data[o + 2] = bl;
-        data[o + 3] = 255;
-      }
+    // Around it: how far the shore is, what grows, and where the land rises. Places keep a clearing.
+    const lay = new Float32Array(cols * rows * 4);
+    const shore = shores(field, cols, rows, LAND);
+    for (let n = 0; n < field.length; n++) {
+      lay[n * 4] = field[n];
+      lay[n * 4 + 1] = (shore[n] * GRID) / k;
+      lay[n * 4 + 3] = 0.75 * smoothstep(LAND + 0.42, LAND + 0.62, field[n]);
     }
-    ctx.putImageData(image, 0, 0);
-    ctx.setTransform(this.bd, 0, 0, this.bd, 0, 0);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    const spots = sites.map((s) => ({ ...this.px(s), kind: s.kind }));
+    for (const s of spots) {
+      if (s.kind !== 'forest' && s.kind !== 'plain' && s.kind !== 'hills') continue;
+      const r = (s.kind === 'hills' ? 92 : 84) * k;
+      around(s.x, s.y, r, r * 0.8, (n, u, v) => {
+        const near = 1 - smoothstep(0.35, 1, Math.hypot(u, v));
+        if (s.kind === 'hills') lay[n * 4 + 3] = Math.max(lay[n * 4 + 3], near);
+        else if (s.kind === 'forest') lay[n * 4 + 2] = Math.max(lay[n * 4 + 2], near);
+        else if (lay[n * 4 + 2] <= 0) lay[n * 4 + 2] = Math.min(lay[n * 4 + 2], -near);
+      });
+    }
+    const clear = new Float32Array(field.length).fill(1);
+    for (const s of spots) {
+      const r = s.kind === 'island' ? 17 : 52;
+      // Hills stand behind a place, not all around it: its valley opens to the south.
+      const south = s.kind === 'hills' ? 24 * k : 0;
+      around(s.x, s.y + south, r * k, r * 0.66 * k + south, (n, u, v) => {
+        const a = Math.atan2(v, u);
+        clear[n] = Math.min(clear[n], smoothstep(0.55, 1, Math.hypot(u, v) * (1 + 0.16 * Math.sin(2 * a + s.x) + 0.11 * Math.sin(3 * a + s.y))));
+      });
+    }
+    around(isle.x, isle.y, isle.rx, isle.ry, (n, u, v) => {
+      clear[n] = Math.min(clear[n], smoothstep(0.7, 0.86, Math.hypot(u, v)));
+    });
+    for (let n = 0; n < field.length; n++) {
+      lay[n * 4 + 3] *= clear[n];
+      if (lay[n * 4 + 2] > 0) lay[n * 4 + 2] *= 0.3 + 0.7 * clear[n];
+    }
+    this.lay = lay;
+    this.clear = clear;
+
+    if (!this.scape || this.scape.lost) this.scape = new Worldscape();
+    this.scape.raise({ cols, rows, grid: GRID, w, h, k, data: lay });
 
     const random = dice(state.seed ^ 0x3a9c11);
     // A river runs from each river valley down to the sea, and a little way up to its source.
-    for (const s of sites) if (s.kind === 'river') this.paintRiver(ctx, this.px(s), random);
+    this.rivers = [];
+    for (const s of sites) if (s.kind === 'river') this.traceRiver(this.px(s), random);
+  }
 
-    // Trees, wheat and hills: thicker around the places known for them, sparse elsewhere. Nothing right where a settlement may stand.
-    const spots = sites.map((s) => ({ ...this.px(s), kind: s.kind }));
-    const things: Array<{ x: number; y: number; what: 'tree' | 'pine' | 'wheat' | 'hill' | 'tuft'; size: number }> = [];
-    const count = Math.round((w * h) / 520);
-    for (let n = 0; n < count; n++) {
-      const x = random() * w;
-      const y = random() * h;
-      const roll = random();
-      const size = 0.8 + random() * 0.45;
-      const e = this.heightAt(x, y);
-      if (e < LAND + 0.04) continue;
-      let near: SiteKind | null = null;
-      let best = 78 * k;
-      let blocked = false;
-      for (const s of spots) {
-        const d = Math.hypot(s.x - x, (s.y - y) * 1.25);
-        if (d < 26 * k && !(s.kind === 'island' && d > 12 * k)) blocked = true;
-        if (d < best) {
-          best = d;
-          near = s.kind;
+  /** Woods, wheat and rocks: thicker around the places known for them, sparse elsewhere. Nothing right where a settlement may stand. */
+  private paintGrove(state: GameState, season: number): void {
+    const { k, mw: w, mh: h, cols, lay, clear } = this;
+    const random = dice(state.seed ^ 0x71c3);
+    const at = (x: number, y: number): number => Math.round(y / GRID) * cols + Math.round(x / GRID);
+    const things: Array<{ x: number; y: number; name: string; pose: () => Pose; size: number }> = [];
+    /** Between 0 and 1, in patches of the size of a copse. */
+    const patch = (x: number, y: number): number => {
+      const u = x / (44 * k);
+      const v = y / (36 * k);
+      const i = Math.floor(u);
+      const j = Math.floor(v);
+      const f = smoothstep(0, 1, u - i);
+      const g = smoothstep(0, 1, v - j);
+      const top = hash(i, j) * (1 - f) + hash(i + 1, j) * f;
+      const low = hash(i, j + 1) * (1 - f) + hash(i + 1, j + 1) * f;
+      return top * (1 - g) + low * g;
+    };
+    const step = 8.4 * k;
+    for (let y = step; y < h - step; y += step * 0.8) {
+      for (let x = step; x < w - step; x += step) {
+        const px = x + (random() - 0.5) * step * 1.1;
+        const py = y + (random() - 0.5) * step * 0.9;
+        const roll = random();
+        const pick = random();
+        const size = 0.78 + random() * 0.42;
+        const n = at(px, py);
+        if (lay[n * 4 + 1] < 6 || clear[n] < 0.6) continue;
+        const woods = lay[n * 4 + 2];
+        const hill = lay[n * 4 + 3];
+        const copse = patch(px, py);
+        const chance = Math.max(woods * 0.95, copse > 0.62 ? 0.5 * Math.min(1, (copse - 0.62) * 9) : 0.03) * (woods < -0.2 ? 0.12 : 1) * (1 - hill * 0.72);
+        if (roll > chance) {
+          const kind = Math.floor(pick * 3);
+          if (hill > 0.3 && roll > 0.93) things.push({ x: px, y: py, name: `rock${kind}`, pose: () => rock(kind), size: size * 1.5 });
+          continue;
         }
+        const [from, to] = TREE_KINDS[hill > 0.15 || patch(px * 0.7 + 900, py * 0.7) > 0.56 ? 'pine' : pick < 0.2 ? 'birch' : 'oak'];
+        const kind = from + Math.floor(random() * (to - from));
+        things.push({ x: px, y: py, name: `tree${kind}`, pose: () => tree(kind, season), size });
       }
-      if (blocked || Math.hypot(x - isle.x, (y - isle.y) * 1.6) < isle.rx * 1.15) continue;
-      if (near === 'forest') things.push({ x, y, what: roll < 0.6 ? 'tree' : 'pine', size });
-      else if (near === 'hills') {
-        if (roll < 0.55) things.push({ x, y, what: 'hill', size });
-      } else if (near === 'plain') {
-        if (roll < 0.5) things.push({ x, y, what: 'wheat', size });
-      } else if (e > LAND + 0.5) {
-        if (roll < 0.22) things.push({ x, y, what: 'hill', size: size * 0.85 });
-      } else if (roll < 0.1) things.push({ x, y, what: 'tree', size: size * 0.9 });
-      else if (roll < 0.16) things.push({ x, y, what: 'pine', size: size * 0.9 });
-      else if (roll < 0.3) things.push({ x, y, what: 'tuft', size });
     }
-    // A palm or two on the islets, a few trees on the home island: they are small, but they are someone's home.
-    for (const b of bumps.slice(1)) things.push({ x: b.x + 11 * k, y: b.y + 1 * k, what: 'tree', size: 0.8 }, { x: b.x - 13 * k, y: b.y + 3 * k, what: 'pine', size: 0.75 });
-    const hb = bumps[0];
-    if (hb) {
-      things.push({ x: hb.x - hb.rx * 0.72, y: hb.y + 2 * k, what: 'tree', size: 0.9 }, { x: hb.x - hb.rx * 0.6, y: hb.y - 14 * k, what: 'pine', size: 0.85 });
-      things.push({ x: hb.x + hb.rx * 0.7, y: hb.y + 8 * k, what: 'tree', size: 0.85 }, { x: hb.x + hb.rx * 0.2, y: hb.y - hb.ry * 0.62, what: 'tree', size: 0.8 });
+    // The plains are ploughed, a little apart from where the village stands or may stand.
+    for (const site of state.realm.sites) {
+      if (site.kind !== 'plain') continue;
+      const s = this.px(site);
+      const turn = random() * 6;
+      for (let n = 0; n < 6; n++) {
+        const a = turn + (n * Math.PI) / 3 + (random() - 0.5) * 0.4;
+        const r = (54 + random() * 16) * k;
+        const x = s.x + Math.cos(a) * r * 1.15;
+        const y = s.y + Math.sin(a) * r * 0.72;
+        const here = at(x, y);
+        if (!(lay[here * 4 + 1] > 14) || clear[here] < 0.9 || lay[here * 4 + 3] > 0.2) continue;
+        const kind = Math.floor(random() * 5);
+        for (let q = things.length - 1; q >= 0; q--) if (Math.abs(things[q].x - x) < 17 * k && Math.abs(things[q].y - 4 * k - y) < 11 * k) things.splice(q, 1);
+        things.push({ x, y, name: `plots${kind}`, pose: () => plots(kind, season), size: 0.95 });
+      }
     }
     things.sort((a, b) => a.y - b.y);
-    for (const t of things) paintThing(ctx, t.x, t.y, t.what, t.size * k);
 
-    // Where the little waves of the open sea will glint.
-    this.waves = [];
-    for (let n = 0; n < 4000 && this.waves.length < Math.round((w * h) / 9000); n++) {
-      const x = random() * w;
-      const y = random() * h;
-      if (this.heightAt(x, y) < LAND - 0.1) this.waves.push({ x, y, phase: random() * Math.PI * 2, cell: cellAt(x / w, y / h) });
+    const grove = this.grove ?? document.createElement('canvas');
+    this.grove = grove;
+    grove.width = Math.round(w * this.bd);
+    grove.height = Math.round(h * this.bd);
+    const ctx = grove.getContext('2d') as CanvasRenderingContext2D;
+    ctx.setTransform(this.bd, 0, 0, this.bd, 0, 0);
+    const taken = new Map<string, Picture>();
+    for (const t of things) {
+      let p = taken.get(t.name);
+      if (!p) taken.set(t.name, (p = this.photograph(t.pose(), GROWTH * k * this.bd * 1.15, 0.26, 0.5)));
+      this.stamp(ctx, p, t.x, t.y, GROWTH * k * t.size);
     }
   }
 
-  private paintRiver(ctx: CanvasRenderingContext2D, from: { x: number; y: number }, random: () => number): void {
+  private traceRiver(from: { x: number; y: number }, random: () => number): void {
     const trace = (dir: 1 | -1, steps: number): Array<{ x: number; y: number }> => {
       const out: Array<{ x: number; y: number }> = [];
       let { x, y } = from;
@@ -521,48 +575,110 @@ export class WorldMap {
     const up = trace(-1, 10 + Math.floor(random() * 10));
     const path = [...up.reverse(), from, ...down];
     if (path.length < 4) return;
-    const stroke = (color: string, width: number): void => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
+    const line = new Path2D();
+    line.moveTo((path[0] as { x: number }).x, (path[0] as { y: number }).y);
+    for (let i = 1; i < path.length - 1; i++) {
+      const p = path[i] as { x: number; y: number };
+      const q = path[i + 1] as { x: number; y: number };
+      line.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2);
+    }
+    this.rivers.push(line);
+  }
+
+  // --------------------------------------------------------- little pictures
+
+  /** Takes a picture twice as fine as asked, then brings it down: at this size every edge counts. */
+  private photograph(pose: Pose, unit: number, shade: number, snow: number, under?: (ctx: CanvasRenderingContext2D) => void): Picture {
+    const studio = Studio.shared;
+    const photo = studio.shoot(pose, { unit: unit * 2, yaw: 0, pitch: PITCH, sun: 1.35, ground: shade, snow: this.snowy ? snow : 0, rough: true });
+    const canvas = document.createElement('canvas');
+    const pad = under ? Math.ceil(unit * 0.8) : 0;
+    const { w, h } = studio.size;
+    canvas.width = Math.ceil(w / 2) + pad * 2;
+    canvas.height = Math.ceil(h / 2) + pad * 2;
+    const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+    const x = studio.foot.x / 2 + pad;
+    const y = studio.foot.y / 2 + pad;
+    if (under) {
+      ctx.setTransform(unit, 0, 0, unit, x, y);
+      under(ctx);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(photo, 0, 0, w, h, pad, pad, w / 2, h / 2);
+    return { canvas, x, y, unit };
+  }
+
+  /** Puts a picture down with its foot on a point; `unit` is the size of a tile, in the pixels of the drawing. */
+  private stamp(ctx: CanvasRenderingContext2D, p: Picture, x: number, y: number, unit: number, flip = 1, tilt = 0): void {
+    const s = unit / p.unit;
+    if (flip === 1 && !tilt) {
+      ctx.drawImage(p.canvas, x - p.x * s, y - p.y * s, p.canvas.width * s, p.canvas.height * s);
+      return;
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(flip, 1);
+    if (tilt) ctx.rotate(tilt);
+    ctx.drawImage(p.canvas, -p.x * s, -p.y * s, p.canvas.width * s, p.canvas.height * s);
+    ctx.restore();
+  }
+
+  /**
+   * The picture of that name, at about the size it is needed (`unit` world
+   * pixels for a tile). It is taken again when the eye comes much closer, not
+   * at every turn of the wheel.
+   */
+  private picture(name: string, unit: number, pose: () => Pose, shade: number, snow = 0, under?: (ctx: CanvasRenderingContext2D) => void): Picture {
+    const fine = 2 ** (Math.ceil(Math.log2(unit * this.z * this.dpr) * 2 - 0.05) / 2);
+    const key = `${this.snowy ? 'snow ' : ''}${name}@${fine.toFixed(2)}`;
+    let p = this.pictures.get(key);
+    // The same at another size will do for a frame or two: taking them all at once would be felt.
+    const other = p || this.taken < 1 ? undefined : this.pictures.get(this.sizes.get(name) ?? '');
+    if (other) return other;
+    if (!p) {
+      this.taken++;
+      p = this.photograph(pose(), fine, shade, snow, under);
+      this.sizes.set(name, key);
+    }
+    this.pictures.delete(key);
+    this.pictures.set(key, p);
+    for (const old of this.pictures.keys()) {
+      if (this.pictures.size <= PICTURES) break;
+      this.pictures.delete(old);
+    }
+    return p;
+  }
+
+  /** A settlement on its patch of trodden earth, or on its paving once it is a town. */
+  private drawPlace(m: Mark): void {
+    const unit = TILE * m.scale;
+    const { x, z } = roomOf(m.rank);
+    const p = this.picture(`place ${m.rank} ${m.speciality} ${m.seed}`, unit, () => place(m.rank, m.speciality, m.seed), 0.3, 0.72, (ctx) => {
+      const town = m.rank >= 5;
+      ctx.scale(1, (z * Math.sin(PITCH)) / x);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, x * 1.1);
+      const [r, v, b] = this.snowy ? [226, 228, 232] : town ? [193, 180, 158] : [205, 174, 122];
+      g.addColorStop(0, `rgba(${r}, ${v}, ${b}, 0.96)`);
+      g.addColorStop(town ? 0.84 : 0.55, `rgba(${r}, ${v}, ${b}, ${town ? 0.92 : 0.8})`);
+      g.addColorStop(1, `rgba(${r}, ${v}, ${b}, 0)`);
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.moveTo((path[0] as { x: number }).x, (path[0] as { y: number }).y);
-      for (let i = 1; i < path.length - 1; i++) {
-        const p = path[i] as { x: number; y: number };
-        const q = path[i + 1] as { x: number; y: number };
-        ctx.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2);
-      }
-      ctx.stroke();
-    };
-    stroke('#86cae4', 4.2 * this.k);
-    stroke('#b4e2ec', 1.6 * this.k);
+      ctx.arc(0, 0, x * 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    this.stamp(this.ctx, p, m.x, m.y, unit);
   }
 
-  /** The picture of a settlement of this rank, painted once at this size. */
-  private sprite(rank: number, scale: number): HTMLCanvasElement {
-    // Painted at the size it has on screen, whatever the zoom.
-    const res = scale * this.dpr * this.z;
-    const key = `${rank}:${res.toFixed(3)}`;
-    let c = this.sprites.get(key);
-    if (c) return c;
-    if (this.sprites.size > 90) this.sprites.clear();
-    const icon = iconOf(rank);
-    c = document.createElement('canvas');
-    const pad = 10;
-    c.width = Math.ceil((icon.w + pad * 2) * res);
-    c.height = Math.ceil((icon.h + pad * 2) * res);
-    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-    ctx.setTransform(res, 0, 0, res, (icon.w / 2 + pad) * res, (icon.h + pad) * res);
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    paintSettlement(ctx, rank);
-    this.sprites.set(key, c);
-    return c;
-  }
-
-  private drawSprite(rank: number, scale: number, x: number, y: number): void {
-    const icon = iconOf(rank);
-    const c = this.sprite(rank, scale);
-    this.ctx.drawImage(c, x - (icon.w / 2 + 10) * scale, y - (icon.h + 10) * scale, (icon.w + 20) * scale, (icon.h + 20) * scale);
+  /** The interface's own picture for an emoji, on the canvas, once it has loaded. */
+  private drawSign(emoji: string, x: number, y: number, size: number): void {
+    let img = this.signs.get(emoji);
+    if (img === undefined) {
+      const url = this.sign(emoji);
+      img = url ? Object.assign(new Image(), { src: url }) : null;
+      this.signs.set(emoji, img);
+    }
+    if (img?.complete && img.naturalWidth) this.ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
   }
 
   // ----------------------------------------------------------- the marks
@@ -580,11 +696,11 @@ export class WorldMap {
   }
 
   private nameFont(home: boolean): string {
-    return `700 ${(Math.round((home ? 12.5 : 11) * Math.max(0.9, Math.min(1.08, this.k))) * this.u).toFixed(2)}px ${FONT}`;
+    return `600 ${(Math.round((home ? 14 : 12) * Math.max(0.9, Math.min(1.08, this.k))) * this.u).toFixed(2)}px ${DISPLAY}`;
   }
 
   private popFont(): string {
-    return `600 ${(Math.round(10 * Math.max(0.95, Math.min(1.08, this.k))) * this.u).toFixed(2)}px ${FONT}`;
+    return `800 ${(Math.round(10.5 * Math.max(0.95, Math.min(1.08, this.k))) * this.u).toFixed(2)}px ${FONT}`;
   }
 
   /**
@@ -602,18 +718,18 @@ export class WorldMap {
     this.marksKey = key;
     const k = this.ko;
     const u = this.u;
-    const mark = (target: MapTarget, id: number, rank: number, name: string, pop: number, size: number): Mark => {
+    const mark = (target: MapTarget, id: number, rank: number, speciality: Speciality | null, name: string, pop: number, size: number): Mark => {
       const p = this.at(state, id);
       const scale = size * zoomOf(rank);
       const icon = iconOf(rank);
-      const box = { x: p.x - (icon.w / 2) * scale, y: p.y - icon.h * scale, w: icon.w * scale, h: (icon.h + 3) * scale };
-      return { target, x: p.x, y: p.y, rank, scale, box, name, pop: formatPop(pop), label: null };
+      const box = { x: p.x - (icon.w / 2) * scale, y: p.y - icon.up * scale, w: icon.w * scale, h: (icon.up + icon.down) * scale };
+      return { target, x: p.x, y: p.y, rank, speciality, seed: id % 2, scale, box, name, pop: formatPop(pop), label: null };
     };
-    const marks: Mark[] = [mark({ kind: 'home' }, 0, state.rank, homeName, population(state), k * 1.12)];
-    for (const d of all) marks.push(mark({ kind: 'settlement', id: d.id }, d.id, d.rank, d.name, d.pop, k * (d.local ? 0.95 : 1)));
+    const marks: Mark[] = [mark({ kind: 'home' }, 0, state.rank, null, homeName, population(state), this.kp * HOME)];
+    for (const d of all) marks.push(mark({ kind: 'settlement', id: d.id }, d.id, d.rank, d.speciality, d.name, d.pop, this.kp));
     const order = [...marks].sort((a, b) => Number(b.target.kind === 'home') - Number(a.target.kind === 'home') || parsePop(state, b) - parsePop(state, a));
     const placed: Rect[] = [];
-    const lineH = Math.round(13 * Math.max(0.95, Math.min(1.08, this.k))) * u;
+    const lineH = Math.round(14 * Math.max(0.95, Math.min(1.08, this.k))) * u;
     // Seen from far away, only names: the headcounts would be a crowd of their own.
     const far = this.z < 0.7;
     for (const m of order) {
@@ -652,7 +768,7 @@ export class WorldMap {
 
   /** What lies under a point of the canvas (in CSS pixels from its corner). Pioneers first, then settlements, then free land. */
   targetAt(state: GameState, sx: number, sy: number): MapTarget | null {
-    if (!this.base) return null;
+    if (!this.scape) return null;
     const k = this.ko;
     const { x, y } = this.world(sx, sy);
     for (const p of state.realm.parties) {
@@ -660,7 +776,7 @@ export class WorldMap {
       if (Math.hypot(at.x - x, at.y - 6 * k - y) < 15 * k) return { kind: 'party', id: p.id };
     }
     for (const s of state.realm.scouts) {
-      const at = this.px(scoutAt(state, s));
+      const at = this.scoutPoint(state, s);
       if (Math.hypot(at.x - x, at.y - 6 * k - y) < 14 * k) return { kind: 'scout', id: s.id };
     }
     const point = { x, y, w: 0, h: 0 };
@@ -692,7 +808,7 @@ export class WorldMap {
     if (target.kind === 'scout') {
       const s = state.realm.scouts.find((o) => o.id === target.id);
       if (!s) return null;
-      const at = this.px(scoutAt(state, s));
+      const at = this.scoutPoint(state, s);
       return { x: at.x, y: at.y - 6 * this.ko, r: 16 * this.ko };
     }
     if (target.kind === 'site') {
@@ -721,8 +837,39 @@ export class WorldMap {
     return this.route(this.at(state, p.from), this.px(siteOf(state, p.to)), p.bySea);
   }
 
-  private partyPoint(state: GameState, p: Party): { x: number; y: number } {
-    return along(this.partyRoute(state, p), partyAt(state, p).f);
+  /** How far from the heart of a place one has to go, towards another point, to be out of its gate. */
+  private gate(from: number, x: number, y: number): number {
+    const m = this.marks.find((o) => (o.target.kind === 'home' ? from === 0 : o.target.kind === 'settlement' && o.target.id === from));
+    const dx = x - (m?.x ?? x);
+    const dy = y - (m?.y ?? y);
+    const far = Math.hypot(dx, dy);
+    if (!m || !far) return 0;
+    const flat = (iconOf(m.rank).down * m.scale) / (m.box.w / 2);
+    return Math.min(far * 0.8, (m.box.w * 0.46) / Math.hypot(dx / far, dy / far / flat) + 8 * this.ko);
+  }
+
+  /** Pioneers on their way: they set out from the gate, not from the roofs. */
+  private partyPoint(state: GameState, p: Party): { x: number; y: number; flip: number } {
+    const r = this.partyRoute(state, p);
+    const out = this.gate(p.from, r.bx, r.by) / Math.max(1, Math.hypot(r.bx - r.ax, r.by - r.ay));
+    const f = out + (1 - out) * partyAt(state, p).f;
+    const at = along(r, f);
+    return { ...at, flip: along(r, f + 0.02).x < at.x - 0.01 || (f > 0.98 && r.bx < r.ax) ? -1 : 1 };
+  }
+
+  private scoutPoint(state: GameState, s: Scout): { x: number; y: number; flip: number } {
+    const where = scoutAt(state, s);
+    const at = this.px(where);
+    const goal = this.px(s);
+    const origin = this.at(state, s.from);
+    const out = this.gate(s.from, goal.x, goal.y);
+    const gone = Math.hypot(at.x - origin.x, at.y - origin.y);
+    if (gone < out) {
+      const whole = Math.max(1, Math.hypot(goal.x - origin.x, goal.y - origin.y));
+      at.x = origin.x + ((goal.x - origin.x) / whole) * out;
+      at.y = origin.y + ((goal.y - origin.y) / whole) * out;
+    }
+    return { x: at.x, y: at.y, flip: (where.back ? origin.x < goal.x : goal.x < origin.x) ? -1 : 1 };
   }
 
   // ------------------------------------------------------------- a frame
@@ -730,41 +877,32 @@ export class WorldMap {
   /** Draws the map as it is now. `t` is a clock in seconds that only makes things bob: the game's own time moves the travellers. */
   draw(state: GameState, t: number): void {
     if (!this.w) this.resize();
+    this.taken = 0;
     this.paintBase(state);
     this.layout(state);
     this.paintFog(state);
-    const ctx = this.ctx;
+    const { ctx, canvas } = this;
+    const scape = this.scape as Worldscape;
     const realm = state.realm;
-    // Everything below is drawn in the world's own pixels, through the window of the view.
+    // The ground is soft by nature: past a few million pixels it is painted a little coarser, and nobody can tell.
+    const gw = Math.round(canvas.width * Math.min(1, Math.sqrt(GROUND_PIXELS / (canvas.width * canvas.height))));
+    const coarse = canvas.width / gw;
+    const gh = Math.ceil(canvas.height / coarse);
+    const px = this.dpr * this.z;
+    const view = { x: this.camX, y: this.camY, step: coarse / px };
+    // Everything but the ground is drawn in the world's own pixels, through the window of the view.
     const k = this.ko;
-    const scale = this.dpr * this.z;
-    ctx.setTransform(scale, 0, 0, scale, -this.camX * scale, -this.camY * scale);
-    ctx.drawImage(this.base as HTMLCanvasElement, 0, 0, this.mw, this.mh);
+    const world = (): void => ctx.setTransform(px, 0, 0, px, -this.camX * px, -this.camY * px);
+    ctx.setTransform(coarse, 0, 0, coarse, 0, 0);
+    ctx.drawImage(scape.ground(gw, gh, view, t, seasonOf(state)), 0, 0);
+    world();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // The open sea glints, where someone is there to see it.
-    const kw = this.kr;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.4 * kw;
-    for (const wave of this.waves) {
-      const a = Math.sin(t * 0.7 + wave.phase);
-      if (a <= 0 || !realm.charted[wave.cell] || !this.inView(wave.x, wave.y, 12 * kw)) continue;
-      ctx.globalAlpha = a * 0.45;
-      const x = wave.x + Math.sin(t * 0.25 + wave.phase) * 3;
-      ctx.beginPath();
-      ctx.moveTo(x - 5 * kw, wave.y);
-      ctx.quadraticCurveTo(x - 2.5 * kw, wave.y - 2.5 * kw, x, wave.y);
-      ctx.quadraticCurveTo(x + 2.5 * kw, wave.y + 2.5 * kw, x + 5 * kw, wave.y);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // The ways: each settlement to the one its founders came from, and the road still ahead of those who travel.
-    const all = state.realm.settlements;
+    // The rivers, and the ways: each settlement to the one its founders came from, and the road still ahead of those who travel.
     const ways: Array<{ d: Settlement; r: Route }> = [];
-    let waysKey = this.baseKey;
-    for (const d of all) {
+    let waysKey = `${this.baseKey}|${this.snowy}`;
+    for (const d of realm.settlements) {
       ways.push({ d, r: this.route(this.at(state, d.parent), this.at(state, d.id), d.overseas) });
       waysKey += `|${d.id}:${d.parent}`;
     }
@@ -772,16 +910,23 @@ export class WorldMap {
       this.waysKey = waysKey;
       const layer = this.ways ?? document.createElement('canvas');
       this.ways = layer;
-      layer.width = (this.base as HTMLCanvasElement).width;
-      layer.height = (this.base as HTMLCanvasElement).height;
+      layer.width = Math.round(this.mw * this.bd);
+      layer.height = Math.round(this.mh * this.bd);
       const lc = layer.getContext('2d') as CanvasRenderingContext2D;
       lc.setTransform(this.bd, 0, 0, this.bd, 0, 0);
-      lc.clearRect(0, 0, this.mw, this.mh);
       lc.lineCap = 'round';
-      for (const { r } of ways) this.strokeRoute(lc, r, 1);
+      lc.lineJoin = 'round';
+      for (const [color, width] of [['rgba(74, 66, 34, 0.3)', 6.4], [this.snowy ? '#a9d3df' : '#4fafc0', 4.2], [this.snowy ? '#d6ecf1' : '#8fdad8', 1.3]] as const) {
+        lc.strokeStyle = color;
+        lc.lineWidth = width * this.k;
+        for (const river of this.rivers) lc.stroke(river);
+      }
+      for (const { r } of ways) if (!r.sea) this.strokeRoute(lc, r, 1);
+      for (const { r } of ways) if (r.sea) this.strokeRoute(lc, r, 1);
     }
-    ctx.drawImage(this.ways, 0, 0, this.mw, this.mh);
-    for (const p of state.realm.parties) this.strokeRoute(ctx, this.partyRoute(state, p), 0.55);
+    this.copy(this.ways);
+    this.copy(this.grove as HTMLCanvasElement);
+    for (const p of realm.parties) this.strokeRoute(ctx, this.partyRoute(state, p), 0.7);
 
     // The wake still ahead of the explorers, out to where they will turn back.
     for (const s of realm.scouts) {
@@ -789,10 +934,10 @@ export class WorldMap {
       if (at.back) continue;
       const a = this.px(at);
       const b = this.px(s);
-      ctx.globalAlpha = 0.6;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.6 * this.kr;
-      ctx.setLineDash([2 * this.kr, 6 * this.kr]);
+      ctx.globalAlpha = 0.8;
+      ctx.strokeStyle = '#ffe3a0';
+      ctx.lineWidth = 2 * this.kr;
+      ctx.setLineDash([0.1, 7 * this.kr]);
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
@@ -801,37 +946,52 @@ export class WorldMap {
       ctx.globalAlpha = 1;
     }
 
-    // The clouds over what nobody has seen: they drift a little, like those of the island.
-    if (this.fog) {
-      ctx.globalAlpha = 0.97;
-      ctx.drawImage(this.fog, Math.sin(t * 0.25) * 3 * this.kr, Math.cos(t * 0.2) * 1.5 * this.kr, this.mw, this.mh);
-      ctx.globalAlpha = 1;
+    // The clouds over what nobody has seen, and the shadow they throw.
+    if (this.veiled) {
+      ctx.setTransform(coarse, 0, 0, coarse, 0, 0);
+      ctx.drawImage(scape.clouds(gw, gh, view, t, this.isle), 0, 0);
+      world();
     }
 
-    // Free land: a discreet sign, clearer under the pointer or when the creator wishes for that kind of place.
+    // Free land: a small token, clearer under the pointer or when the creator wishes for that kind of place.
     for (const s of this.freeSites(state)) {
       const p = this.px(s);
-      if (!this.inView(p.x, p.y, 14 * k)) continue;
+      if (!this.inView(p.x, p.y, 16 * k)) continue;
       const target: MapTarget = { kind: 'site', id: s.id };
       const lit = sameTarget(this.hover, target) || sameTarget(this.selected, target);
-      const wished = state.realm.wish === s.kind;
-      const awaited = state.realm.parties.some((o) => o.to === s.id);
-      ctx.globalAlpha = lit ? 1 : wished || awaited ? 0.9 : 0.6;
-      const r = (lit ? 10.5 : 8.5) * k;
-      ctx.fillStyle = PAPER;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = wished ? GOLD : lit ? INK_SOFT : '#c9b68f';
-      ctx.lineWidth = (wished ? 2.2 : 1.3) * k;
+      const wished = realm.wish === s.kind;
+      const awaited = realm.parties.some((o) => o.to === s.id);
+      const r = (lit ? 12 : wished || awaited ? 10.5 : 9) * k;
+      ctx.globalAlpha = lit || wished || awaited ? 1 : 0.86;
+      disc(ctx, p.x + 0.6 * k, p.y + 1.8 * k, r, 'rgba(50, 34, 18, 0.3)');
+      disc(ctx, p.x, p.y, r, PAPER);
+      ctx.strokeStyle = wished ? GOLD : lit ? ACCENT : '#d8c095';
+      ctx.lineWidth = (wished || lit ? 2.2 : 1.4) * k;
       if (awaited) ctx.setLineDash([3 * k, 3 * k]);
       ctx.stroke();
       ctx.setLineDash([]);
-      paintSiteGlyph(ctx, s.kind, p.x, p.y, r * 0.62);
+      this.drawSign(SITES[s.kind].emoji, p.x, p.y, r * 1.42);
       ctx.globalAlpha = 1;
     }
 
-    // Carts and boats of the trade routes, each on its own way.
+    // What the player picked, ringed under its picture.
+    const sel = this.selected ? this.spot(state, this.selected) : null;
+    if (sel && this.selected?.kind !== 'party' && this.selected?.kind !== 'scout') {
+      const flat = this.selected?.kind === 'site' ? 1 : 0.6;
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 2.6 * k;
+      ctx.setLineDash([6 * k, 5 * k]);
+      ctx.lineDashOffset = -t * 8;
+      ctx.beginPath();
+      ctx.ellipse(sel.x, sel.y + (flat === 1 ? 0 : sel.r * 0.2), sel.r + 5 * k, (sel.r + 5 * k) * flat, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+    }
+
+    // Carts and boats of the trade routes, each on its own way: they come out of a place's gate, and go in by another.
+    const unit = STRIDE * k;
+    const step = Math.floor(t * 9);
     const convoy = convoyPhase(state);
     if (convoy) {
       for (const { d, r } of ways) {
@@ -839,90 +999,57 @@ export class WorldMap {
         // The route is drawn from the parent to the daughter; the convoy leaves from the daughter.
         const f = 1 - convoy.f;
         const p = along(r, f);
+        if (!this.inView(p.x, p.y, unit * 2)) continue;
         const ahead = along(r, f + (convoy.back ? 0.02 : -0.02));
         const flip = ahead.x < p.x ? -1 : 1;
-        if (r.sea) paintBoat(ctx, p.x, p.y + Math.sin(t * 2 + d.id) * 1.1 * k, k * 0.95, flip, Math.sin(t * 1.6 + d.id) * 0.07, '#fff3d6');
-        else paintCart(ctx, p.x, p.y + Math.abs(Math.sin(t * 7 + d.id)) * -0.9 * k, k * 1.25, flip);
+        const who = d.id % 3;
+        if (this.heightAt(p.x, p.y) < LAND) this.sail(p.x, p.y, `trade ${d.speciality} ${who}`, unit * 0.8, flip, t, d.id, () => vessel('#f3ead2', 1, who, d.speciality));
+        else {
+          const at = (step + d.id) % STEPS;
+          this.stamp(ctx, this.picture(`wagon ${d.speciality} ${who} ${at}`, unit * 0.8, () => wagon(d.speciality, who, at), 0.3), p.x, p.y, unit * 0.8, flip);
+        }
       }
-    }
-
-    // What the player picked, ringed under its picture.
-    const sel = this.selected ? this.spot(state, this.selected) : null;
-    if (sel && this.selected?.kind !== 'party' && this.selected?.kind !== 'scout') {
-      ctx.strokeStyle = GOLD;
-      ctx.lineWidth = 2.4 * k;
-      ctx.setLineDash([5 * k, 4 * k]);
-      ctx.lineDashOffset = -t * 8;
-      ctx.beginPath();
-      ctx.ellipse(sel.x, sel.y + (this.selected?.kind === 'site' ? 0 : sel.r * 0.35), sel.r + 5 * k, (sel.r + 5 * k) * (this.selected?.kind === 'site' ? 1 : 0.72), 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.lineDashOffset = 0;
     }
 
     // Settlements, the farthest first.
     const byDepth = [...this.marks].sort((a, b) => a.y - b.y);
     for (const m of byDepth) {
-      if (m.target.kind === 'home') {
+      const home = m.target.kind === 'home';
+      if (!this.inView(m.x, m.y, m.box.w + m.box.h)) continue;
+      if (home) {
         // The home village: a ring of light that breathes, and a star above.
         const pulse = 0.5 + 0.5 * Math.sin(t * 2);
-        ctx.strokeStyle = GOLD;
-        ctx.globalAlpha = 0.55 + 0.35 * pulse;
-        ctx.lineWidth = (2.2 + pulse) * k;
+        ctx.strokeStyle = '#ffd766';
+        ctx.globalAlpha = 0.5 + 0.35 * pulse;
+        ctx.lineWidth = (2 + pulse) * k;
         ctx.beginPath();
-        ctx.ellipse(m.x, m.y - 1 * k, m.box.w * 0.62 + (3 + pulse * 2) * k, m.box.w * 0.24 + (4 + pulse) * k, 0, 0, Math.PI * 2);
+        ctx.ellipse(m.x, m.y, m.box.w * 0.5 + (4 + pulse * 2) * k, iconOf(m.rank).down * m.scale + (5 + pulse) * k, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
-      this.drawSprite(m.rank, m.scale, m.x, m.y);
-      if (m.target.kind === 'home') paintStar(ctx, m.x, m.box.y - 8 * k + Math.sin(t * 2) * 1.2 * k, 6.5 * k);
+      this.drawPlace(m);
+      if (home) this.drawSign('⭐', m.x, m.box.y - 7 * k + Math.sin(t * 2) * 1.4 * k, 17 * k);
     }
 
-    // Pioneers: on foot with their bundles, or in a boat.
-    for (const p of state.realm.parties) {
-      const r = this.partyRoute(state, p);
-      const f = partyAt(state, p).f;
-      const at = along(r, f);
-      const flip = along(r, Math.min(1, f + 0.02)).x < at.x - 0.01 || (f > 0.98 && r.bx < r.ax) ? -1 : 1;
-      const target: MapTarget = { kind: 'party', id: p.id };
-      if (sameTarget(this.selected, target) || sameTarget(this.hover, target)) {
-        ctx.fillStyle = 'rgba(255, 248, 232, 0.75)';
-        ctx.beginPath();
-        ctx.ellipse(at.x, at.y - 5 * k, 17 * k, 13 * k, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = GOLD;
-        ctx.lineWidth = 2 * k;
-        ctx.stroke();
-      }
-      if (r.sea) {
-        paintBoat(ctx, at.x, at.y + Math.sin(t * 2.2 + p.id) * 1.4 * k, k * 1.3, flip, Math.sin(t * 1.7 + p.id) * 0.09, '#ffffff');
-        paintHeads(ctx, at.x, at.y + Math.sin(t * 2.2 + p.id) * 1.4 * k, k * 1.3, flip, p.id);
-      } else paintWalkers(ctx, at.x, at.y, k * 1.2, flip, t, p.id, Math.min(3, Math.max(1, p.size)));
-      if (p.blessed) paintSpark(ctx, at.x + 9 * k * flip, at.y - 19 * k + Math.sin(t * 3 + p.id) * 1.5 * k, 3.2 * k);
+    // Pioneers: on foot with their bundles, or in a boat where there is water.
+    for (const p of realm.parties) {
+      const at = this.partyPoint(state, p);
+      const { flip } = at;
+      const who = p.id % 4;
+      this.halo({ kind: 'party', id: p.id }, at.x, at.y - 6 * k);
+      if (this.heightAt(at.x, at.y) < LAND) this.sail(at.x, at.y, `pioneers ${who}`, unit, flip, t, p.id, () => vessel('#f07a4c', 2, who, null));
+      else this.walk(at.x, at.y, who, Math.min(3, Math.max(1, p.size)), unit, flip, step);
+      if (p.blessed) this.drawSign('✨', at.x + 11 * k * flip, at.y - 21 * k + Math.sin(t * 3 + p.id) * 1.5 * k, 11 * k);
     }
 
     // Explorers: a small boat with a golden sail (or two walkers where there is land), out to the edge of the clouds and back.
     for (const s of realm.scouts) {
-      const where = scoutAt(state, s);
-      const at = this.px(where);
-      const goal = this.px(s);
-      const origin = this.px(placeOf(state, s.from));
-      const flip = (where.back ? origin.x < goal.x : goal.x < origin.x) ? -1 : 1;
-      const target: MapTarget = { kind: 'scout', id: s.id };
-      if (sameTarget(this.selected, target) || sameTarget(this.hover, target)) {
-        ctx.fillStyle = 'rgba(255, 248, 232, 0.75)';
-        ctx.beginPath();
-        ctx.ellipse(at.x, at.y - 5 * k, 16 * k, 12 * k, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = GOLD;
-        ctx.lineWidth = 2 * k;
-        ctx.stroke();
-      }
-      if (this.heightAt(at.x, at.y) < LAND) {
-        const bob = Math.sin(t * 2.2 + s.id) * 1.4 * k;
-        paintBoat(ctx, at.x, at.y + bob, k * 1.1, flip, Math.sin(t * 1.7 + s.id) * 0.09, '#ffd98a');
-        paintHeads(ctx, at.x, at.y + bob, k * 1.1, flip, s.id);
-      } else paintWalkers(ctx, at.x, at.y, k * 1.1, flip, t, s.id, 2);
+      const at = this.scoutPoint(state, s);
+      const { flip } = at;
+      const who = s.id % 4;
+      this.halo({ kind: 'scout', id: s.id }, at.x, at.y - 6 * k);
+      if (this.heightAt(at.x, at.y) < LAND) this.sail(at.x, at.y, `scouts ${who}`, unit, flip, t, s.id, () => vessel('#ffc53d', 1, who, null));
+      else this.walk(at.x, at.y, who, 2, unit, flip, step);
     }
 
     // Names, over everything else.
@@ -932,100 +1059,71 @@ export class WorldMap {
       const l = m.label;
       if (!l) continue;
       const lit = sameTarget(this.hover, m.target) || sameTarget(this.selected, m.target);
-      this.pill(l.rect, l.home ? ACCENT : lit ? '#ffffff' : 'rgba(255, 248, 232, 0.9)', l.home ? 'rgba(0,0,0,0.18)' : lit ? GOLD : 'rgba(201, 182, 143, 0.9)');
+      this.pill(l.rect, l.home ? ACCENT : lit ? '#ffffff' : 'rgba(255, 248, 232, 0.95)', l.home ? '#fff3dc' : lit ? GOLD : '#d8c095');
       const cx = l.rect.x + l.rect.w / 2;
       ctx.font = this.nameFont(l.home);
       ctx.fillStyle = l.home ? '#ffffff' : INK;
       if (l.pop) {
-        ctx.fillText(l.name, cx, l.rect.y + l.rect.h * 0.3 + 0.5);
+        ctx.fillText(l.name, cx, l.rect.y + l.rect.h * 0.32);
         ctx.font = this.popFont();
-        ctx.fillStyle = l.home ? 'rgba(255,255,255,0.92)' : INK_SOFT;
+        ctx.fillStyle = l.home ? 'rgba(255, 255, 255, 0.94)' : INK_SOFT;
         ctx.fillText(l.pop, cx, l.rect.y + l.rect.h * 0.73);
-      } else ctx.fillText(l.name, cx, l.rect.y + l.rect.h / 2 + 0.5);
+      } else ctx.fillText(l.name, cx, l.rect.y + l.rect.h / 2 + 0.5 * this.u);
     }
 
     this.drawHover(state);
-
-    // In the canvas' own pixels, in two corners: how much of the world they know, and how to move about.
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    const lands = knownSites(state).length;
-    const boats = realm.scouts.length;
-    const share = knownShare(state);
-    const known = !lands
-      ? '☁️ Au-delà de leur île, tout est sous les nuages'
-      : `☁️ ${share > 0.995 ? 'Le monde entier est connu' : `${Math.max(1, Math.round(share * 100))} % du monde connu`} · ${lands} terre${lands > 1 ? 's' : ''} repérée${lands > 1 ? 's' : ''}${
-          boats ? ` · 🧭 ${boats > 1 ? `${boats} barques d’explorateurs` : 'une barque d’explorateurs'} en mer` : ''
-        }`;
-    this.note(known, 8, 'rgba(255, 248, 232, 0.92)', INK);
-    this.note('Glisser pour parcourir le monde · molette ou deux doigts pour zoomer', this.h - 30, 'rgba(74, 56, 43, 0.62)', '#ffffff');
   }
 
-  /** A line of text in a rounded band at the left of the canvas, when there is room for it. */
-  private note(text: string, y: number, fill: string, ink: string): void {
-    const ctx = this.ctx;
-    const font = `600 11px ${FONT}`;
-    const w = this.textWidth(font, text) + 18;
-    if (w > this.w - 16) return;
-    ctx.font = font;
-    ctx.fillStyle = fill;
+  /** Copies the part in view of a layer that covers the world. */
+  private copy(layer: HTMLCanvasElement): void {
+    const w = this.w / this.z;
+    const h = this.h / this.z;
+    const { bd } = this;
+    this.ctx.drawImage(layer, this.camX * bd, this.camY * bd, w * bd, h * bd, this.camX, this.camY, w, h);
+  }
+
+  /** Lights up those who travel when the pointer is on them. */
+  private halo(target: MapTarget, x: number, y: number): void {
+    if (!sameTarget(this.selected, target) && !sameTarget(this.hover, target)) return;
+    const { ctx, ko: k } = this;
+    ctx.fillStyle = 'rgba(255, 248, 232, 0.6)';
     ctx.beginPath();
-    ctx.roundRect(8, y, w, 22, 11);
+    ctx.ellipse(x, y, 20 * k, 15 * k, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = ink;
-    ctx.fillText(text, 8 + w / 2, y + 11.5);
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 2.2 * k;
+    ctx.stroke();
   }
 
-  /** The clouds: a puff over every cell of the world nobody has looked at, in the hand of the island's own fog. */
+  private walk(x: number, y: number, who: number, count: number, unit: number, flip: number, step: number): void {
+    const at = step % STEPS;
+    this.stamp(this.ctx, this.picture(`walkers ${who} ${count} ${at}`, unit, () => walkers(who, count, at), 0.3), x, y, unit, flip);
+  }
+
+  /** A boat rocks on its way, and leaves a wake. */
+  private sail(x: number, y: number, name: string, unit: number, flip: number, t: number, id: number, pose: () => Pose): void {
+    const { ctx } = this;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.lineWidth = unit * 0.06;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(x - flip * unit * 0.4, y + side * unit * 0.05);
+      ctx.quadraticCurveTo(x - flip * unit * 0.8, y + side * unit * 0.1, x - flip * unit * (1.15 + 0.08 * Math.sin(t * 3 + id)), y + side * unit * 0.24);
+      ctx.stroke();
+    }
+    this.stamp(ctx, this.picture(name, unit, pose, 0.22), x, y + Math.sin(t * 2.2 + id) * unit * 0.045, unit, flip, Math.sin(t * 1.7 + id) * 0.06);
+  }
+
+  /** Tells the clouds what has been seen, each time more of the world has. */
   private paintFog(state: GameState): void {
     const charted = state.realm.charted;
     let seen = 0;
     for (const c of charted) if (c) seen++;
     const key = `${this.baseKey}|${seen}`;
-    if (key === this.fogKey && this.fog) return;
+    if (key === this.fogKey) return;
     this.fogKey = key;
-    const fog = this.fog ?? document.createElement('canvas');
-    this.fog = fog;
-    const density = this.bd / 2;
-    fog.width = Math.round(this.mw * density);
-    fog.height = Math.round(this.mh * density);
-    const g = fog.getContext('2d') as CanvasRenderingContext2D;
-    g.setTransform(density, 0, 0, density, 0, 0);
-    g.clearRect(0, 0, this.mw, this.mh);
-    if (seen >= charted.length) return;
-    const cw = this.mw / CHART;
-    const ch = this.mh / CHART;
-    const random = dice(state.seed ^ 0x5f0f3d);
-    const puffs: Array<{ x: number; y: number; a: number; b: number }> = [];
-    for (let n = 0; n < CHART * CHART; n++) puffs.push({ x: random(), y: random(), a: random(), b: random() });
-    // Three passes: the bank itself, its rounded edge, then lighter crests on top.
-    g.fillStyle = '#dfe8ef';
-    for (let n = 0; n < charted.length; n++) {
-      if (charted[n]) continue;
-      const i = n % CHART;
-      const j = (n - i) / CHART;
-      g.fillRect(i * cw - 0.5, j * ch - 0.5, cw + 1, ch + 1);
-      g.beginPath();
-      g.ellipse((i + 0.5) * cw, (j + 0.5) * ch, cw * 0.74, ch * 0.74, 0, 0, Math.PI * 2);
-      g.fill();
-    }
-    for (let n = 0; n < charted.length; n++) {
-      if (charted[n]) continue;
-      const i = n % CHART;
-      const j = (n - i) / CHART;
-      const p = puffs[n] as { x: number; y: number; a: number; b: number };
-      for (const [dx, dy, r] of [[p.x, p.y, 0.2 + p.a * 0.12], [p.b, p.a, 0.14 + p.b * 0.1]] as const) {
-        g.fillStyle = dx > 0.5 ? 'rgba(255, 255, 255, 0.75)' : 'rgba(241, 246, 250, 0.7)';
-        g.beginPath();
-        g.ellipse((i + 0.15 + dx * 0.7) * cw, (j + 0.15 + dy * 0.7) * ch, cw * r * 1.5, ch * r, 0, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-    // Their own island is theirs from the first day: the clouds part around it, whatever the grid says.
-    g.globalCompositeOperation = 'destination-out';
-    g.beginPath();
-    g.ellipse(this.isle.x, this.isle.y, this.isle.rx * 1.3, this.isle.ry * 1.45, 0, 0, Math.PI * 2);
-    g.fill();
-    g.globalCompositeOperation = 'source-over';
+    this.veiled = seen < charted.length;
+    if (this.veiled) this.scape?.chart(CHART, charted);
   }
 
   private strokeRoute(ctx: CanvasRenderingContext2D, r: Route, alpha: number): void {
@@ -1035,20 +1133,23 @@ export class WorldMap {
     ctx.moveTo(r.ax, r.ay);
     ctx.quadraticCurveTo(r.cx, r.cy, r.bx, r.by);
     if (r.sea) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-      ctx.lineWidth = 3.4 * k;
-      ctx.setLineDash([7 * k, 6 * k]);
+      ctx.setLineDash([0.1, 7.5 * k]);
+      ctx.strokeStyle = 'rgba(20, 70, 100, 0.35)';
+      ctx.lineWidth = 4 * k;
       ctx.stroke();
-      ctx.strokeStyle = '#2d6f9f';
-      ctx.lineWidth = 1.8 * k;
+      ctx.strokeStyle = '#f3fbfc';
+      ctx.lineWidth = 2.5 * k;
       ctx.stroke();
     } else {
-      ctx.strokeStyle = 'rgba(255, 248, 232, 0.55)';
-      ctx.lineWidth = 4.2 * k;
-      ctx.setLineDash([0.1, 6.5 * k]);
+      ctx.strokeStyle = 'rgba(84, 62, 34, 0.4)';
+      ctx.lineWidth = 5.4 * k;
       ctx.stroke();
-      ctx.strokeStyle = '#8a5a3a';
-      ctx.lineWidth = 2.5 * k;
+      ctx.strokeStyle = this.snowy ? '#d9cfc0' : '#d9bb84';
+      ctx.lineWidth = 3.6 * k;
+      ctx.stroke();
+      ctx.setLineDash([3 * k, 7 * k]);
+      ctx.strokeStyle = 'rgba(255, 240, 206, 0.6)';
+      ctx.lineWidth = 1.2 * k;
       ctx.stroke();
     }
     ctx.setLineDash([]);
@@ -1056,13 +1157,18 @@ export class WorldMap {
   }
 
   private pill(r: Rect, fill: string, line: string): void {
-    const ctx = this.ctx;
+    const { ctx, u } = this;
+    const round = Math.min(9 * u, r.h / 2);
     ctx.beginPath();
-    ctx.roundRect(r.x, r.y, r.w, r.h, Math.min(9 * this.u, r.h / 2));
+    ctx.roundRect(r.x, r.y + 2 * u, r.w, r.h, round);
+    ctx.fillStyle = 'rgba(60, 38, 18, 0.32)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.w, r.h, round);
     ctx.fillStyle = fill;
     ctx.fill();
     ctx.strokeStyle = line;
-    ctx.lineWidth = this.u;
+    ctx.lineWidth = 1.3 * u;
     ctx.stroke();
   }
 
@@ -1095,7 +1201,7 @@ export class WorldMap {
     if (!at) return;
     const ctx = this.ctx;
     const u = this.u;
-    const font = `700 ${(Math.round(11.5 * Math.max(0.95, Math.min(1.08, this.k))) * u).toFixed(2)}px ${FONT}`;
+    const font = `700 ${(Math.round(12 * Math.max(0.95, Math.min(1.08, this.k))) * u).toFixed(2)}px ${FONT}`;
     const w = this.textWidth(font, text) + 16 * u;
     const h = 21 * u;
     // Kept whole inside what the canvas shows of the world.
@@ -1107,19 +1213,20 @@ export class WorldMap {
     this.pill({ x, y, w, h }, INK, 'rgba(0,0,0,0)');
     ctx.font = font;
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(text, x + w / 2, y + h / 2 + 0.5);
+    ctx.fillText(text, x + w / 2, y + h / 2 + 0.5 * u);
   }
 }
 
 /** Side of a cell of the coarse grid of heights, in the world's pixels. */
 const GRID = 3;
 /** The most pixels the painted world may take: beyond that it is painted coarser. */
-const BASE_PIXELS = 6e6;
+const BASE_PIXELS = 8e6;
+/** How many little pictures are kept at hand. */
+const PICTURES = 320;
+/** The most pixels the ground and the clouds are painted on for a frame. */
+const GROUND_PIXELS = 2.6e6;
 /** The closest look: a little nearer than the home region filling the canvas. */
 const ZOOM_MAX = 1.6;
-
-/** The cell of the fog a point of the world (0..1) lies in. */
-const cellAt = (x: number, y: number): number => Math.max(0, Math.min(CHART - 1, Math.floor(y * CHART))) * CHART + Math.max(0, Math.min(CHART - 1, Math.floor(x * CHART)));
 
 /** Labels are served in order of size: the real headcount, not the rounded text. */
 function parsePop(state: GameState, m: Mark): number {
@@ -1133,8 +1240,6 @@ function along(r: Route, f: number): { x: number; y: number } {
   return { x: u * u * r.ax + 2 * u * t * r.cx + t * t * r.bx, y: u * u * r.ay + 2 * u * t * r.cy + t * t * r.by };
 }
 
-// ----------------------------------------------------------- little pictures
-
 function disc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
   ctx.fillStyle = color;
   ctx.beginPath();
@@ -1142,528 +1247,42 @@ function disc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, co
   ctx.fill();
 }
 
-function paintThing(ctx: CanvasRenderingContext2D, x: number, y: number, what: 'tree' | 'pine' | 'wheat' | 'hill' | 'tuft', s: number): void {
-  if (what === 'tree') {
-    ctx.fillStyle = 'rgba(40, 80, 40, 0.16)';
-    ctx.beginPath();
-    ctx.ellipse(x, y + 0.5 * s, 4.6 * s, 1.8 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#8a5a3a';
-    ctx.fillRect(x - 0.8 * s, y - 4 * s, 1.6 * s, 4.2 * s);
-    disc(ctx, x, y - 7 * s, 4.6 * s, '#3f955a');
-    disc(ctx, x - 1.2 * s, y - 8.2 * s, 2.6 * s, '#56ad67');
-  } else if (what === 'pine') {
-    ctx.fillStyle = 'rgba(40, 80, 40, 0.16)';
-    ctx.beginPath();
-    ctx.ellipse(x, y + 0.5 * s, 3.8 * s, 1.5 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#8a5a3a';
-    ctx.fillRect(x - 0.7 * s, y - 2.5 * s, 1.4 * s, 2.7 * s);
-    for (const [top, half, color] of [[-7.5, 4.2, '#2f7d4f'], [-11, 3.2, '#39905a']] as const) {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(x - half * s, y + (top + 6) * s);
-      ctx.lineTo(x, y + top * s);
-      ctx.lineTo(x + half * s, y + (top + 6) * s);
-      ctx.closePath();
-      ctx.fill();
-    }
-  } else if (what === 'wheat') {
-    ctx.strokeStyle = '#d9b23a';
-    ctx.lineWidth = 1.3 * s;
-    for (const dx of [-3, 0, 3]) {
-      ctx.beginPath();
-      ctx.moveTo(x + dx * s, y);
-      ctx.lineTo(x + (dx + 0.8) * s, y - 4.5 * s);
-      ctx.stroke();
-      disc(ctx, x + (dx + 0.9) * s, y - 5 * s, 1.1 * s, '#f0cf55');
-    }
-  } else if (what === 'hill') {
-    ctx.fillStyle = '#a99f84';
-    ctx.beginPath();
-    ctx.moveTo(x - 8 * s, y);
-    ctx.quadraticCurveTo(x - 2 * s, y - 13 * s, x, y - 11 * s);
-    ctx.quadraticCurveTo(x + 3 * s, y - 10 * s, x + 8 * s, y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#c4bba0';
-    ctx.beginPath();
-    ctx.moveTo(x - 8 * s, y);
-    ctx.quadraticCurveTo(x - 2 * s, y - 13 * s, x, y - 11 * s);
-    ctx.quadraticCurveTo(x - 1 * s, y - 5 * s, x - 2 * s, y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#f4f1e6';
-    ctx.beginPath();
-    ctx.moveTo(x - 3.2 * s, y - 7.6 * s);
-    ctx.quadraticCurveTo(x - 1.2 * s, y - 12 * s, x, y - 11 * s);
-    ctx.quadraticCurveTo(x + 1.6 * s, y - 10.2 * s, x + 2.8 * s, y - 7.2 * s);
-    ctx.quadraticCurveTo(x, y - 8.6 * s, x - 3.2 * s, y - 7.6 * s);
-    ctx.fill();
-  } else {
-    ctx.strokeStyle = '#6fae4c';
-    ctx.lineWidth = 1.1 * s;
-    for (const dx of [-1.6, 0, 1.6]) {
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + dx * s, y - 3 * s);
-      ctx.stroke();
+/** How far every point of a grid is from the line where it crosses `level`, in steps: positive above it, negative below. */
+export function shores(field: Float32Array, cols: number, rows: number, level: number): Float32Array {
+  const out = new Float32Array(field.length).fill(1e6);
+  const at = (i: number, j: number): number => field[Math.max(0, Math.min(rows - 1, j)) * cols + Math.max(0, Math.min(cols - 1, i))] - level;
+  // Right beside the line, the slope tells how far it is.
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const e = at(i, j);
+      const up = e >= 0;
+      if (at(i - 1, j) >= 0 === up && at(i + 1, j) >= 0 === up && at(i, j - 1) >= 0 === up && at(i, j + 1) >= 0 === up) continue;
+      const slope = Math.hypot(at(i + 1, j) - at(i - 1, j), at(i, j + 1) - at(i, j - 1)) / 2;
+      out[j * cols + i] = Math.min(1, Math.abs(e) / Math.max(slope, 1e-6));
     }
   }
-}
-
-/** The sign of a kind of place, small enough for a free site: drawn, like everything else. */
-function paintSiteGlyph(ctx: CanvasRenderingContext2D, kind: SiteKind, x: number, y: number, r: number): void {
-  ctx.lineWidth = Math.max(1.1, r * 0.3);
-  if (kind === 'coast' || kind === 'river') {
-    ctx.strokeStyle = kind === 'coast' ? '#3f97c9' : '#5cb0da';
-    for (const dy of kind === 'coast' ? [-0.35, 0.45] : [0]) {
-      ctx.beginPath();
-      ctx.moveTo(x - r, y + dy * r);
-      ctx.bezierCurveTo(x - r * 0.4, y + (dy - 0.8) * r, x + r * 0.4, y + (dy + 0.8) * r, x + r, y + dy * r);
-      ctx.stroke();
+  // Further away, one step more than the nearest neighbour: once down the grid, once back up.
+  const pass = (from: number, to: number, dir: 1 | -1): void => {
+    for (let j = from; j !== to; j += dir) {
+      for (let c = 0; c < cols; c++) {
+        const i = dir === 1 ? c : cols - 1 - c;
+        const n = j * cols + i;
+        let d = out[n];
+        const back = i - dir;
+        const ahead = i + dir;
+        const row = j - dir;
+        if (back >= 0 && back < cols) d = Math.min(d, out[n - dir] + 1);
+        if (row >= 0 && row < rows) {
+          d = Math.min(d, out[n - dir * cols] + 1);
+          if (back >= 0 && back < cols) d = Math.min(d, out[n - dir * cols - dir] + Math.SQRT2);
+          if (ahead >= 0 && ahead < cols) d = Math.min(d, out[n - dir * cols + dir] + Math.SQRT2);
+        }
+        out[n] = d;
+      }
     }
-    if (kind === 'river') {
-      disc(ctx, x - r * 0.55, y + r * 0.7, r * 0.22, '#76b041');
-      disc(ctx, x + r * 0.55, y - r * 0.7, r * 0.22, '#76b041');
-    }
-  } else if (kind === 'plain') {
-    ctx.strokeStyle = '#d9a92a';
-    for (const dx of [-0.6, 0, 0.6]) {
-      ctx.beginPath();
-      ctx.moveTo(x + dx * r, y + r * 0.8);
-      ctx.lineTo(x + dx * r * 1.25, y - r * 0.5);
-      ctx.stroke();
-      disc(ctx, x + dx * r * 1.3, y - r * 0.65, r * 0.26, '#e8bd3c');
-    }
-  } else if (kind === 'forest') {
-    ctx.fillStyle = '#8a5a3a';
-    ctx.fillRect(x - r * 0.14, y + r * 0.3, r * 0.28, r * 0.6);
-    ctx.fillStyle = '#39905a';
-    ctx.beginPath();
-    ctx.moveTo(x - r * 0.85, y + r * 0.4);
-    ctx.lineTo(x, y - r);
-    ctx.lineTo(x + r * 0.85, y + r * 0.4);
-    ctx.closePath();
-    ctx.fill();
-  } else if (kind === 'hills') {
-    ctx.fillStyle = '#9a8f78';
-    ctx.beginPath();
-    ctx.moveTo(x - r, y + r * 0.7);
-    ctx.lineTo(x - r * 0.25, y - r * 0.8);
-    ctx.lineTo(x + r * 0.2, y + r * 0.1);
-    ctx.lineTo(x + r * 0.5, y - r * 0.3);
-    ctx.lineTo(x + r, y + r * 0.7);
-    ctx.closePath();
-    ctx.fill();
-  } else {
-    ctx.fillStyle = '#e8cf8a';
-    ctx.beginPath();
-    ctx.ellipse(x, y + r * 0.55, r * 0.9, r * 0.32, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#8a5a3a';
-    ctx.beginPath();
-    ctx.moveTo(x, y + r * 0.45);
-    ctx.quadraticCurveTo(x + r * 0.25, y - r * 0.1, x + r * 0.05, y - r * 0.55);
-    ctx.stroke();
-    disc(ctx, x - r * 0.3, y - r * 0.6, r * 0.38, '#46a567');
-    disc(ctx, x + r * 0.4, y - r * 0.65, r * 0.38, '#46a567');
-  }
-}
-
-function paintStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const d = i % 2 === 0 ? r : r * 0.48;
-    ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
-  }
-  ctx.closePath();
-  ctx.fillStyle = '#ffd34d';
-  ctx.fill();
-  ctx.strokeStyle = '#c98a1a';
-  ctx.lineWidth = Math.max(1, r * 0.18);
-  ctx.stroke();
-}
-
-function paintSpark(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  ctx.fillStyle = '#ffe27a';
-  ctx.beginPath();
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    const d = i % 2 === 0 ? r : r * 0.32;
-    ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
-  }
-  ctx.closePath();
-  ctx.fill();
-}
-
-/** Up to three little people in a file, each with a bundle on a stick, stepping in turn. */
-function paintWalkers(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, flip: number, t: number, id: number, count: number): void {
-  ctx.fillStyle = 'rgba(60, 40, 20, 0.2)';
-  ctx.beginPath();
-  ctx.ellipse(x, y + 0.5 * s, (3 + count * 3.4) * s, 2.2 * s, 0, 0, Math.PI * 2);
-  ctx.fill();
-  for (let i = count - 1; i >= 0; i--) {
-    const wx = x + (i - (count - 1) / 2) * 7.2 * s * flip;
-    const hop = Math.abs(Math.sin(t * 5 + i * 1.3 + id)) * 1.6 * s;
-    const wy = y - hop;
-    // The stick over the shoulder, and the bundle at its end, behind them.
-    ctx.strokeStyle = '#7a5236';
-    ctx.lineWidth = 1 * s;
-    ctx.beginPath();
-    ctx.moveTo(wx + 2 * s * flip, wy - 5 * s);
-    ctx.lineTo(wx - 4.5 * s * flip, wy - 11 * s);
-    ctx.stroke();
-    disc(ctx, wx - 4.6 * s * flip, wy - 10.6 * s, 2.1 * s, '#f4ead0');
-    ctx.fillStyle = TUNICS[(id + i * 2) % TUNICS.length] as string;
-    ctx.beginPath();
-    ctx.roundRect(wx - 2.4 * s, wy - 7.5 * s, 4.8 * s, 7.5 * s, 2 * s);
-    ctx.fill();
-    disc(ctx, wx, wy - 10 * s, 2.7 * s, ['#ffd9b8', '#f3c29b', '#d9a074'][(id + i) % 3] as string);
-    disc(ctx, wx - 0.5 * s * flip, wy - 11.3 * s, 2.3 * s, ['#5a3a22', '#2e2a28', '#c98a3a'][(id * 3 + i) % 3] as string);
-    disc(ctx, wx + 0.4 * s * flip, wy - 9.6 * s, 2.3 * s, ['#ffd9b8', '#f3c29b', '#d9a074'][(id + i) % 3] as string);
-  }
-}
-
-function paintBoat(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, flip: number, tilt: number, sail: string): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(tilt);
-  ctx.scale(flip, 1);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
-  ctx.lineWidth = 1.2 * s;
-  ctx.beginPath();
-  ctx.moveTo(-9 * s, 1.5 * s);
-  ctx.quadraticCurveTo(-13 * s, 0.5 * s, -15 * s, 2 * s);
-  ctx.stroke();
-  ctx.fillStyle = '#8a5a3a';
-  ctx.beginPath();
-  ctx.moveTo(-8 * s, -3 * s);
-  ctx.lineTo(8.5 * s, -3 * s);
-  ctx.quadraticCurveTo(6.5 * s, 2 * s, 3 * s, 2 * s);
-  ctx.lineTo(-4.5 * s, 2 * s);
-  ctx.quadraticCurveTo(-7 * s, 1.5 * s, -8 * s, -3 * s);
-  ctx.fill();
-  ctx.strokeStyle = '#6b4426';
-  ctx.lineWidth = 1.1 * s;
-  ctx.beginPath();
-  ctx.moveTo(0.5 * s, -3 * s);
-  ctx.lineTo(0.5 * s, -15 * s);
-  ctx.stroke();
-  ctx.fillStyle = sail;
-  ctx.beginPath();
-  ctx.moveTo(1.4 * s, -14.5 * s);
-  ctx.quadraticCurveTo(8 * s, -9 * s, 7 * s, -4.5 * s);
-  ctx.lineTo(1.4 * s, -4.5 * s);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#e4572e';
-  ctx.beginPath();
-  ctx.moveTo(0.5 * s, -15.5 * s);
-  ctx.lineTo(-3.5 * s, -14 * s);
-  ctx.lineTo(0.5 * s, -12.6 * s);
-  ctx.fill();
-  ctx.restore();
-}
-
-/** The pioneers' heads over the side of their boat. */
-function paintHeads(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, flip: number, id: number): void {
-  for (const [dx, i] of [[-5, 0], [-1.6, 1]] as const) {
-    disc(ctx, x + dx * s * flip, y - 4.6 * s, 1.9 * s, ['#ffd9b8', '#f3c29b', '#d9a074'][(id + i) % 3] as string);
-    disc(ctx, x + (dx - 0.3) * s * flip, y - 5.5 * s, 1.6 * s, ['#5a3a22', '#2e2a28', '#c98a3a'][(id * 3 + i) % 3] as string);
-  }
-}
-
-function paintCart(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, flip: number): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(flip, 1);
-  ctx.fillStyle = 'rgba(60, 40, 20, 0.2)';
-  ctx.beginPath();
-  ctx.ellipse(0, 0.5 * s, 8 * s, 2 * s, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#7a5236';
-  ctx.lineWidth = 1.1 * s;
-  ctx.beginPath();
-  ctx.moveTo(5 * s, -4 * s);
-  ctx.lineTo(9.5 * s, -3 * s);
-  ctx.stroke();
-  disc(ctx, -1.5 * s, -9 * s, 2.6 * s, '#f4ead0');
-  disc(ctx, 2 * s, -8.6 * s, 2.3 * s, '#e8cf8a');
-  ctx.fillStyle = '#c99d5e';
-  ctx.beginPath();
-  ctx.roundRect(-6 * s, -8 * s, 11.5 * s, 5.2 * s, 1.2 * s);
-  ctx.fill();
-  disc(ctx, -2.5 * s, -1.8 * s, 2.5 * s, '#6b4426');
-  disc(ctx, -2.5 * s, -1.8 * s, 1 * s, '#d6a878');
-  disc(ctx, 3 * s, -1.8 * s, 2.5 * s, '#6b4426');
-  disc(ctx, 3 * s, -1.8 * s, 1 * s, '#d6a878');
-  ctx.restore();
-}
-
-// ------------------------------------------------------------ settlements
-
-function earth(ctx: CanvasRenderingContext2D, w: number, color = 'rgba(236, 219, 172, 0.92)'): void {
-  ctx.fillStyle = 'rgba(60, 50, 20, 0.14)';
-  ctx.beginPath();
-  ctx.ellipse(0, 1.6, w * 0.56, w * 0.13 + 2.4, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.ellipse(0, 0.6, w * 0.54, w * 0.12 + 2, 0, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function tent(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
-  ctx.fillStyle = '#f4ead0';
-  ctx.beginPath();
-  ctx.moveTo(x - s, y);
-  ctx.lineTo(x, y - s * 1.45);
-  ctx.lineTo(x + s, y);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#d9b98a';
-  ctx.beginPath();
-  ctx.moveTo(x, y - s * 1.45);
-  ctx.lineTo(x + s, y);
-  ctx.lineTo(x + s * 0.3, y);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#6b4426';
-  ctx.beginPath();
-  ctx.moveTo(x - s * 0.3, y);
-  ctx.lineTo(x, y - s * 0.75);
-  ctx.lineTo(x + s * 0.3, y);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#7a5236';
-  ctx.lineWidth = 0.8;
-  ctx.beginPath();
-  ctx.moveTo(x - s * 0.12, y - s * 1.7);
-  ctx.lineTo(x, y - s * 1.45);
-  ctx.lineTo(x + s * 0.12, y - s * 1.7);
-  ctx.stroke();
-}
-
-function campfire(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
-  ctx.strokeStyle = '#7a4b2a';
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.moveTo(x - s, y);
-  ctx.lineTo(x + s, y - 0.8);
-  ctx.moveTo(x - s, y - 0.8);
-  ctx.lineTo(x + s, y);
-  ctx.stroke();
-  for (const [r, h, color] of [[1, 1.7, '#f2792b'], [0.62, 1.1, '#ffc83d']] as const) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(x - s * r * 0.8, y - 0.6);
-    ctx.quadraticCurveTo(x - s * r * 0.9, y - s * h * 0.7, x, y - s * h * 1.5);
-    ctx.quadraticCurveTo(x + s * r * 0.9, y - s * h * 0.7, x + s * r * 0.8, y - 0.6);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-/** A round hut under its thatch. */
-function hut(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
-  ctx.fillStyle = '#ecdcb4';
-  ctx.beginPath();
-  ctx.roundRect(x - s * 0.85, y - s * 0.95, s * 1.7, s * 0.95, s * 0.2);
-  ctx.fill();
-  ctx.fillStyle = '#6b4426';
-  ctx.beginPath();
-  ctx.roundRect(x - s * 0.22, y - s * 0.62, s * 0.44, s * 0.62, s * 0.2);
-  ctx.fill();
-  ctx.fillStyle = '#c98a3a';
-  ctx.beginPath();
-  ctx.moveTo(x - s * 1.15, y - s * 0.8);
-  ctx.quadraticCurveTo(x - s * 0.4, y - s * 1.2, x, y - s * 2.05);
-  ctx.quadraticCurveTo(x + s * 0.4, y - s * 1.2, x + s * 1.15, y - s * 0.8);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#b3742c';
-  ctx.beginPath();
-  ctx.moveTo(x, y - s * 2.05);
-  ctx.quadraticCurveTo(x + s * 0.4, y - s * 1.2, x + s * 1.15, y - s * 0.8);
-  ctx.lineTo(x + s * 0.35, y - s * 0.8);
-  ctx.closePath();
-  ctx.fill();
-}
-
-/** A house with a pitched roof. */
-function house(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, roof: string): void {
-  ctx.fillStyle = '#f6eed9';
-  ctx.fillRect(x - w / 2, y - h, w, h);
-  ctx.fillStyle = '#e2d6b8';
-  ctx.fillRect(x + w * 0.2, y - h, w * 0.3, h);
-  ctx.fillStyle = '#6b4426';
-  ctx.fillRect(x - w * 0.12, y - h * 0.55, w * 0.24, h * 0.55);
-  ctx.fillStyle = roof;
-  ctx.beginPath();
-  ctx.moveTo(x - w * 0.66, y - h + 0.4);
-  ctx.lineTo(x, y - h - w * 0.52);
-  ctx.lineTo(x + w * 0.66, y - h + 0.4);
-  ctx.closePath();
-  ctx.fill();
-}
-
-/** A tall building: floors of little windows, and a top of some kind. */
-function block(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, wall: string, top: 'flat' | 'roof' | 'spire' | 'dome', lit = false): void {
-  ctx.fillStyle = wall;
-  ctx.fillRect(x - w / 2, y - h, w, h);
-  ctx.fillStyle = 'rgba(60, 40, 30, 0.13)';
-  ctx.fillRect(x + w * 0.18, y - h, w * 0.32, h);
-  ctx.fillStyle = lit ? '#ffe9a3' : '#7fb9d6';
-  const colsN = w >= 7 ? 2 : 1;
-  for (let fy = y - h + 2.4; fy < y - 2.2; fy += 3.3) {
-    for (let c = 0; c < colsN; c++) ctx.fillRect(x - w / 2 + (w / (colsN + 1)) * (c + 1) - 0.8, fy, 1.6, 1.7);
-  }
-  if (top === 'flat') {
-    ctx.fillStyle = 'rgba(60, 40, 30, 0.28)';
-    ctx.fillRect(x - w / 2 - 0.6, y - h - 1, w + 1.2, 1.4);
-  } else if (top === 'dome') {
-    ctx.fillStyle = '#e8b84a';
-    ctx.beginPath();
-    ctx.arc(x, y - h, w * 0.46, Math.PI, 0);
-    ctx.fill();
-  } else {
-    ctx.fillStyle = top === 'spire' ? '#8d96a0' : '#c0562c';
-    ctx.beginPath();
-    ctx.moveTo(x - w / 2 - 0.7, y - h + 0.3);
-    ctx.lineTo(x, y - h - (top === 'spire' ? w * 1.25 : w * 0.7));
-    ctx.lineTo(x + w / 2 + 0.7, y - h + 0.3);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-/** A stone wall with its merlons and its gate, in front of a town. */
-function rampart(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const y = 2.5;
-  ctx.fillStyle = '#d4ccb9';
-  ctx.beginPath();
-  ctx.roundRect(-w / 2, y - h, w, h, 1.4);
-  ctx.fill();
-  ctx.fillStyle = '#bdb4a0';
-  ctx.fillRect(-w / 2 + 1, y - h * 0.38, w - 2, h * 0.38 - 0.6);
-  ctx.fillStyle = '#d4ccb9';
-  for (let x = -w / 2 + 0.6; x < w / 2 - 2; x += 4.2) ctx.fillRect(x, y - h - 1.7, 2.4, 2);
-  // A tower at each end.
-  for (const side of [-1, 1]) {
-    ctx.fillStyle = '#c9c0ac';
-    ctx.fillRect(side * (w / 2 - 1.6) - 2.6, y - h - 4.4, 5.2, h + 4.4);
-    ctx.fillStyle = '#c0562c';
-    ctx.beginPath();
-    ctx.moveTo(side * (w / 2 - 1.6) - 3.5, y - h - 4.2);
-    ctx.lineTo(side * (w / 2 - 1.6), y - h - 8.6);
-    ctx.lineTo(side * (w / 2 - 1.6) + 3.5, y - h - 4.2);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.fillStyle = '#6b4426';
-  ctx.beginPath();
-  ctx.roundRect(-2.4, y - h * 0.78, 4.8, h * 0.78, [2.4, 2.4, 0, 0]);
-  ctx.fill();
-}
-
-/** A hall with columns under a pediment: where a city decides. */
-function temple(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  ctx.fillStyle = '#efe6d0';
-  ctx.fillRect(x - w / 2, y - h, w, h);
-  ctx.fillStyle = '#cfc4a8';
-  for (let c = 0; c < 4; c++) ctx.fillRect(x - w / 2 + 1.2 + (c * (w - 4)) / 3, y - h + 1, 1.5, h - 1);
-  ctx.fillStyle = '#e0a422';
-  ctx.beginPath();
-  ctx.moveTo(x - w / 2 - 1.2, y - h + 0.5);
-  ctx.lineTo(x, y - h - w * 0.36);
-  ctx.lineTo(x + w / 2 + 1.2, y - h + 0.5);
-  ctx.closePath();
-  ctx.fill();
-}
-
-const ROOFS = ['#d9603b', '#c0562c', '#e08a3c'] as const;
-const WALLS = ['#f1e7d0', '#e6dcc8', '#dfe6ea', '#f0d9c4', '#d9dfe6'] as const;
-
-/** The picture of a settlement, standing on (0, 0): a tent, huts, houses, a walled town, a city, a skyline. */
-function paintSettlement(ctx: CanvasRenderingContext2D, rank: number): void {
-  const icon = iconOf(rank);
-  if (rank <= 0) {
-    earth(ctx, icon.w);
-    tent(ctx, 0, 0, 6.5);
-  } else if (rank === 1) {
-    earth(ctx, icon.w);
-    tent(ctx, -4, 0, 6.5);
-    campfire(ctx, 6.5, 1.2, 2.6);
-  } else if (rank === 2) {
-    earth(ctx, icon.w);
-    hut(ctx, 5.5, -0.6, 4.4);
-    hut(ctx, -5, 1, 5.2);
-  } else if (rank === 3) {
-    earth(ctx, icon.w);
-    hut(ctx, 0, -2.6, 5.2);
-    hut(ctx, -9, 0.4, 4.8);
-    hut(ctx, 8.5, 1, 5.4);
-  } else if (rank === 4) {
-    earth(ctx, icon.w);
-    house(ctx, 0, -3.4, 10, 7.5, ROOFS[2]);
-    house(ctx, -11, 0.4, 9.5, 6.4, ROOFS[0]);
-    house(ctx, 11, 0.8, 9.5, 6.8, ROOFS[1]);
-    // The market stall that made it a borough.
-    ctx.fillStyle = '#7a5236';
-    ctx.fillRect(-3.6, -2.2, 0.9, 4.2);
-    ctx.fillRect(2.7, -2.2, 0.9, 4.2);
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = i % 2 ? '#fff8e8' : '#e4572e';
-      ctx.fillRect(-4.4 + i * 2.2, -4.4, 2.2, 2.6);
-    }
-  } else if (rank === 5) {
-    earth(ctx, icon.w, 'rgba(226, 214, 180, 0.95)');
-    block(ctx, 0, -3, 7, 15, WALLS[0], 'roof');
-    house(ctx, -10.5, -3, 9.5, 8, ROOFS[0]);
-    house(ctx, 10.5, -3, 9.5, 8.6, ROOFS[2]);
-    rampart(ctx, 38, 7.5);
-  } else if (rank === 6) {
-    earth(ctx, icon.w, 'rgba(226, 214, 180, 0.95)');
-    block(ctx, -15, -4, 7.5, 18, WALLS[1], 'roof');
-    block(ctx, 15.5, -4, 7.5, 21, WALLS[3], 'dome');
-    block(ctx, -6.5, -4, 6.5, 12, WALLS[0], 'flat');
-    block(ctx, 7.5, -4, 6, 13.5, WALLS[2], 'flat');
-    temple(ctx, 0, -3.4, 13, 9.5);
-    rampart(ctx, 46, 8);
-  } else if (rank === 7) {
-    earth(ctx, icon.w, 'rgba(222, 214, 192, 0.95)');
-    const back: ReadonlyArray<readonly [number, number, number, number, 'flat' | 'roof' | 'spire' | 'dome']> = [
-      [-22, 7, 20, 1, 'flat'],
-      [-13, 8, 29, 2, 'spire'],
-      [-3.5, 8.5, 34, 0, 'flat'],
-      [6, 7.5, 25, 4, 'dome'],
-      [15, 8, 30, 3, 'flat'],
-      [23.5, 6.5, 17, 1, 'roof'],
-    ];
-    for (const [x, w, h, c, top] of back) block(ctx, x, -3, w, h, WALLS[c] as string, top);
-    for (const [x, c] of [[-19, 0], [-9, 2], [1.5, 1], [11.5, 0], [21, 2]] as const) house(ctx, x, 1.6, 8.4, 5.6, ROOFS[c]);
-  } else {
-    // A megalopolis never sleeps: a glow behind its towers.
-    const glow = ctx.createRadialGradient(0, -18, 4, 0, -18, 44);
-    glow.addColorStop(0, 'rgba(255, 226, 140, 0.55)');
-    glow.addColorStop(1, 'rgba(255, 226, 140, 0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(-46, -58, 92, 62);
-    earth(ctx, icon.w, 'rgba(222, 214, 192, 0.95)');
-    const back: ReadonlyArray<readonly [number, number, number, number, 'flat' | 'roof' | 'spire' | 'dome']> = [
-      [-30, 7, 22, 1, 'flat'],
-      [-22, 7.5, 31, 4, 'flat'],
-      [-13, 8, 38, 2, 'spire'],
-      [-4, 8.5, 33, 0, 'flat'],
-      [5.5, 9, 42, 3, 'spire'],
-      [15, 8, 35, 4, 'flat'],
-      [23.5, 7.5, 27, 1, 'dome'],
-      [31, 6.5, 19, 2, 'flat'],
-    ];
-    for (const [x, w, h, c, top] of back) block(ctx, x, -3.5, w, h, WALLS[c] as string, top, true);
-    for (const [x, h, c] of [[-26, 11, 0], [-17, 14, 3], [-8, 10, 1], [1, 15, 2], [10.5, 11, 0], [19.5, 14, 4], [28, 10, 1]] as const) block(ctx, x, 0.6, 7.4, h, WALLS[c] as string, 'flat', true);
-    for (const [x, c] of [[-21.5, 0], [-12, 2], [-3, 1], [6, 0], [15, 2], [24, 1]] as const) house(ctx, x, 3, 7, 4.4, ROOFS[c]);
-  }
+  };
+  pass(0, rows, 1);
+  pass(rows - 1, -1, -1);
+  for (let n = 0; n < out.length; n++) if (field[n] < level) out[n] = -out[n];
+  return out;
 }

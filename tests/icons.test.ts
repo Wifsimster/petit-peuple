@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MODELS } from '../src/render/assets';
-import { HATS } from '../src/render/folk';
+import { HATS, pose, someone } from '../src/render/folk';
 import type { Shelf } from '../src/render/studio';
 import { DRAWN, SIGNS } from '../src/ui/drawn';
-import { PHOTOS, PICTURED, pose, someone } from '../src/ui/icons';
+import { PHOTOS, PICTURED } from '../src/ui/icons';
 
 const EMOJI = /[\u2196\u2190\u2300-\u23ff\u25b6\u2600-\u27bf\u2b00-\u2bff\u{1f000}-\u{1faff}]/gu;
 

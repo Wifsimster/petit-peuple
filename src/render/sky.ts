@@ -56,7 +56,7 @@ function hourAt(phase: number): Hour {
   };
 }
 
-interface Ground {
+export interface Ground {
   grass: readonly [Rgb, Rgb, Rgb];
   sand: Rgb;
   earth: Rgb;
@@ -65,7 +65,7 @@ interface Ground {
 }
 /** What the ground sends back of the light: about half, or a sunny meadow would blind. */
 const soil = (hex: string, k = 0.5): Rgb => tone(hex, k);
-const SEASONS: Record<SeasonId, Ground> = {
+export const GROUNDS: Record<SeasonId, Ground> = {
   spring: { grass: [soil('#8ab85a'), soil('#66a350'), soil('#b4c86c')], sand: soil('#f0d9a8', 0.6), earth: soil('#cda57a', 0.7), shallow: tone('#5fd0c6', 0.8), deep: tone('#1c74a6') },
   summer: { grass: [soil('#92b350'), soil('#699e4a'), soil('#c2bf66')], sand: soil('#f2daa4', 0.6), earth: soil('#d2ac7a', 0.7), shallow: tone('#5bd0c4', 0.8), deep: tone('#1a72a4') },
   autumn: { grass: [soil('#b9a552'), soil('#96964a'), soil('#cf9049')], sand: soil('#e8cd9c', 0.6), earth: soil('#bf956a', 0.7), shallow: tone('#6cc0b6', 0.75), deep: tone('#236890') },
@@ -104,7 +104,7 @@ export function lightAt(phase: number, weather: Weather): Light {
   const mixed = (pick: (g: Ground) => Rgb): Rgb => {
     const out: [number, number, number] = [0, 0, 0];
     SEASON_IDS.forEach((id, k) => {
-      const c = pick(SEASONS[id]);
+      const c = pick(GROUNDS[id]);
       for (let a = 0; a < 3; a++) out[a] += c[a] * season[k];
     });
     return out;

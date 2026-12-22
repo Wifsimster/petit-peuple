@@ -41,7 +41,7 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 | **Un monde qui résiste** : saisons, aléas, cataclysmes | **Des colons qui sont quelqu'un** : caractère, rêve, métier, famille, mémoire |
 | ![Le sanctuaire](docs/sanctuaire.webp) | ![La civilisation](docs/civilisation.webp) |
 | **Le sanctuaire** : leur parler, à l'écrit ou à la voix, leur souffler des idées | **Le visage de leur civilisation** : huit axes, aucun chemin imposé |
-| ![La carte du monde](docs/carte.png) | ![Les parties](docs/parties.webp) |
+| ![La carte du monde](docs/carte.webp) | ![Les parties](docs/parties.webp) |
 | **Des pionniers** fondent des villages, jusqu'à la mégalopole | **Des sauvegardes sur ton disque**, automatiques et manuelles |
 
 ## Ce que tu y trouves

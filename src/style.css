@@ -425,7 +425,12 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent-d
 /* The world map: the canvas takes all the room, the creator's hand over the pioneers stands beside it. */
 #atlas { width: min(1640px, calc(100vw - 20px)); max-width: none; height: calc(100vh - 20px); max-height: none; padding: 0; overflow: hidden; }
 #atlas[open] { display: grid; grid-template-columns: minmax(0, 1fr) 308px; grid-template-rows: minmax(0, 1fr); }
-#atlas-map { position: relative; min-width: 0; min-height: 0; background: #3d93c6; overflow: hidden; }
+#atlas-map { position: relative; min-width: 0; min-height: 0; background: #2f8fc0; overflow: hidden; }
+/* The edges of the map sink a little, as if looked at through a spyglass. */
+#atlas-map::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px rgba(16, 44, 74, 0.34), inset 0 0 18px rgba(16, 44, 74, 0.24); }
+#atlas-known, #atlas-hint { position: absolute; z-index: 1; left: 10px; max-width: calc(100% - 20px); margin: 0; border-radius: 15px; pointer-events: none; }
+#atlas-known { top: 10px; padding: 4px 13px 5px; background: rgba(255, 250, 238, 0.94); border: 1.5px solid var(--edge); box-shadow: 0 2px 6px rgba(40, 30, 18, 0.22); font-family: var(--display); font-weight: 500; font-size: 0.88rem; }
+#atlas-hint { bottom: 10px; padding: 3px 11px 4px; background: rgba(38, 34, 40, 0.5); color: #fff; font-size: 0.76rem; font-weight: 700; }
 #atlas-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #atlas-canvas.pointing { cursor: pointer; }
 #atlas-side { min-height: 0; overflow-y: auto; padding: 16px 15px 18px; border-left: 1.5px solid var(--edge); }
@@ -444,7 +449,7 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent-d
 #atlas-side .steer button:disabled { background: var(--paper-2); box-shadow: none; }
 #atlas-side .purse { white-space: nowrap; }
 #atlas-fact { margin-top: 12px; }
-#atlas-card { position: absolute; left: 12px; top: 12px; width: min(300px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; animation: pop 0.2s ease-out; }
+#atlas-card { position: absolute; z-index: 2; left: 12px; top: 12px; width: min(300px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; animation: pop 0.2s ease-out; }
 #atlas-card[hidden] { display: none; }
 #atlas-card header { padding-right: 32px; flex-wrap: wrap; }
 #atlas-card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 8px 0 0; font-size: 0.83rem; }
@@ -466,6 +471,8 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent-d
   /* A narrow screen stacks: the map on top, the creator's hand under it. */
   #atlas[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 58%) minmax(0, 1fr); }
   #atlas-side { border-left: 0; border-top: 1.5px solid var(--edge); }
+  #atlas-known { font-size: 0.78rem; }
+  #atlas-hint { display: none; }
 }
 
 /* The world stands still without its mind: said in the middle of the screen, for as long as it lasts. */

@@ -21,24 +21,24 @@ import { frontOf, HAMLET, heading, METROPOLIS, planTown, townKey, type Town, typ
  * hour, or remembered here and never told to the simulation.
  */
 
-const ROOFS = ['#6d8fb4', '#d9a04c', '#5f9f8e', '#b8553f'] as const;
-const ROOF = '#cb6142';
-const SHUTTERS = ['#4f8f86', '#c4543a', '#5b7fb0', '#7a9a4e', '#e0b050'] as const;
+export const ROOFS = ['#6d8fb4', '#d9a04c', '#5f9f8e', '#b8553f'] as const;
+export const ROOF = '#cb6142';
+export const SHUTTERS = ['#4f8f86', '#c4543a', '#5b7fb0', '#7a9a4e', '#e0b050'] as const;
 const CLOTHS = ['#e4572e', '#3f8fb5', '#e8a93a', '#76b041'] as const;
 const FIRE: Rgb = [1, 0.46, 0.14];
 const LANTERN: Rgb = [1, 0.58, 0.24];
 
 /** What each season paints the leaves of a tree with; the rest of the way is mixed from one to the next. */
-const OAK = [['#8ed45c', '#7cc855', '#a2dc6a'], ['#68b548', '#57a645', '#7cbd4c'], ['#ee9433', '#dc5a30', '#f3c240'], ['#b58a5a', '#a87c50', '#c09a68']] as const;
-const BIRCHES = [['#b4e272', '#a6dc6c', '#c2e884'], ['#8ecb58', '#82c254', '#9ed464'], ['#f6cd46', '#f3b43c', '#f9dc6a'], ['#c8b078', '#c0a870', '#d0ba88']] as const;
+export const OAK = [['#8ed45c', '#7cc855', '#a2dc6a'], ['#68b548', '#57a645', '#7cbd4c'], ['#ee9433', '#dc5a30', '#f3c240'], ['#b58a5a', '#a87c50', '#c09a68']] as const;
+export const BIRCHES = [['#b4e272', '#a6dc6c', '#c2e884'], ['#8ecb58', '#82c254', '#9ed464'], ['#f6cd46', '#f3b43c', '#f9dc6a'], ['#c8b078', '#c0a870', '#d0ba88']] as const;
 const BUSHES = [['#8dcf5e', '#80c65a', '#9cd86c'], ['#64ad4a', '#589f48', '#74b850'], ['#d8873c', '#c56a3a', '#d8a848'], ['#a89878', '#a08f70', '#b0a080']] as const;
-const PINES = ['#4d9668', '#43895f', '#5aa06c'] as const;
+export const PINES = ['#4d9668', '#43895f', '#5aa06c'] as const;
 
 /** Where the stones of the ancestors stand around the sanctuary, in tiles from its centre. */
 const STONE_SPOTS: ReadonlyArray<readonly [number, number]> = [[0.95, 0.35], [0.35, 0.95], [1.05, -0.35], [-0.35, 1.05], [0.85, 0.85], [-0.95, 0.5], [0.5, -0.95], [-0.85, -0.6]];
 
 /** What a cart or a boat carries, and in what colour. */
-const LOADS: Record<Speciality | 'out', readonly [string, string]> = {
+export const LOADS: Record<Speciality | 'out', readonly [string, string]> = {
   out: ['#e9d9b0', '#d9c38f'],
   fishers: ['#8fb8cf', '#d9c38f'],
   farmers: ['#e8c356', '#e2b04a'],

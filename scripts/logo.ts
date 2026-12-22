@@ -1,7 +1,7 @@
 import { ink } from '../src/render/engine/gl';
 import { placed } from '../src/render/engine/math';
+import { pose, someone } from '../src/render/folk';
 import { Studio } from '../src/render/studio';
-import { pose, someone } from '../src/ui/icons';
 
 /**
  * The logo is a photograph too: one of the little people, in front of home.

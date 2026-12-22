@@ -75,7 +75,7 @@ export interface Frame {
 
 const GLOBAL_FLOATS = 104;
 const GRASS_CHUNK = 6;
-const NOISE = 256;
+export const NOISE = 256;
 const LIGHTS = 512;
 
 /** A growing list of numbers for the card. */
@@ -93,7 +93,7 @@ class List {
 }
 
 /** Tileable noise: large washes, medium washes, fine grain, and cells. */
-function noiseData(): Uint8Array {
+export function noiseData(): Uint8Array {
   const n = NOISE;
   const r = dice(77);
   const out = new Uint8Array(n * n * 4);

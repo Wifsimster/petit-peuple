@@ -1,7 +1,7 @@
 import type { Affine } from '../render/engine/math';
 import { compose, placed, rotX, translation } from '../render/engine/math';
 import { ink, type Look } from '../render/engine/gl';
-import { Folk, HAIR, HATS, SKIN, TUNIC, type Person } from '../render/folk';
+import { HAIR, HATS, pose, SKIN, someone, TUNIC } from '../render/folk';
 import { Studio, type Shelf, type Shot } from '../render/studio';
 import { ADULT_AGE } from '../sim/sim';
 import type { Settler } from '../sim/types';
@@ -23,17 +23,6 @@ const PLASTER = ink('#5b7fb0');
 const home = (model: string, x: number, z: number, roof: number, yaw = 0): ((shelf: Shelf) => void) => one(model, { a: ROOF[roof], b: PLASTER }, at(x, 0, z, yaw));
 const leaf = (hex: string): Look => ({ a: ink(hex) });
 
-/** Somebody standing there, for a picture. */
-export const someone = (id: number, skin: number, hair: number, tunic: number, more: Partial<Person> = {}): Person => ({
-  id, x: 0, y: 0, z: 0, yaw: 0, size: 1, child: false, look: { skin, hair, tunic }, elder: false, pose: 'stand', stride: 0, pace: 0, tool: null, hat: null, scarf: false,
-  carrying: null, bundle: false, talking: false, sad: false, sick: false, cold: false, bowed: false, alpha: 1, ...more,
-});
-/** Poses people as the island does, caught at a moment when their eyes are open. */
-export function pose(shelf: Shelf, people: readonly Person[]): void {
-  const folk = new Folk(shelf, null as never);
-  folk.begin(4);
-  for (const p of people) folk.person(p);
-}
 const FACE: Shot = { yaw: 0.3, pitch: 0.16 };
 const TOOL: Shot = { yaw: 1.2, pitch: 0.12 };
 /** A tool leans to the right of the picture, its working end showing its profile. */
@@ -116,7 +105,6 @@ function outlined(photo: HTMLCanvasElement): HTMLCanvasElement {
 }
 
 const pictures = new Map<string, string>();
-let studio: Studio | null = null;
 
 /** Address of the picture that stands for an emoji; taken the first time it is asked for. */
 export function pictureOf(emoji: string): string | null {
@@ -130,7 +118,7 @@ export function pictureOf(emoji: string): string | null {
     const photo = PHOTOS[key];
     if (!photo) return null;
     try {
-      studio ??= new Studio();
+      const studio = Studio.shared;
       url = Studio.address(outlined(studio.shoot(photo.pose, { width: SIDE - RIM * 2, fill: 1, ...photo.shot })));
     } catch {
       // No second canvas on this machine: the emoji will do.
@@ -212,7 +200,7 @@ export function portraitOf(s: Pick<Settler, 'id' | 'look' | 'age' | 'elder' | 'c
   let url = faces.get(key);
   if (url === undefined) {
     try {
-      studio ??= new Studio();
+      const studio = Studio.shared;
       const who = someone(s.id, s.look.skin, s.look.hair, s.look.tunic, { child, elder: s.elder, hat, sad, sick, scarf: sick });
       url = Studio.address(studio.shoot((shelf) => pose(shelf, [who]), { yaw: 0.38, pitch: 0.1, above: 0.4, width: 192, fill: 0.98 }));
     } catch {

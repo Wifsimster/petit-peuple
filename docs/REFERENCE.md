@@ -180,6 +180,22 @@ feuilles et des arêtes sans biseau. Une métropole tient en 1 à 1,8 million de
 200 appels de dessin ; ce qui sort du cadre, ombre comprise, n'est pas dessiné. Il faut une carte
 graphique, même intégrée : sans accélération, le jeu le dit et ne démarre pas.
 
+### La carte du monde, vue du ciel
+
+La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
+
+- **Le sol** (`src/render/worldscape.ts`) est peint par la carte graphique : collines en relief avec
+  leurs ombres portées, plages, mer animée, écume, glace en hiver. Tout part des hauteurs du jeu
+  (`relief`), calculées une seule fois ; une image ne fait que les colorer.
+- **Les nuages** sont des boules de laine fondues les unes dans les autres, posées sur ce que personne
+  n'a vu ; ils jettent leur ombre et s'écartent quand les explorateurs avancent.
+- **Les miniatures** (`src/render/miniatures.ts`) sont des photos prises par le studio avec les modèles
+  de l'île : un hameau a ses huttes, une ville sa palissade, une cité ses remparts. La couleur des toits
+  dit la spécialité du lieu : bleu pour les pêcheurs, or pour les fermiers, vert pour les bûcherons,
+  gris pour les carriers, brique pour les artisans, violet pour les savants.
+- **Bois, blés et sommets** suivent la nature des sites et la saison.
+- Tant que la carte est ouverte, le village en dessous n'est plus dessiné qu'une fois par seconde.
+
 ## L'interface
 
 Tout ce que l'interface montre vient du monde lui-même.
@@ -469,7 +485,7 @@ n'en connaît rien : tout est sous les nuages, comme sur l'île.
   vers 12 h ; tous les sites sont habités entre 16 et 20 h. Le brouillard ne
   retarde pas les rangs : à chaque heure, il y a bien plus de terres connues que de villages.
 
-![Le monde sous les nuages](monde-brouillard.png)
+![Le monde sous les nuages](monde-brouillard.webp)
 
 ## Un monde qui peut tuer
 
@@ -614,9 +630,9 @@ même pas : le créateur guide et bénit, il ne presse pas.
 | `src-tauri/` | L'application à fenêtre (Rust, Tauri) : elle lance le serveur de `server/` avec le Node embarqué, ouvre la fenêtre dessus, et se met à jour (`src/main.rs`). |
 | `src/render/engine/` | Moteur 3D WebGL 2 : maillages en code (`mesh.ts`), nuanceurs (`shaders.ts`), ombres, eau, herbe et post-traitement (`stage.ts`). |
 | `src/render/assets/` | Les modèles : maisons, monuments, nature, objets, colons et bêtes. |
-| `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra, bulles et noms (`overlay.ts`) ; la carte du monde (`worldmap.ts`, Canvas 2D). |
+| `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra, bulles et noms (`overlay.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
-| `src/render/studio.ts` | Photographie les modèles pour les icônes et les portraits. |
+| `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
 | `src/ui/` | Interface DOM autour du canvas ; icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
 

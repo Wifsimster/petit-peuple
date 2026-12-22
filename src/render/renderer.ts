@@ -31,6 +31,9 @@ export class Renderer {
   thinking: number | null = null;
   /** Id of the settler whose card is open: they get a soft ring at their feet. */
   selected: number | null = null;
+  /** The world map lies over the village: one frame a second is enough for the rim that still shows. */
+  covered = false;
+  private missed = 0;
   /** Behind the home menu the camera drifts slowly around the village. */
   get cinematic(): boolean {
     return this.drifting;
@@ -278,7 +281,11 @@ export class Renderer {
     const real = this.last > 0 ? (clock - this.last) / 1000 : 0;
     this.last = clock;
     if (this.lost) return;
-    if (this.quality === 'auto' && !document.hidden && this.pace.tick(real)) {
+    this.missed += dt;
+    if (this.covered && this.missed < 1) return;
+    dt = this.missed;
+    this.missed = 0;
+    if (this.quality === 'auto' && !this.covered && !document.hidden && this.pace.tick(real)) {
       if (this.pace.squeeze < 1) this.resize();
       else this.retune();
     }

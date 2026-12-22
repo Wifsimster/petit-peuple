@@ -514,6 +514,7 @@ function frame(now: number): void {
   if (started) voices();
   if (started) hands.tick(elapsed);
   renderer.cinematic = !started;
+  renderer.covered = hud.mapping;
   renderer.selected = hud.person;
   renderer.draw(state, elapsed);
   hudTimer -= elapsed;

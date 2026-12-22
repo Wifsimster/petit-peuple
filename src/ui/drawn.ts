@@ -52,6 +52,14 @@ const heart = (light: string, base: string, shade: string): string =>
   p('M4.2 8.6c0-2 1.2-3.4 2.9-3.7 1-.2 1.3 1 .4 1.4-1.1.5-1.7 1.3-1.8 2.5-.1 1-1.5.9-1.5-.2Z', light);
 const spark = (x: number, y: number, s: number, fill: string): string =>
   p(`M${x} ${y - s}q${s * 0.16} ${s * 0.84} ${s} ${s}q${-s * 0.84} ${s * 0.16} ${-s} ${s}q${-s * 0.16} ${-s * 0.84} ${-s} ${-s}q${s * 0.84} ${-s * 0.16} ${s} ${-s}Z`, fill);
+/** A fat star with rounded points, around (12, `y`). */
+const star = (y: number, s: number, fill: string): string => {
+  const at = Array.from({ length: 10 }, (_, k) => {
+    const [a, d] = [(k * Math.PI) / 5, k % 2 ? s * 0.55 : s];
+    return `${(12 + Math.sin(a) * d).toFixed(1)} ${(y - Math.cos(a) * d).toFixed(1)}`;
+  });
+  return `<path d="M${at.join('L')}Z" fill="${fill}" stroke="${fill}" stroke-width="${(s * 0.3).toFixed(1)}" stroke-linejoin="round"/>`;
+};
 const around = (n: number, turn: number, piece: string): string => Array.from({ length: n }, (_, k) => g(`rotate(${turn + (k * 360) / n} 12 12)`, piece)).join('');
 const flower = (petal: string, dark: string, core: string, n = 5): string => around(n, 0, o(12, 6.3, 3.9, dark, 4.3)) + around(n, 0, o(12, 6, 3.2, petal, 3.6)) + o(12, 12, 3.2, AMBER) + o(11.7, 11.7, 2.5, core);
 const palm = (x: number, y: number, s: number, flip = false): string =>
@@ -60,6 +68,7 @@ const sheet = (...inner: string[]): string => p('M5 3.5h12.5L20 6v15H5Z', TAN) +
 
 export const DRAWN: Record<string, string> = {
   // Wonder, ideas, words.
+  '⭐': star(12.9, 9.4, '#c98414') + star(12, 9.4, GOLD) + star(11.5, 5.2, '#ffe28c'),
   '✨': spark(10, 13.3, 8.3, GOLD) + spark(9.4, 12.7, 4.5, '#ffe79a') + spark(18.7, 5.2, 4, GOLD) + spark(19, 18.5, 3, AMBER),
   '💡': p('M12 1.8a7.3 7.3 0 0 1 4.2 13.3c-.7.6-1 1.2-1 2H8.8c0-.8-.3-1.4-1-2A7.3 7.3 0 0 1 12 1.8Z', AMBER) + p('M12 1.8a7.3 7.3 0 0 1 6.5 4c.3 4.6-2.7 8.3-8.3 9.3H7.8A7.3 7.3 0 0 1 12 1.8Z', '#ffd75e') + p('M7 9.2c-.1-2.6 1.4-4.4 3.5-4.9 1-.2 1.3 1.1.4 1.5-1.5.6-2.2 1.7-2.3 3.3-.1 1.1-1.5 1.2-1.6.1Z', '#fff3c0') + r(8.8, 17.7, 6.4, 1.9, STONE, 0.9) + r(9.3, 19.9, 5.4, 1.9, SLATE, 0.9),
   '💭': p('M12.5 3a5 5 0 0 1 4.5 2.5 4.6 4.6 0 0 1 1.2 9 4.5 4.5 0 0 1-7 1.3 4.7 4.7 0 0 1-6.4-2.6 4.3 4.3 0 0 1 1.5-8A5 5 0 0 1 12.5 3Z', '#c9d9e6') + p('M12.5 3a5 5 0 0 1 4.5 2.5 4.6 4.6 0 0 1 4.2 5.4c-2.5 2.8-6.5 3.8-10 3.1-2.5.6-5.4-.3-7-2.7.1-3 1-5.4 3-6A5 5 0 0 1 12.5 3Z', WHITE) + o(6.8, 18.7, 2, '#dfe9f0') + o(3.4, 21.6, 1.2, '#c9d9e6'),

@@ -5,7 +5,7 @@ import { clamp } from './engine/math';
  * confetti. A sheet of glass over the picture, drawn with the 2D canvas.
  */
 
-const FONT = '"Baloo 2", ui-rounded, "Segoe UI", system-ui, sans-serif';
+const FONT = 'Fredoka, ui-rounded, "Segoe UI", system-ui, sans-serif';
 const INK = '#4a382b';
 const PAPER = 'rgba(255, 250, 238, 0.97)';
 

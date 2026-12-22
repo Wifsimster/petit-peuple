@@ -1,6 +1,6 @@
 import { Composer, MessageScroller, chatLine, emptyState, escapeHtml, gallery, journalLine, prayerLine, typing } from './chat';
 import { topicOf } from './explain';
-import { portraitOf } from './icons';
+import { pictureOf, portraitOf } from './icons';
 import type { UiSound } from '../audio/sound';
 import { TALKING, describeTask, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
@@ -34,7 +34,7 @@ import {
   lessonCost,
   researchGoal,
 } from '../sim/sim';
-import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, localDaughter, realmPopulation, settlementById, siteOf, steerable, tellSites } from '../sim/realm';
+import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, knownShare, knownSites, localDaughter, realmPopulation, settlementById, siteOf, steerable, tellSites } from '../sim/realm';
 import { SOURCES } from '../sim/sources';
 import type { Building, GameState, Party, Scout, Settlement, Settler, Site, SiteKind } from '../sim/types';
 import { WorldMap, sameTarget, type MapTarget } from '../render/worldmap';
@@ -137,7 +137,9 @@ export class Hud {
   private readonly atlasSummary = el('atlas-summary');
   private readonly atlasSteer = el('atlas-steer');
   private readonly atlasFact = el('atlas-fact');
-  private readonly map = new WorldMap(this.atlasCanvas);
+  private readonly map = new WorldMap(this.atlasCanvas, pictureOf);
+  private warmed = false;
+  private readonly atlasKnown = el('atlas-known');
   /** Counts the openings of the map, so that a frame asked for by an earlier one stops by itself. */
   private mapRun = 0;
   private readonly toKnowledge = el<HTMLButtonElement>('to-knowledge');
@@ -511,6 +513,7 @@ export class Hud {
   private updateAtlas(state: GameState): void {
     const def = rankDef(state.rank);
     this.set(this.atlasLead, `${escapeHtml(state.people?.name ?? 'Ton peuple')} · ${def.emoji} ${escapeHtml(def.name)}`);
+    this.set(this.atlasKnown, knownHtml(state));
     this.set(this.atlasSummary, realmSummaryHtml(state));
     this.set(this.atlasSteer, steerHtml(state));
     this.set(this.atlasFact, `<div class="card info"><header>🎒 De village en village</header>${factHtml(PIONEER_FACT)}</div>`);
@@ -799,6 +802,14 @@ export class Hud {
     // The map is offered once there is a world to look at: something seen beyond their island, or people on the road.
     const realm = state.realm;
     this.toMap.hidden = !(realm.sight > 0 || realm.settlements.length > 0 || realm.parties.length > 0 || !!state.expedition);
+    if (!this.toMap.hidden && !this.homeDialog.open && !this.warmed) {
+      // Made ready a little at a time while they play, so that the map opens at once.
+      this.warmed = true;
+      const warm = (): void => {
+        if (this.map.warm()) setTimeout(warm, 150);
+      };
+      setTimeout(warm, 1500);
+    }
     if (this.atlas.open) {
       if (this.toMap.hidden) this.atlas.close();
       else this.updateAtlas(state);
@@ -1191,6 +1202,17 @@ const placeName = (state: GameState, id: number): string => (id === 0 ? (state.p
 
 /** « du village », « de Beau-Méandre », « d’Eau-Vive » : where people come from. The home people's name often begins with an article, so it is not used here. */
 const fromOf = (state: GameState, id: number): string => (id === 0 ? 'du village' : of(placeName(state, id)));
+
+/** How much of the world the people know, in a corner of the map. */
+function knownHtml(state: GameState): string {
+  const lands = knownSites(state).length;
+  if (!lands) return '☁️ Au-delà de leur île, tout est sous les nuages';
+  const share = knownShare(state);
+  const boats = state.realm.scouts.length;
+  const world = share > 0.995 ? 'Le monde entier est connu' : `${Math.max(1, Math.round(share * 100))} % du monde connu`;
+  const sailing = boats ? ` · 🧭 ${boats > 1 ? `${boats} barques d’explorateurs` : 'une barque d’explorateurs'} en mer` : '';
+  return `☁️ ${world} · ${lands} terre${lands > 1 ? 's' : ''} repérée${lands > 1 ? 's' : ''}${sailing}`;
+}
 
 /** The realm in three figures, beside the map. */
 function realmSummaryHtml(state: GameState): string {

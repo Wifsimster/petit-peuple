@@ -504,3 +504,17 @@ export class Folk {
     }
   }
 }
+
+// --------------------------------------------------------- for a picture
+
+/** Somebody standing there, for a picture. */
+export const someone = (id: number, skin: number, hair: number, tunic: number, more: Partial<Person> = {}): Person => ({
+  id, x: 0, y: 0, z: 0, yaw: 0, size: 1, child: false, look: { skin, hair, tunic }, elder: false, pose: 'stand', stride: 0, pace: 0, tool: null, hat: null, scarf: false,
+  carrying: null, bundle: false, talking: false, sad: false, sick: false, cold: false, bowed: false, alpha: 1, ...more,
+});
+/** Poses people as the island does, caught at a moment when their eyes are open. */
+export function pose(shelf: Shelf, people: readonly Person[]): void {
+  const folk = new Folk(shelf, null as never);
+  folk.begin(4);
+  for (const p of people) folk.person(p);
+}
