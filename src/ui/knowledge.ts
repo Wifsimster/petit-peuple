@@ -1,6 +1,7 @@
 import { knowledgeTree, type KnowledgeKind, type KnowledgeNode } from '../sim/knowledge';
 import type { GameState } from '../sim/types';
 import { showTopic, topicOf } from './explain';
+import { writing } from './keys';
 import './knowledge.css';
 
 /**
@@ -217,8 +218,7 @@ export function initKnowledge(state: () => GameState): void {
     if (opener && e.button === 0) openMap(state(), opener.dataset.knowOpen);
   });
   document.addEventListener('keydown', (e) => {
-    const on = e.target as HTMLElement | null;
-    if (e.repeat || !wantsTree(e, !!on?.matches?.('input, textarea, select, [contenteditable]'))) return;
+    if (e.repeat || !wantsTree(e, writing(e.target as Element | null))) return;
     // Never over another dialog or the guided tour, nor before the tree has a first leaf.
     if (document.querySelector('dialog[open]:not(#knowledge-map)') || document.getElementById('tour')) return;
     if (dialog?.open) dialog.close();

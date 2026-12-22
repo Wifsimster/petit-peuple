@@ -26,6 +26,7 @@ import { bless, steer } from './sim/realm';
 import type { GameEvent, GameState, Settler } from './sim/types';
 import { pick } from './sim/world';
 import { Hands } from './ui/hands';
+import { walking, wantsPause } from './ui/keys';
 import { Hud, colonyTip, monumentTip } from './ui/hud';
 import { startIcons } from './ui/icons';
 
@@ -419,7 +420,7 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('resize', () => renderer.resize());
 addEventListener('keydown', (e) => {
-  if (e.code !== 'Space' || e.target instanceof HTMLInputElement) return;
+  if (!wantsPause(e, e.target as Element | null, walking())) return;
   e.preventDefault();
   speed = speed === 0 ? 1 : 0;
 });
