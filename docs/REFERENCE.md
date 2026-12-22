@@ -88,6 +88,11 @@ secours à la lecture. Une partie supprimée passe d'abord par une corbeille (le
 réglages (esprit choisi, suivi de consommation, son) suivent le même chemin. Le stockage du navigateur
 reste en filet de sécurité.
 
+**Les parties d'avant les longues journées** (une journée durait trois minutes) sont étirées à la première
+ouverture : le peuple se réveille le même jour de la même saison, chacun au même point de sa vie. Les
+familles deviennent des liens, et les amitiés se nouent à partir de là. Un village déjà très peuplé
+garde ses habitants.
+
 ## Lancer
 
 ```sh
@@ -278,27 +283,93 @@ les peintures de Sulawesi sont plus anciennes que la période où la carte « ar
 3. **Rien ne leur est réservé** : tout savoir à leur portée, leur esprit peut le chercher seul, dès
    le premier jour. Enseigner leur fait gagner du temps, et chaque aide est notée dans la fiche du
    peuple.
-4. La population plafonne tant qu'il leur manque un savoir vital : 4 sans feu, 10 sans
+4. Entre deux gestes, tu les **regardes vivre** : voir « Leur quotidien ».
+5. La population plafonne tant qu'il leur manque un savoir vital : 4 sans feu, 10 sans
    agriculture. L'écriture est un savoir comme un autre : elle ne débloque ni n'attend rien.
-5. Le monde continue onglet fermé (rattrapage jusqu'à 2 h, sans malheur ni départ pendant ton
+6. Le monde continue onglet fermé (rattrapage jusqu'à 2 h, sans malheur ni départ pendant ton
    absence).
 
-**Rythme mesuré** (`pnpm pacing`, robots sur plusieurs graines, le jeu choisissant à la place du
-LLM dans l'ordre de notre histoire) : un joueur attentif atteint le feu vers 3,5 min, le langage
-articulé vers 16, les rites vers 30, l'agriculture vers 56 et l'écriture vers 106 ; un joueur
-occasionnel, qui ne répond qu'aux prières, voit son peuple écrire seul vers 187 ; quelqu'un qui
-n'enseigne que six grands pas (cueillette, pierre taillée, feu, agriculture, roue, écriture) vers 178.
-Avec un LLM, le rythme dépend de ses choix : c'est ce que l'expérience mesure. Le nombre d'actions nécessaires par tranche de dix minutes baisse au fil
-de la partie. Un vrai joueur sera plus lent que le robot.
+**Un temps long.** Une journée dure six minutes, une saison trois jours, une année 72 minutes. Le jeu se
+laisse tourner quelques heures : on suit l'histoire d'un village dont on connaît chaque visage.
+
+| Le peuple | Avec un joueur attentif |
+| --- | --- |
+| Deux êtres, seuls au monde | la première demi-heure |
+| Le premier enfant | vers 31 min |
+| 5 habitants | vers 1 h |
+| 10 | vers 2 h |
+| 20 | entre 4 et 5 h |
+| 25 | entre 7 et 8 h |
+| 34, tous avec un visage et un nom | vers 12 h |
+
+Les nouveaux venus arrivent **un par un** : environ neuf minutes entre deux au tout début, un quart
+d'heure dans un village de vingt. C'est l'enfant d'un couple, ou quelqu'un qui a vu la fumée depuis la
+mer et demande à rester (une fois sur quatre, quand les deux sont possibles).
+
+**Les savoirs, mesurés** (`pnpm pacing`, robots sur plusieurs graines, le jeu choisissant à la place du
+LLM dans l'ordre de notre histoire) : un joueur attentif atteint le feu vers 5 min, le langage articulé
+vers 26, les rites vers 1 h, l'agriculture vers 2 h et l'écriture vers 3 h 25 ; un joueur occasionnel, qui
+ne répond qu'aux prières, voit son peuple écrire seul vers 5 h ; quelqu'un qui n'enseigne que six
+grands pas (cueillette, pierre taillée, feu, agriculture, roue, écriture) vers 4 h 20. Quand tout est
+appris, ils inventent encore six ou sept choses la première heure, puis une à trois par heure. Avec un
+LLM, le rythme dépend de ses choix : c'est ce que l'expérience mesure. Un vrai joueur sera plus lent que
+le robot.
 
 ## Des colons qui sont quelqu'un
 
 Chaque colon a un **caractère** (huit, chacun avec un petit effet), un **métier** qui émerge de
-ce qu'il fait vraiment, une **famille** et une **mémoire** courte de ce qui compte pour lui : ce
-que tu lui as dit, un câlin, la naissance d'un enfant. Le LLM reçoit ce portrait quand il parle
-pour lui. Un clic sur un colon le câline et ouvre sa fiche.
+ce qu'il fait vraiment, une **famille**, des **liens** avec les autres et une **mémoire** de ce qui compte
+pour lui. Le LLM reçoit ce portrait quand il parle pour lui. Un clic sur un colon le câline et ouvre sa
+fiche :
+
+- **ce qu'il fait** à l'instant, et avec qui ;
+- **ceux qui comptent** : sa famille, ses amitiés, ses brouilles, un cœur qui bat, avec la dernière chose
+  qui s'est passée entre eux ; toucher un visage ouvre la fiche de cette personne ;
+- **ses poches** : ce qu'on lui a offert, et de qui cela vient ;
+- **son histoire** : ses grands jours, de sa naissance ou de son arrivée jusqu'à aujourd'hui, puis ses
+  derniers jours. Un grand jour n'est jamais oublié pour faire place à un petit.
 
 ![La fiche d'un colon](colon.webp)
+
+On grandit pendant six jours (36 minutes, un peu moins avec de bons maîtres), les cheveux blanchissent à
+36 jours (3 h 36), et nul ne rejoint les ancêtres avant 60 jours (6 h).
+
+## Leur quotidien
+
+Ce qu'ils font dépend de l'heure, de la saison, de ce qu'ils savent, de leur caractère et de ce qu'ils
+sont les uns pour les autres (`src/sim/daily.ts`).
+
+| Moment | Ce qu'on voit |
+| --- | --- |
+| 🌅 Le matin | ils partent travailler ; les enfants suivent un parent et regardent faire |
+| ☀️ Midi | ils mangent ensemble, si les réserves le permettent |
+| 🌤️ L'après-midi | le travail, et du temps à soi : étudier, fabriquer, bavarder, se promener, jouer |
+| 🌆 Le soir | le repas, les visites, les cadeaux |
+| 🔥 La veillée | autour du feu : une histoire, une chanson, une danse, un bavardage ou le seul bruit du bois |
+| 🌙 La nuit | ils dorment, les petits d'abord |
+
+- **Ils étudient** ce que le peuple cherche en ce moment, chacun avec ses mains : frotter deux bouts de
+  bois encore et encore, suivre des yeux les poissons, tracer des signes dans la poussière. C'est de là
+  que viennent la plupart des idées, et la personne qui y a le plus pensé signe la découverte.
+- **Ils fabriquent** (`things.ts`) : dix-sept objets, du collier de coquillages à la tablette avec un mot
+  dessus, selon ce qu'ils savent faire. Le premier de chaque sorte est un événement ; beaucoup sont
+  offerts, et chacun garde le nom de la personne qui l'a donné.
+- **Ils ont leurs petites tâches** (`chores.ts`) : une vingtaine, comme puiser l'eau, raviver les braises,
+  reboucher un toit, démêler les lignes, faire la leçon. Chaque métier a les siennes.
+- **Ils se parlent** (`talk.ts`) : leurs mots viennent de leur vraie journée, de leur rêve, de ce qu'ils
+  cherchent. Les histoires de la veillée racontent ce qui s'est vraiment passé au village.
+- **Ils se lient** (`bonds.ts`) : personne ne reçoit d'ami. Un lien grandit avec les heures passées
+  ensemble, s'abîme dans une dispute (deux par jour au plus, pour tout le village), se répare quand l'un
+  des deux tend la main, et devient parfois de l'amour. Un couple prend un peu de temps avant son premier
+  enfant, et n'a pas plus de trois petits.
+- **Dans les temps durs**, plus personne ne s'assoit : ils n'ont du temps à eux que si rien ne presse.
+
+Rien de tout cela n'est nécessaire à la survie, et rien n'est un décor : les idées viennent de l'étude,
+les familles viennent des liens. Une journée se partage en sommeil (14 %), petites tâches (16 %), étude
+(12 %), fabrication (12 %), veillée (10 %) et bavardages (10 %) ; le reste est travail, chemin et repas.
+Le journal en dit environ une ligne par minute.
+
+![La veillée](veillee.webp)
 
 ## Un monde qui résiste, doucement
 
@@ -350,8 +421,10 @@ rêvent ses membres**. Noms et descriptions sont libres ; forme, spécialité, e
 de listes fermées.
 
 - **Une seule règle de prix**, du premier jour au dernier : une entreprise de leur cru coûte à peu
-  près ce que coûte le savoir le plus proche (350 idées au plus). Leurs savoirs en portent une
-  pour trois ; au-delà, chacune coûte 20 % de plus que la précédente.
+  près ce que coûte le savoir le plus proche, puis de plus en plus à mesure qu'il leur reste moins à
+  apprendre (jusqu'à vingt fois plus quand ils savent tout) : ils prennent le temps de vivre avec chacune
+  de leurs inventions. Leurs savoirs en portent une pour trois ; au-delà, chacune coûte 10 % de plus que
+  la précédente.
 - Leur histoire commence au premier jour : âges, pionniers, explorateurs et carte du monde ne
   dépendent d'aucun savoir, seulement de leur nombre, de leurs réserves et de ce qu'ils ont vu.
 - **Personne ne choisit à sa place.** Dès qu'un LLM a mené le peuple, le jeu ne décide plus rien :
@@ -505,8 +578,8 @@ n'en connaît rien : tout est sous les nuages, comme sur l'île.
   les mêmes numéros et aux mêmes places, leurs villages et leurs pionniers aussi. Leur ancienne
   carte était visible en entier : toute la région du foyer est donc connue, et les terres
   lointaines attendent sous les nuages.
-- **Mesuré sans LLM** (`pnpm pacing:long`) : 30 % du monde connu vers 4 h, 56 % vers 8 h, 95 %
-  vers 12 h ; tous les sites sont habités entre 16 et 20 h. Le brouillard ne
+- **Mesuré sans LLM** (`pnpm pacing:long`) : 18 % du monde connu vers 8 h, 40 % vers 16 h, 58 %
+  vers 24 h, 92 % vers 40 h ; tous les sites sont habités vers 55 h. Le brouillard ne
   retarde pas les rangs : à chaque heure, il y a bien plus de terres connues que de villages.
 
 ![Le monde sous les nuages](monde-brouillard.webp)
@@ -518,7 +591,7 @@ Le monde n'est plus seulement doux : un peuple peut **s'effondrer et s'éteindre
 - Chaque colon a une **santé**. Le ventre vide (deux jours environ), le froid de la nuit et la
   fièvre l'usent ; enfants et anciens s'usent plus vite ; elle remonte dès que tout va bien. À zéro,
   il meurt.
-- Des **cataclysmes** frappent sans prévenir, à partir du huitième jour puis tous les 6 à 14 jours :
+- Des **cataclysmes** frappent sans prévenir, à partir du dixième jour puis tous les 10 à 20 jours :
 
   | | | Ce qu'il fait |
   | --- | --- | --- |
@@ -536,8 +609,8 @@ Le monde n'est plus seulement doux : un peuple peut **s'effondrer et s'éteindre
   personne (ou qu'un dernier survivant reste seul trois jours), c'est **la fin** : le monde s'arrête.
 - Deux égards demeurent : rien ne tue pendant les deux premiers jours, et rien ne frappe ni ne tue
   pendant ton absence.
-- Mesure sans LLM, avec un créateur attentif : un peuple bien tenu traverse dix heures de jeu et
-  atteint encore le rang de cité (vers 9 h 50), les pillards étant alors la première cause de mort.
+- Mesure sans LLM, avec un créateur attentif : un peuple bien tenu traverse cent heures de jeu et
+  atteint encore le rang de métropole.
 
 ![La fin d'un peuple](fin.webp)
 
@@ -564,9 +637,9 @@ lui donne, il en garde un souvenir, le journal le dit et son humeur monte (`src/
 
 ## Du campement à la mégalopole
 
-Les colons que l'on voit sont un **échantillon** : tant que le lieu est petit, ils sont tout le
-monde ; dès qu'ils forment un village, une population bien plus nombreuse grandit derrière eux (jusqu'à
-quarante visages à l'écran, des millions d'habitants dans le compteur). Elle croît au rythme de ce
+Pendant une douzaine d'heures, **chaque habitant a un visage et un nom**, jusqu'à trente-quatre. Au-delà,
+une foule grandit derrière eux et ceux que l'on voit deviennent un **échantillon** (jusqu'à quarante
+visages à l'écran, des millions d'habitants dans le compteur). Elle croît au rythme de ce
 que le village visible réussit vraiment : réserves, place pour les garder, humeur, toits, santé,
 saison, et tout ce qu'ils ont inventé pour mieux manger, garder et travailler. Les malheurs la
 ralentissent, jamais ils ne la font reculer.
@@ -634,19 +707,28 @@ fragile. Les filles grandissent, gravissent les mêmes rangs un pas derrière le
 De proche en proche, l'agriculture a traversé l'Europe à 0,6–1,3 km par an
 ([Pinhasi, Fort & Ammerman 2005](https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.0030410)).
 
-**Le long jeu, mesuré** (`pnpm pacing:long`, sans LLM, plusieurs graines) :
-le bourg vient vers 2 h 35 de jeu, la ville vers 4 h 25, la cité vers 9 h 50, la métropole vers
-20 h et la mégalopole vers 40 h 30 (médianes sur trois graines, à une demi-heure près) ; la première
-fille est fondée vers 2 h, la cinquième vers 4 h 20, et tous les sites sont habités entre 16 et 20 h. Ce
-sont des heures de jeu simulé : le rattrapage hors ligne en rend deux au plus par absence, si bien
-que les derniers rangs se gagnent sur des jours. Un peuple laissé seul avance au
-même pas : le créateur guide et bénit, il ne presse pas.
+**Le long jeu, mesuré** (`pnpm pacing:long`, sans LLM, médianes sur trois graines) :
+
+| Rang | Heures de jeu |
+| --- | --- |
+| hameau | 2 h |
+| village | 3 h 30 |
+| bourg | 15 h |
+| ville | 24 h |
+| cité | 46 h |
+| métropole | 90 h |
+| mégalopole | au-delà de 120 h |
+
+La première fille est fondée vers 6 h 30, la cinquième vers 22 h, et tous les sites sont habités vers 55 h.
+Le rattrapage hors ligne rend deux heures au plus par absence : les derniers rangs se gagnent sur des
+semaines. Un peuple laissé seul avance au même pas : le créateur guide et bénit, il ne presse pas.
 
 ## Architecture
 
 | Dossier | Rôle |
 | --- | --- |
 | `src/sim/` | Simulation pure et déterministe (aucun DOM) : monde, colons (`people.ts`), saisons et aléas (`seasons.ts`, `life.ts`), histoire du peuple (`history.ts`), sauvegarde. Tout l'état est un objet JSON. |
+| `src/sim/daily.ts` | Leurs journées : à quoi chacun passe son temps, veillée, fêtes. S'appuie sur les liens (`bonds.ts`), les objets (`things.ts`), les petites tâches (`chores.ts`) et leurs paroles (`talk.ts`). |
 | `src/sim/catalog.ts` | Savoirs et outils, en données, avec dates, faits et coûts. |
 | `src/sim/ranks.ts`, `src/sim/realm.ts` | Rangs et population au-delà des colons visibles ; carte du monde, villages-filles, pionniers, commerce. |
 | `src/llm/` | Détection, client, esprit (`Mind`), répliques par lots (`chatter.ts`), chronique (`scribe.ts`), consommation (`usage.ts`). |
@@ -657,7 +739,7 @@ même pas : le créateur guide et bénit, il ne presse pas.
 | `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra, bulles et noms (`overlay.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
-| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
+| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), fiche d'un colon (`person.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
 
 TypeScript strict, Vite, Vitest. Aucun fichier de modèle, de texture ni de son : seuls le logo, deux

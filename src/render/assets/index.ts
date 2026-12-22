@@ -108,7 +108,8 @@ export const MODELS: Record<string, () => MeshData> = {
   ...many('hair', 8, people.hair),
   beard: people.beard,
   ...each('hat', ['straw', 'cap', 'scarf', 'bucket', 'helmet', 'wreath', 'hood', 'felt'] as const, people.hat),
-  ...each('tool', ['hammer', 'axe', 'pick', 'hoe', 'rod', 'cane', 'basket'] as const, people.tool),
+  ...each('tool', ['hammer', 'axe', 'pick', 'hoe', 'rod', 'cane', 'basket', 'broom', 'pail'] as const, people.tool),
+  ...each('held', ['flowers', 'shells', 'doll', 'stick', 'blade', 'weave', 'bowl', 'cloth', 'slab', 'jar', 'cart'] as const, people.held),
   ...each('carried', ['food', 'wood', 'stone'] as const, people.carried),
   bundle: people.bundle,
 };

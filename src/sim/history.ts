@@ -1,7 +1,7 @@
 import { EFFECTS, EFFECT_LABELS, FALLBACK_DIRECTIONS, type EffectKind } from './catalog';
 import { advanceAxis, backboneIdea, isAxis } from './civ';
 import { troubled } from './life';
-import { childrenOf, keeper, of, parentsOf, partnerOf, remember, siblingsOf } from './people';
+import { childrenOf, keeper, milestone, of, parentsOf, partnerOf, remember, siblingsOf } from './people';
 import { TOWN, deservedRank, formatPop, population, wantedShapes } from './ranks';
 import {
   HAMLET_RADIUS,
@@ -234,7 +234,7 @@ export function achieve(state: GameState, quest: Quest, events: GameEvent[]): vo
     pushLog(state, 'learn', `Une coutume est née parmi eux : ${quest.name} (${EFFECT_LABELS[quest.effect]}).`);
     chronicle(state, 'custom', `Le village adopte une coutume : ${quest.name}. ${quest.desc}`);
     advanceAxis(state, quest);
-    remember(speaker, `A vu naître la coutume « ${quest.name} »`);
+    remember(state, speaker, `A vu naître la coutume « ${quest.name} »`);
     say(speaker, `${quest.name} : désormais, c’est notre coutume !`, 6);
     for (const s of state.settlers) s.mood = Math.min(100, s.mood + 5);
   } else {
@@ -259,7 +259,7 @@ export function inaugurate(state: GameState, b: Building, builder: Settler): voi
   pushLog(state, 'build', `${def.emoji} Le village inaugure ${m.name} (${def.label.toLowerCase()}) : ${EFFECT_LABELS[m.effect]}.`);
   chronicle(state, 'monument', `Le village a bâti de ses mains ${m.name}. ${m.desc}`);
   advanceAxis(state, m);
-  remember(builder, `A posé la dernière pierre : ${m.name}`);
+  milestone(state, builder, `A posé la dernière pierre : ${m.name}`);
   for (const s of state.settlers) s.mood = Math.min(100, s.mood + 6);
 }
 
@@ -452,9 +452,9 @@ export const SPECIALITIES: Record<Speciality, { label: string; emoji: string; gi
 export const SPECIALITY_IDS = Object.keys(SPECIALITIES) as Speciality[];
 
 /** A village this large starts to feel cramped: half of what the island can hold. */
-export const COLONY_MIN_POP = 20;
+export const COLONY_MIN_POP = 26;
 /** The mother village never shows fewer people than this because of a departure. */
-export const COLONY_FLOOR = 16;
+export const COLONY_FLOOR = 22;
 /** Those who leave: four at most, three at least. */
 export const COLONY_FOUNDERS = 4;
 const COLONY_FOUNDERS_MIN = 3;
@@ -469,7 +469,7 @@ const ROOM_WEIGHT = 0.12;
 export const COLONY_MAX_POP = LOCAL_MAX_POP;
 /** When pioneers leave by themselves (nobody decided it), the faces on screen get time to come back: twice the usual wait, and a fuller village. */
 const URGE_GAP = 2 * PIONEER_GAP;
-const URGE_MIN_POP = 24;
+const URGE_MIN_POP = 30;
 /** Share of the unseen crowd that follows the visible pioneers, and of a town that leaves as plain numbers. */
 const FOLLOWERS_SHARE = 0.05;
 const ABSTRACT_SHARE = 0.02;
@@ -797,7 +797,7 @@ export function foundColony(state: GameState, events: GameEvent[]): boolean {
     pushLog(state, 'story', `🏘️ ${text}`);
     pushChat(state, 'system', text);
     chronicle(state, 'colony', `${who} ont fondé ${colony.name}, ${SPECIALITIES[speciality].label}, ${site.overseas ? 'de l’autre côté de l’eau' : 'à l’autre bout de l’île'}. ${colony.desc}`);
-    for (const [o, name] of kin) remember(o, `${name}, de sa famille, est parti·e fonder ${colony.name}`);
+    for (const [o, name] of kin) milestone(state, o, `${name}, de sa famille, est parti·e fonder ${colony.name}`);
     for (const s of state.settlers) s.mood = Math.min(100, s.mood + 3);
     if (close) say(close, `Bonne route ! Donnez des nouvelles ${of(colony.name)} !`, 6);
     events.push({ type: 'departure', walkers, route: site.overseas ? wayOut(state, true) : site.route, bySea: site.overseas });
@@ -820,7 +820,7 @@ export function foundColony(state: GameState, events: GameEvent[]): boolean {
   chronicle(state, 'pioneers', `${who} ${names.length ? 'sont partis' : 'sont partis de la ville'} ${kind.toward} pour ${goal}.`);
   if (numbers) return true;
   pushChat(state, 'system', text);
-  for (const [o, name] of kin) remember(o, `${name}, de sa famille, est parti·e en pionnier ${kind.toward}`);
+  for (const [o, name] of kin) milestone(state, o, `${name}, de sa famille, est parti·e en pionnier ${kind.toward}`);
   for (const s of state.settlers) s.mood = Math.min(100, s.mood + 3);
   if (close) say(close, 'Bonne route ! Revenez nous raconter !', 6);
   events.push({ type: 'departure', walkers, route: wayOut(state, target.bySea), bySea: target.bySea });

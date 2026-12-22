@@ -4,8 +4,8 @@
 
 # Petit Peuple
 
-**Un jeu de civilisation tout doux, en 3D, de plus en plus *idle*.**
-Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
+**Un jeu de civilisation tout doux, en 3D, à laisser vivre pendant des heures.**
+Tu veilles sur un petit peuple dont tu connais chaque visage, de ses premiers pas jusqu'à ses grandes villes.
 
 [![Dernière version](https://img.shields.io/github/v/release/Wifsimster/petit-peuple?label=version&color=e0a322)](https://github.com/Wifsimster/petit-peuple/releases/latest)
 [![Tests et publication](https://img.shields.io/github/actions/workflow/status/Wifsimster/petit-peuple/release.yml?branch=main&label=tests)](https://github.com/Wifsimster/petit-peuple/actions)
@@ -26,34 +26,36 @@ Tu veilles sur un petit peuple, de ses premiers pas jusqu'à ses grandes villes.
 | :-: | --- |
 | 🌱 | **Tu es leur créatrice, ou leur créateur.** Deux petits êtres naissent sans rien savoir. Tu les guides : ce que tu leur enseignes, ils n'ont plus à le chercher. |
 | ✨ | **Ta seule monnaie est l'inspiration.** Elle monte seule ; tu la dépenses pour enseigner, offrir un outil ou faire un petit miracle. |
-| 🏡 | **Ils vivent leur vie sans toi.** Ils cueillent, bâtissent, ont des enfants, cherchent par eux-mêmes. Plus ils en savent, moins tu as à faire. |
+| 🏡 | **Tu es témoin de leur quotidien.** Ils travaillent, étudient, fabriquent, s'offrent des cadeaux, se disputent, s'aiment, et se racontent des histoires le soir autour du feu. |
 | 📜 | **Leur histoire est la leur.** Dès le premier jour, ils choisissent seuls quoi apprendre et quoi inventer. Aucun peuple ne ressemble au précédent. |
 
 ## En images
 
 | | |
 | :-: | :-: |
+| ![La veillée autour du feu](docs/veillee.webp) | ![La fiche d'un colon](docs/colon.webp) |
+| **La veillée** : histoires, chansons, danses et bavardages | **Des gens que l'on connaît** : leurs amitiés, leurs brouilles, ce qu'ils font, toute leur histoire |
 | ![Un village en automne](docs/automne.webp) | ![Une ville la nuit](docs/nuit.webp) |
 | **Un monde miniature en 3D** : tourne autour, approche-toi, suis les saisons | **Le jour et la nuit** : chaque fenêtre s'allume |
 | ![L'écran de jeu](docs/jeu.webp) | ![Le peuple sous les nuages](docs/brouillard.webp) |
 | **Tout sous la main** : réserves et tendances, ce que tu peux transmettre, les grands moments annoncés | **Une île à découvrir**, deux êtres et une première prière |
-| ![Le menu](docs/menu.webp) | ![L'introduction](docs/introduction.webp) |
-| **Un vrai menu** (touche Échap) : continuer, nouvelle partie, sauvegarder, paramètres | **Une introduction** courte, puis une visite guidée facultative |
-| ![L'hiver](docs/hiver.webp) | ![La fiche d'un colon](docs/colon.webp) |
-| **Un monde qui résiste** : saisons, aléas, cataclysmes | **Des colons qui sont quelqu'un** : caractère, rêve, métier, famille, mémoire |
-| ![Le sanctuaire](docs/sanctuaire.webp) | ![La civilisation](docs/civilisation.webp) |
-| **Le sanctuaire** : leur parler, à l'écrit ou à la voix, leur souffler des idées | **Le visage de leur civilisation** : huit axes, aucun chemin imposé |
-| ![La carte du monde](docs/carte.webp) | ![Les parties](docs/parties.webp) |
-| **Des pionniers** fondent des villages, jusqu'à la mégalopole | **Des sauvegardes sur ton disque**, automatiques et manuelles |
+| ![L'hiver](docs/hiver.webp) | ![Le sanctuaire](docs/sanctuaire.webp) |
+| **Un monde qui résiste** : saisons, aléas, cataclysmes | **Le sanctuaire** : leur parler, à l'écrit ou à la voix, leur souffler des idées |
+| ![La civilisation](docs/civilisation.webp) | ![La carte du monde](docs/carte.webp) |
+| **Le visage de leur civilisation** : huit axes, aucun chemin imposé | **Des pionniers** fondent des villages, jusqu'à la mégalopole |
+| ![Le menu](docs/menu.webp) | ![Les parties](docs/parties.webp) |
+| **Un vrai menu** (touche Échap) : continuer, nouvelle partie, sauvegarder, paramètres | **Des sauvegardes sur ton disque**, automatiques et manuelles |
 
 ## Ce que tu y trouves
 
+- 🕰️ **Un temps long** : une journée dure six minutes, et les nouveaux venus arrivent un par un, enfant d'un couple ou voyageur venu de la mer. Vingt habitants au bout de quatre à cinq heures, et chacun a un visage et un nom.
+- 🔥 **Des journées à regarder** : repas partagés, études, petites tâches, objets faits à la main et offerts, jeux des enfants, veillées. La fiche de chacun raconte sa vie depuis le premier jour.
 - 🌱 **Leurs propres découvertes** : leur esprit (le LLM) imagine et nomme lui-même chaque découverte. Aucune partie ne ressemble à une autre.
 - 🧪 **Une expérience** : 12 leviers à monter dans l'ordre que l'esprit choisit, sans que le jeu le rattrape. La « Mémoire des mondes » compare les modèles : jours vécus, rang atteint, aides reçues. `pnpm bench` les fait jouer les mêmes îles, sans écran.
 - 🗿 **32 savoirs tirés de l'archéologie**, du Paléolithique à l'âge du bronze, rangés en leviers : ils font tourner la mécanique et servent de secours sans LLM. La fiche d'une découverte faite dit comment notre histoire l'a appelée.
 - 🌫️ **Une île à découvrir** : tout est sous les nuages au premier jour, et certains colons ne rêvent que d'aller voir plus loin.
 - 🕯️ **Un peuple peut mourir** : faim, froid, épidémie, famine, incendie, pillards, guerre… Et **le jeu s'en souvient** : chaque peuple disparu laisse ses leçons au suivant.
-- 💭 **Des colons qui ont chacun leur caractère et leur rêve** : voir l'horizon, bâtir, comprendre, fonder une famille…
+- 💭 **Chacun a son caractère, son métier et son rêve** : voir l'horizon, bâtir, comprendre, fonder une famille…
 - 🧠 **Un peuple qui pense par lui-même.** C'est un assistant (LLM) qui lui prête son esprit : le jeu détecte tout seul celui qui est déjà connecté sur ta machine (Claude, Codex, GitHub Copilot, Ollama, LM Studio…), sans clé d'API. Sans assistant, le jeu ne démarre pas ; s'il ne répond plus, le monde attend son retour.
 - 🌱 **Un arbre de savoirs vivant** : découvertes reliées, recherches en cours et branches inventées par leur esprit, sans suite imposée.
 

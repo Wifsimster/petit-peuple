@@ -1,5 +1,5 @@
 import { MANNA, TOOLS, type SkillId, type ToolId } from './catalog';
-import { CRAFTS, TRAITS, countAnswer, keeper, quote, remember } from './people';
+import { CRAFTS, TRAITS, countAnswer, keeper, milestone, quote, remember } from './people';
 import { cheer, lessonCost, giveTool, manna, pushChat, pushLog, sanctuary, say, teach, voiced, whisper, whisperCost, type ActionResult } from './sim';
 import { BLESS_COST, SITES, bless, steer, steerable } from './realm';
 import type { GameEvent, GameState, Invention, Settler, SiteKind } from './types';
@@ -69,7 +69,7 @@ export function applyIntent(state: GameState, intent: Intent, events: GameEvent[
 
   if (!target) {
     cheer(state);
-    if (heard.said) remember(speaker, `Le créateur lui a dit : ${quote(heard.said)}`);
+    if (heard.said) remember(state, speaker, `Le créateur lui a dit : ${quote(heard.said)}`);
     answer(
       intent.reply ||
         // Without a mind to find the words, their character sometimes finds them.
@@ -104,7 +104,7 @@ export function applyIntent(state: GameState, intent: Intent, events: GameEvent[
     cost = MANNA.inspirationCost;
     result = manna(state, events);
     if (result.ok) {
-      remember(speaker, 'Une manne tombée du ciel');
+      remember(state, speaker, 'Une manne tombée du ciel');
       answer(intent.reply || voiced(state, [['Oh ! Oh ! *ramasse*'], ['Manger ! Merci !'], ['Ça tombe du ciel ! Merci, merci !']]));
     }
   }
@@ -147,7 +147,7 @@ export function applyCommunion(state: GameState, communion: Communion, listenerI
   if (countAnswer(state, listener)) {
     const craft = CRAFTS.shrine;
     pushLog(state, 'story', `${listener.name} est désormais la ${craft.title.toLowerCase()} : c’est à ${listener.name} que tu parles le plus souvent.`);
-    remember(listener, 'Est la voix du sanctuaire, à qui parle le créateur');
+    milestone(state, listener, 'Est la voix du sanctuaire, à qui parle le créateur');
   }
   if (communion.idea && !communion.target) {
     const answer = (text: string): void => {
@@ -158,7 +158,7 @@ export function applyCommunion(state: GameState, communion: Communion, listenerI
     const cost = whisperCost(state);
     const result = whisper(state, idea, listener.id, events);
     if (result.ok) {
-      remember(listener, `Le créateur lui a soufflé une idée : « ${state.notion?.name} »`);
+      remember(state, listener, `Le créateur lui a soufflé une idée : « ${state.notion?.name} »`);
       answer(communion.reply || voiced(state, [['Oooh ! *hoche la tête*'], ['Idée ! Bon !'], ['Quelle idée ! Je cours le dire aux autres.']]));
       pushLog(state, 'system', `💡 « ${state.notion?.name} » : l’idée part de ${listener.name} et va faire le tour du village (${cost} ✨).`);
       outcome = 'sown';
@@ -195,7 +195,7 @@ export function applyCommunion(state: GameState, communion: Communion, listenerI
     } else {
       steer(state, communion.pioneers);
       answer(communion.reply || `${capital(SITES[communion.pioneers].toward)} ? Nous le dirons aux pionniers !`);
-      remember(listener, `Le créateur a montré la voie aux pionniers : ${SITES[communion.pioneers].toward}`);
+      remember(state, listener, `Le créateur a montré la voie aux pionniers : ${SITES[communion.pioneers].toward}`);
       outcome = 'steered';
     }
   } else {

@@ -1,4 +1,6 @@
 import { AXES, AXIS_DEFS, type AxisId } from '../sim/axes';
+import { relations } from '../sim/bonds';
+import { activity } from '../sim/daily';
 import { civLines } from '../sim/civ';
 import { EFFECTS, EFFECT_LABELS, LEVERS, MANNA, SKILLS, leverOf, SKILL_IDS, TOOLS, TOOL_IDS, type EffectKind, type SkillId, type ToolId } from '../sim/catalog';
 import type { Communion, Intent, Target } from '../sim/creator';
@@ -271,21 +273,6 @@ export function situation(state: GameState, effort: Effort): string {
   return lines.join('\n');
 }
 
-export function describeTask(s: Settler): string {
-  switch (s.task.kind) {
-    case 'gather':
-      return s.task.res === 'food' ? 'cherche à manger' : s.task.res === 'wood' ? 'ramasse du bois' : 'ramasse des pierres';
-    case 'build':
-      return 'construit quelque chose';
-    case 'eat':
-      return 'mange';
-    case 'sleep':
-      return 'va dormir';
-    default:
-      return 'se promène';
-  }
-}
-
 /**
  * Who is speaking, in a few lines for the model: character, craft, close
  * family, memories. It goes in the user message, after everything static.
@@ -302,12 +289,19 @@ export function portrait(state: GameState, s: Settler): string {
   if (children.length) family.push(`ses enfants : ${names(children)}`);
   if (parents.length) family.push(`ses parents : ${parents.map((p) => p.name).join(' et ')}`);
   if (siblings.length) family.push(`sa fratrie : ${names(siblings.slice(0, 4))}`);
+  // Outside the family, only those who count: the others are neighbours.
+  const TOLD: Partial<Record<string, string>> = { love: 'le cœur battant pour', close: 'inséparable de', friend: 'ami·e de', feud: 'en froid avec', cold: 'évite' };
+  const friends = relations(state, s)
+    .filter((r) => r.kind in TOLD)
+    .slice(0, 4)
+    .map((r) => `${TOLD[r.kind]} ${r.other.name}`);
   return [
     `Le colon qui parle : ${s.name}, ${s.age < ADULT_AGE ? 'encore enfant' : s.elder ? 'parmi les anciens du village : cheveux blancs, ne porte plus de lourdes charges, raconte volontiers le passé aux petits' : 'adulte'}.`,
     `Son caractère : ${trait.label.toLowerCase()}. ${trait.desc}`,
     DREAMS[s.dream] ? `Son aspiration : ${DREAMS[s.dream].label.toLowerCase()}. ${DREAMS[s.dream].desc}${s.fulfilled ? ' Ce rêve s’est réalisé.' : ' Ce rêve n’est pas encore réalisé.'}` : '',
     `Son métier : ${s.craft ? `${CRAFTS[s.craft].title.toLowerCase()}. ${CRAFTS[s.craft].desc}` : s.age < ADULT_AGE ? 'aucun, joue et regarde les grands.' : 'aucun encore, touche à tout.'}`,
     `Sa famille : ${family.length ? family.join(' ; ') : 'pas d’autre famille que le village'}.`,
+    friends.length ? `Avec les autres : ${friends.join(' ; ')}.` : '',
     `Ses souvenirs : ${s.memory.length ? s.memory.join(' ; ') : 'rien de marquant encore'}.`,
   ]
     .filter(Boolean)
@@ -345,8 +339,8 @@ export function crossroads(state: GameState): string {
 }
 
 /** What a settler is up to and how they feel, for a remark that fits the moment. */
-function moment(s: Settler): string {
-  return `En ce moment : ${describeTask(s)}. Faim : ${s.hunger < 30 ? 'a très faim' : 'ça va'}. Humeur : ${
+function moment(state: GameState, s: Settler): string {
+  return `En ce moment : ${activity(state, s).text}. Faim : ${s.hunger < 30 ? 'a très faim' : 'ça va'}. Humeur : ${
     s.mood > 70 ? 'joyeuse' : s.mood > 45 ? 'tranquille' : 'triste'
   }.${s.cold ? ' A froid.' : ''}${s.sick > 0 ? ' A un rhume : nez qui coule, se repose près du feu.' : ''}`;
 }
@@ -1343,7 +1337,7 @@ export class Mind {
     if (!this.model || this.busy || this.capped) return null;
     const raw = await this.ask(
       MURMUR_SYSTEM,
-      `${situation(state, this.effort)}\n\n${portrait(state, settler)}\n${moment(settler)}${
+      `${situation(state, this.effort)}\n\n${portrait(state, settler)}\n${moment(state, settler)}${
         toCreator ? ' Il est au sanctuaire et s’adresse directement à son créateur : une nouvelle du village, une question ou une demande.' : ''
       }`,
       Math.round(this.effort.maxTokens / 2),
@@ -1362,7 +1356,7 @@ export class Mind {
   async murmurs(state: GameState, settlers: readonly Settler[], count: number, talk: Talk = this.book.talk): Promise<Murmur[]> {
     if (!this.model || this.busy || this.capped || !settlers.length || count < 1) return [];
     const each = Math.ceil(count / settlers.length);
-    const people = settlers.map((s) => `Colon n° ${s.id}\n${portrait(state, s)}\n${moment(s)}`).join('\n\n');
+    const people = settlers.map((s) => `Colon n° ${s.id}\n${portrait(state, s)}\n${moment(state, s)}`).join('\n\n');
     const order =
       each > 1
         ? `Écris ${count} répliques en tout : ${each} au plus par colon, sur des sujets différents.`

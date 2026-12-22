@@ -10,9 +10,11 @@ import { PROFILE_IDS, median, milestones, report, simulateAll, type ProfileId, t
  * PACING_SEEDS and PACING_MINUTES narrow it down). Without it, only the few assertions below run:
  * wide bands around the targets the numbers were tuned for, so that a change which wrecks the pace is caught.
  *
- * Targets, for a player who teaches all they can pay for: fire around minutes 3–8, articulate speech
- * 15–20, the sanctuary 25–35, farming 45–60, writing 100–130. Someone who only answers prayers every few
- * minutes takes about twice as long; someone who only teaches the six great steps still gets there, later.
+ * The game is made to be left running for hours and its people to be known by heart, so the targets are
+ * slow on purpose. For a player who teaches all they can pay for: fire around minute 5, articulate speech
+ * 25–30, burials after an hour, farming after two, writing after three and a half; five people after an
+ * hour, ten after two, about four more each hour after that. Someone who only answers prayers every few
+ * minutes takes half as long again; someone who only teaches the six great steps still gets there, later.
  */
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 const FULL = env.PACING_REPORT === '1';
@@ -41,10 +43,10 @@ describe.skipIf(FULL)('the pace of a game', () => {
     return n / (to - from);
   };
 
-  const attentive = simulateAll('attentive', [1, 2, 3], { minutes: 160, afterWriting: 0 });
+  const attentive = simulateAll('attentive', [1, 2, 3], { minutes: 270, afterWriting: 0 });
   const writing = median(at(attentive, 'writing'));
 
-  it('an attentive creator leads them from fire to writing in about two hours', () => {
+  it('an attentive creator leads them from fire to writing in an evening', () => {
     const band = (id: (typeof SKILL_IDS)[number], min: number, max: number): void => {
       for (const t of at(attentive, id)) {
         expect(t, id).toBeGreaterThan(min);
@@ -52,15 +54,27 @@ describe.skipIf(FULL)('the pace of a game', () => {
       }
     };
     band('fire', 2, 10);
-    band('speech', 11, 23);
-    band('ritual', 20, 37);
-    band('farming', 40, 68);
-    band('writing', 85, 140);
+    band('speech', 20, 36);
+    band('ritual', 48, 78);
+    band('farming', 95, 145);
+    band('writing', 170, 245);
     // History keeps its order, whatever the prices.
     for (const r of attentive) {
       expect(r.learnt.fire!).toBeLessThan(r.learnt.speech!);
       expect(r.learnt.speech!).toBeLessThan(r.learnt.farming!);
       expect(r.learnt.farming!).toBeLessThan(r.learnt.writing!);
+    }
+  });
+
+  it('lets the creator know everyone: newcomers come one at a time', () => {
+    for (const r of attentive) {
+      // Two of them for the first half hour, five after an hour, ten after two.
+      expect(r.pop[1]!).toBe(2);
+      expect(r.pop[5]!).toBeGreaterThanOrEqual(4);
+      expect(r.pop[5]!).toBeLessThanOrEqual(7);
+      expect(r.pop[11]!).toBeGreaterThanOrEqual(8);
+      expect(r.pop[11]!).toBeLessThanOrEqual(13);
+      for (let i = 1; i < r.pop.length; i++) expect(r.pop[i]! - r.pop[i - 1]!, `minute ${10 * i}`).toBeLessThanOrEqual(3);
     }
   });
 
@@ -98,7 +112,7 @@ describe.skipIf(FULL)('the pace of a game', () => {
   });
 
   it('a casual creator, who only answers prayers every few minutes, takes longer', () => {
-    const [r] = simulateAll('casual', [1], { minutes: 260, afterWriting: 0 }) as [RunStats];
+    const [r] = simulateAll('casual', [1], { minutes: 400, afterWriting: 0 }) as [RunStats];
     expect(r.learnt.writing).toBeDefined();
     expect(r.learnt.writing!).toBeGreaterThan(writing * 1.2);
     expect(r.learnt.writing!).toBeLessThan(writing * 2.2);
@@ -114,11 +128,11 @@ describe.skipIf(FULL)('the pace of a game', () => {
   });
 
   it('a creator who only teaches the great steps still sees them write, later', () => {
-    const runs = simulateAll('revelations', [2], { minutes: 280, afterWriting: 0 });
+    const runs = simulateAll('revelations', [2], { minutes: 400, afterWriting: 0 });
     for (const r of runs) {
       expect(r.learnt.writing).toBeDefined();
-      expect(r.learnt.writing!).toBeGreaterThan(writing * 1.3);
-      expect(r.learnt.writing!).toBeLessThan(260);
+      expect(r.learnt.writing!).toBeGreaterThan(writing * 1.1);
+      expect(r.learnt.writing!).toBeLessThan(writing * 2);
       // Never left with nothing to look for, never left to starve.
       expect(r.stuckSeconds).toBeLessThan(60);
       expect(r.emptySeconds).toBeLessThan(180);
@@ -129,7 +143,7 @@ describe.skipIf(FULL)('the pace of a game', () => {
   });
 
   it('left alone after ten minutes, they stall where only the creator can help, alive and in good spirits', () => {
-    const runs = simulateAll('absent', [1, 2], { minutes: 75 });
+    const runs = simulateAll('absent', [1, 2], { minutes: 150 });
     for (const r of runs) {
       expect(r.learnt.farming).toBeUndefined();
       expect(r.finalPop).toBeGreaterThanOrEqual(r.pop[0]!);

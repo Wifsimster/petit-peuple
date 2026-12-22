@@ -31,6 +31,9 @@ const MIN_GAP: Record<GameEvent['type'], number> = {
   invent: 1.2,
   built: 0.35,
   birth: 1.0,
+  arrival: 1.0,
+  union: 1.5,
+  feast: 2.0,
   season: 1.0,
   happening: 1.0,
   farewell: 1.0,
@@ -701,6 +704,26 @@ export class Sound {
           this.tone(g, bus, t + i * 0.17, { freq: midi(note), peak: 0.06, attack: 0.03, decay: 0.9 + i * 0.25 });
         });
         return true;
+      case 'arrival':
+        // Someone at the edge of the village: two shy notes, then a door that opens.
+        if (!this.room(5)) return false;
+        this.pipe(g, bus, t, midi(64), 0.045, 0.5);
+        this.pipe(g, bus, t + 0.3, midi(67), 0.045, 0.6);
+        [72, 76, 79].forEach((note, i) => this.mallet(g, bus, t + 0.75 + i * 0.09, midi(note), 0.06, 0.8, 0.8));
+        return true;
+      case 'union':
+        // Two voices that start apart and end on the same note.
+        if (!this.room(8)) return false;
+        [60, 64, 67, 72].forEach((note, i) => this.pipe(g, bus, t + i * 0.24, midi(note), 0.045, i === 3 ? 1.8 : 0.5));
+        [84, 79, 76, 72].forEach((note, i) => this.tone(g, bus, t + i * 0.24, { freq: midi(note), peak: 0.045, attack: 0.02, decay: i === 3 ? 1.8 : 0.5 }));
+        return true;
+      case 'feast': {
+        // Feet and hands around the fire: a little round on three notes, over a drum.
+        if (!this.room(16)) return false;
+        [0, 0.36, 0.72, 0.9, 1.08].forEach((at) => this.thud(g, bus, t + at, 180, 0.1, 0.14));
+        [67, 72, 76, 72, 79, 76, 72].forEach((note, i) => this.mallet(g, bus, t + i * 0.18, midi(note), 0.06, i === 6 ? 1 : 0.28, 0.9));
+        return true;
+      }
       case 'season': {
         // The year turns: three breathy pipe notes. They climb towards the warm seasons, and come down towards the cold ones.
         if (!this.room(6)) return false;

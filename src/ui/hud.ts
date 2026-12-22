@@ -2,11 +2,12 @@ import { Composer, MessageScroller, chatLine, emptyState, escapeHtml, gallery, j
 import { showTopic, topicOf } from './explain';
 import { Herald, newsOf } from './herald';
 import { pictureOf, portraitOf } from './icons';
+import { capitalize, personBody, personHead } from './person';
 import { raiseSheet } from './sheet';
 import { Stores } from './stores';
 import './hud.css';
 import type { UiSound } from '../audio/sound';
-import { TALKING, describeTask, type Mind } from '../llm/mind';
+import { TALKING, type Mind } from '../llm/mind';
 import { PROVIDERS } from '../llm/providers';
 import { LIMITS, TALKS, compact, spentInAll, spentToday, type Talk, type Tally } from '../llm/usage';
 import { AXIS_DEFS } from '../sim/axes';
@@ -15,12 +16,10 @@ import { ownTree, skillLook, trailFor } from '../sim/trails';
 import { knowledgeCount, knowledgeTree } from '../sim/knowledge';
 import { syncKnowledgeMap } from './knowledge';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, harbour, monumentCost, monuments } from '../sim/history';
-import { ELDER_WISDOM } from '../sim/life';
-import { CRAFTS, DREAMS, TRAITS, childrenOf, of, parentsOf, partnerOf, siblingsOf } from '../sim/people';
+import { of } from '../sim/people';
 import { LAST_RANK, PIONEER_FACT, RANKS, formatPop, missingNeeds, needLabel, population, rankDef } from '../sim/ranks';
 import { DAY_LENGTH, SEASONS, SEASON_DAYS, SEASON_IDS, seasonOf, seasonProgress, yearNumber } from '../sim/seasons';
 import {
-  ADULT_AGE,
   dayNumber,
   dayPhase,
   hasTool,
@@ -37,7 +36,7 @@ import {
 } from '../sim/sim';
 import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, knownShare, knownSites, localDaughter, realmPopulation, settlementById, siteOf, steerable, tellSites } from '../sim/realm';
 import { SOURCES } from '../sim/sources';
-import type { Building, GameEvent, GameState, Party, Scout, Settlement, Settler, Site, SiteKind } from '../sim/types';
+import type { Building, GameEvent, GameState, Party, Scout, Settlement, Site, SiteKind } from '../sim/types';
 import { WorldMap, sameTarget, type MapTarget } from '../render/worldmap';
 
 /** The lever a skill raises, and its step on it, for its card. */
@@ -84,6 +83,8 @@ export interface HudActions {
   bless(): void;
   /** Opens a daughter settlement: the local one is shown in the village, a distant one is focused on the map. */
   viewSettlement(id: number): void;
+  /** Goes and sees someone: the camera, and their card. */
+  look(id: number): void;
   /** A little sound for something the player just did in the interface. */
   ui(kind: UiSound): void;
 }
@@ -182,6 +183,7 @@ export class Hud {
   private readonly shrineAnnals = el('shrine-annals');
   private readonly tip = el('tip');
   private readonly personCard = el('person');
+  private readonly personHead = el('person-head');
   private readonly personBody = el('person-body');
   /** Id of the settler whose card is open. */
   private personId: number | null = null;
@@ -242,6 +244,10 @@ export class Hud {
     this.wireRank();
     this.wireMap();
     el('person-close').addEventListener('click', () => this.closePerson());
+    this.personCard.addEventListener('click', (e) => {
+      const other = (e.target as Element).closest<HTMLElement>('[data-person]');
+      if (other) this.actions.look(Number(other.dataset.person));
+    });
     this.toShrine.addEventListener('click', () => this.openShrine());
     el('shrine-close').addEventListener('click', () => this.shrine.close());
     this.shrineTabs.addEventListener('click', (e) => {
@@ -692,6 +698,8 @@ export class Hud {
 
   /** Opens the card of a settler; it then follows them until closed. */
   showPerson(id: number): void {
+    // A new card is read from the top.
+    if (this.personId !== id) this.personCard.scrollTop = 0;
     this.personId = id;
     if (this.state) this.updatePerson(this.state);
   }
@@ -704,7 +712,8 @@ export class Hud {
   private updatePerson(state: GameState): void {
     const s = this.personId === null ? undefined : state.settlers.find((o) => o.id === this.personId);
     if (!s) return this.closePerson();
-    this.set(this.personBody, personHtml(state, s));
+    this.set(this.personHead, personHead(state, s));
+    this.set(this.personBody, personBody(state, s));
     this.personCard.hidden = false;
   }
 
@@ -1480,57 +1489,6 @@ function siteHtml(state: GameState, s: Site): string {
   ].join('');
 }
 
-/** How they are, at a glance: one gauge, out of a hundred, in steps of five. */
-function meter(emoji: string, label: string, value: number): string {
-  const v = Math.round(Math.max(0, Math.min(100, value)) / 5) * 5;
-  return `<span title="${label} : ${v} %">${emoji}<span class="bar ${v > 60 ? 'good' : v > 30 ? '' : 'low'}"><i style="width:${v}%"></i></span></span>`;
-}
-
-/** Who a settler is, for their card. Everything that comes from the game state is escaped. */
-function personHtml(state: GameState, s: Settler): string {
-  const child = s.age < ADULT_AGE;
-  const trait = TRAITS[s.trait];
-  const craft = s.craft ? CRAFTS[s.craft] : null;
-  const names = (list: readonly Settler[]): string => list.map((o) => escapeHtml(o.name)).join(', ');
-  const partner = partnerOf(state, s);
-  const parents = parentsOf(state, s);
-  const children = childrenOf(state, s);
-  const siblings = siblingsOf(state, s);
-  const family: string[] = [];
-  if (partner) family.push(`<dt>En couple avec</dt><dd>${escapeHtml(partner.name)}</dd>`);
-  if (children.length) family.push(`<dt>Enfant${children.length > 1 ? 's' : ''}</dt><dd>${names(children)}</dd>`);
-  if (parents.length) family.push(`<dt>Parents</dt><dd>${parents.map((p) => escapeHtml(p.name)).join(' et ')}</dd>`);
-  if (siblings.length) family.push(`<dt>Fratrie</dt><dd>${names(siblings)}</dd>`);
-  const mood = s.mood > 80 ? '😄 rayonne de joie' : s.mood > 60 ? '😊 le cœur léger' : s.mood > 40 ? '😐 d’humeur tranquille' : s.mood > 20 ? '😟 le cœur gros' : '😢 au plus bas';
-  const face = portraitOf(s);
-  const hunger = s.hunger > 70 ? 'le ventre plein' : s.hunger > 40 ? 'un petit creux' : s.hunger > 15 ? 'faim' : 'le ventre qui crie';
-  const memory = s.memory.length
-    ? `<ul>${[...s.memory].reverse().map((m) => `<li>${escapeHtml(m)}</li>`).join('')}</ul>`
-    : '<p class="empty">Rien de marquant encore. Un câlin, peut-être ?</p>';
-  return [
-    // « ancien·ne » : nobody here is a « il » or an « elle », and every other word on the card is invariable.
-    `<header>${face ? `<span class="portrait"><img src="${face}" alt=""></span>` : ''}<span class="who"><strong>${escapeHtml(s.name)}</strong><span class="tag${s.elder ? ' elder' : ''}">${child ? 'enfant' : s.elder ? 'ancien·ne' : 'adulte'}</span></span></header>`,
-    `<p class="now">${escapeHtml(capitalize(describeTask(s)))} · ${mood} · ${hunger}${s.cold ? ' · 🥶 a froid' : ''}${s.sick > 0 ? ' · 🤧 a un rhume, se repose' : ''}</p>`,
-    `<div class="meters">${meter('😊', 'Humeur', s.mood)}${meter('🍞', 'Ventre plein', s.hunger)}${meter('❤️', 'Santé', s.health)}</div>`,
-    s.elder
-      ? `<div class="row"><span class="glyph">🧓</span><div><strong>Parmi les anciens du village</strong><p>Cheveux blancs et longue mémoire : laisse les lourdes charges aux plus jeunes, et raconte le passé aux petits.</p><p class="bonus">Ses idées comptent pour ${ELDER_WISDOM}, et les enfants grandissent plus vite à ses côtés.</p></div></div>`
-      : '',
-    `<div class="row" title="${escapeHtml(trait.bonus)}"><span class="glyph">${trait.emoji}</span><div><strong>${escapeHtml(trait.label)}</strong><p>${escapeHtml(trait.desc)}</p><p class="bonus">${escapeHtml(trait.bonus)}</p></div></div>`,
-    // In good health there is nothing to add to the gauge.
-    s.health > 70
-      ? ''
-      : `<div class="row"><span class="glyph">${s.health > 35 ? '🧡' : '💔'}</span><div><strong>Santé : ${Math.max(0, Math.round(s.health))} %</strong><p>${s.health > 35 ? 'Affaibli : la faim, le froid ou la maladie l’usent.' : 'En danger de mort : il lui faut manger et se réchauffer.'}</p></div></div>`,
-    `<div class="row"><span class="glyph">${DREAMS[s.dream].emoji}</span><div><strong>${escapeHtml(DREAMS[s.dream].label)}</strong><p>${escapeHtml(DREAMS[s.dream].desc)}</p><p class="bonus">${s.fulfilled ? '✨ Ce rêve s’est réalisé.' : `Son rêve : ${escapeHtml(DREAMS[s.dream].goal)}`}</p></div></div>`,
-    craft
-      ? `<div class="row"><span class="glyph">${craft.emoji}</span><div><strong>${escapeHtml(craft.title)}</strong><p>${escapeHtml(craft.desc)}</p><p class="bonus">Un peu plus d’aisance dans cet ouvrage, qui l’attire avant les autres.</p></div></div>`
-      : `<div class="row"><span class="glyph">${child ? '🧸' : '🌱'}</span><div><strong>${child ? 'Pas encore de métier' : 'Touche-à-tout'}</strong><p>${child ? 'Joue, et regarde faire les grands.' : 'Son métier viendra de ce que ses mains feront le plus.'}</p></div></div>`,
-    '<h3>Famille</h3>',
-    family.length ? `<dl>${family.join('')}</dl>` : `<p class="empty">${state.settlers.indexOf(s) < 2 && !s.parents ? 'Parmi les deux premiers à avoir ouvert les yeux.' : 'A ouvert les yeux sans parents, comme les tout premiers : le village est sa famille.'}</p>`,
-    '<h3>Ce qui compte pour ' + escapeHtml(s.name) + '</h3>',
-    memory,
-  ].join('');
-}
-
 /** The part of the browser's speech recognition used here. */
 interface SpeechListener {
   lang: string;
@@ -1544,8 +1502,6 @@ interface SpeechListener {
 
 /** A phone held upright, or a window as narrow: see hud.css. */
 const narrow = (): boolean => matchMedia('(max-width: 760px)').matches;
-
-const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 function providerName(id: string): string {
   return PROVIDERS.find((p) => p.id === id)?.name ?? (id === 'custom' ? 'Serveur LLM_URL' : id);

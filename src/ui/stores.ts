@@ -11,8 +11,8 @@ import type { GameState, ResourceKind } from '../sim/types';
 export type Sample = Record<ResourceKind, number> & { time: number };
 export type Heading = 'up' | 'down' | 'flat';
 
-/** A sample every ten seconds of their time, over a day: nights and mornings weigh the same. */
-const EVERY = 10;
+/** Eighteen samples over a day of theirs: nights and mornings weigh the same. */
+const EVERY = DAY_LENGTH / 18;
 /** Nothing is said of a trend before a quarter of a day has been watched. */
 const ENOUGH = DAY_LENGTH / 4;
 

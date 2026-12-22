@@ -1,5 +1,6 @@
+import { dawnDaily } from './daily';
 import { dawnDoom } from './doom';
-import { childrenOf, keeper, of, parentsOf, partnerOf, remember, siblingsOf } from './people';
+import { childrenOf, keeper, milestone, of, parentsOf, partnerOf, remember, siblingsOf } from './people';
 import { DAY_LENGTH, HAPPENINGS, HAPPENING_KINDS, SEASONS, seasonOf } from './seasons';
 import {
   ADULT_AGE,
@@ -34,13 +35,13 @@ import { rand, randInt } from './world';
 
 // ------------------------------------------------------------------- elders
 
-/** Hair turns white after 18 days (54 minutes): late enough to have a story to tell. */
-export const ELDER_AGE = 18 * DAY_LENGTH;
-/** A long life: nobody joins the ancestors before 28 days. */
-export const PASSING_AGE = 28 * DAY_LENGTH;
+/** Hair turns white after 36 days (more than three hours and a half): late enough to have a story to tell. */
+export const ELDER_AGE = 36 * DAY_LENGTH;
+/** A long life: nobody joins the ancestors before 60 days (six hours). */
+export const PASSING_AGE = 60 * DAY_LENGTH;
 /** The village never goes below this many people because of a passing. */
 export const PASSING_FLOOR = 8;
-/** At least eight days between two passings: far longer than the slowest birth (under three days), so the people can always grow back. */
+/** At least eight days between two passings: longer than the slowest birth (under four days), so the people can always grow back. */
 export const PASSING_GAP = 8 * DAY_LENGTH;
 /** Each dawn it could happen, it usually does not: about one farewell a year at most. */
 export const PASSING_CHANCE = 0.2;
@@ -75,7 +76,7 @@ function promoteElders(state: GameState): void {
     if (elders >= quota) break;
     s.elder = true;
     elders++;
-    remember(s, 'Fait partie des anciens du village, avec ses cheveux blancs');
+    milestone(state, s, 'Fait partie des anciens du village, avec ses cheveux blancs');
     pushLog(state, 'story', `Les cheveux ${of(s.name)} sont devenus tout blancs. Fini les lourdes charges : place aux histoires, que les petits adorent.`);
   }
 }
@@ -163,10 +164,10 @@ export function passOn(state: GameState, s: Settler, events: GameEvent[]): void 
     (state.belief ? ` Le village confie son repos à sa croyance : ${state.belief.name}.` : '');
   pushLog(state, 'story', text);
   pushChat(state, 'system', text);
-  if (partner) remember(partner, `${s.name}, son amour, veille désormais parmi les ancêtres`);
-  for (const c of children) remember(c, `${s.name}, son parent, a rejoint les ancêtres après une longue vie`);
-  for (const o of siblings) remember(o, `${s.name}, de sa fratrie, a rejoint les ancêtres`);
-  for (const p of parents) remember(p, `${s.name}, son enfant aux cheveux blancs, a rejoint les ancêtres`);
+  if (partner) milestone(state, partner, `${s.name}, son amour, veille désormais parmi les ancêtres`);
+  for (const c of children) milestone(state, c, `${s.name}, son parent, a rejoint les ancêtres après une longue vie`);
+  for (const o of siblings) milestone(state, o, `${s.name}, de sa fratrie, a rejoint les ancêtres`);
+  for (const p of parents) milestone(state, p, `${s.name}, son enfant aux cheveux blancs, a rejoint les ancêtres`);
   const close = partner ?? children[0] ?? siblings[0];
   if (close) {
     say(close, voiced(state, [['Oooh… *pose une fleur*'], [`${s.name}… dors bien.`], [`Dors bien, ${s.name}. On ne t’oubliera pas.`, `Merci pour tout, ${s.name}.`]]), 6);
@@ -193,12 +194,12 @@ const HAPPENING_GAP: readonly [number, number] = [2.5 * DAY_LENGTH, 5 * DAY_LENG
 /** How long a cold lasts when nothing eases it. */
 export const COLD_LENGTH = 1.2 * DAY_LENGTH;
 /** What a cuddle and a manna take off a cold, in seconds. */
-export const CUDDLE_CURE = 45;
-export const MANNA_CURE = 30;
+export const CUDDLE_CURE = DAY_LENGTH / 4;
+export const MANNA_CURE = DAY_LENGTH / 6;
 /** How much of a building a storm leaves standing. */
 const STORM_LEAVES = 0.35;
 /** The rain lasts at least this long, even if the roof is mended at once. */
-const STORM_MIN = 45;
+const STORM_MIN = DAY_LENGTH / 4;
 
 export const firstHappening = (): number => FIRST_HAPPENING;
 
@@ -263,7 +264,7 @@ export function startHappening(state: GameState, kind: HappeningKind, events: Ga
         const s = from[randInt(state, from.length)] as Settler;
         pool.splice(pool.indexOf(s), 1);
         s.sick = COLD_LENGTH;
-        remember(s, 'A attrapé un gros rhume');
+        remember(state, s, 'A attrapé un gros rhume');
         say(s, 'Atchoum !', 3);
         names.push(s.name);
       }
@@ -396,6 +397,7 @@ function dawn(state: GameState, before: ReturnType<typeof seasonOf>, events: Gam
     events.push({ type: 'season', season });
   }
   promoteElders(state);
+  dawnDaily(state);
   dawnDoom(state, events);
   const leaving = passingCandidate(state);
   if (leaving && rand(state) < PASSING_CHANCE) passOn(state, leaving, events);

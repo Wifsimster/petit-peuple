@@ -251,6 +251,8 @@ export interface SimOptions {
   minutes: number;
   /** Stops this many minutes after writing, when given. */
   afterWriting?: number;
+  /** Looks at the world once a simulated second, for whoever wants to read more than the report. */
+  watch?: (state: GameState, second: number, events: readonly GameEvent[]) => void;
 }
 
 export function simulate(profile: ProfileId, seed: number, options: SimOptions): RunStats {
@@ -330,6 +332,7 @@ export function simulate(profile: ProfileId, seed: number, options: SimOptions):
   let insN = 0;
   let stop = options.minutes * 60;
   const total = options.minutes * 60;
+  const seen: GameEvent[] = [];
   for (let second = 0; second < total && second < stop; second++) {
     b10 = Math.floor(second / 600);
     player(state, hands, second);
@@ -340,6 +343,7 @@ export function simulate(profile: ProfileId, seed: number, options: SimOptions):
       // What the cap swallows is not earned.
       stats.inspiration.earned += Math.max(0, Math.min(rate * DT, state.inspiration - before));
       if (events.length) {
+        if (options.watch) seen.push(...events);
         for (const e of events) {
           if (e.type === 'learn') {
             const minute = state.time / 60;
@@ -358,6 +362,8 @@ export function simulate(profile: ProfileId, seed: number, options: SimOptions):
         events.length = 0;
       }
     }
+    options.watch?.(state, second, seen);
+    seen.length = 0;
     // In the real game whoever thinks for them answers at once (src/main.ts); here the game's own list does.
     if (needsDirection(state)) proposeFallback(state);
     // ---- once a second: what the report reads

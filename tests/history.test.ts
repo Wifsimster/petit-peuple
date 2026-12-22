@@ -43,7 +43,7 @@ import { needMet } from '../src/sim/ranks';
 import { HAMLET_RADIUS, localDaughter } from '../src/sim/realm';
 import { deserialize, serialize } from '../src/sim/save';
 import { DAY_LENGTH, SEASON_LENGTH } from '../src/sim/seasons';
-import { ADULT_AGE, KNOWLEDGE_PER_UNDERTAKING, addIdeas, createGame, inventionCount, namePeople, proposeFallback, proposeQuest, step, stockCap, undertakingPrice } from '../src/sim/sim';
+import { ADULT_AGE, KNOWLEDGE_PER_UNDERTAKING, MASTERY_PRICE, UNDERTAKING_STEP, addIdeas, createGame, inventionCount, namePeople, proposeFallback, proposeQuest, step, stockCap, undertakingPrice } from '../src/sim/sim';
 import type { Direction, GameEvent, GameState, Settler, Speciality } from '../src/sim/types';
 
 /** Coarse steps, like the catch-up after an absence: these tests are about rules, not about smooth walking. */
@@ -53,7 +53,7 @@ function play(state: GameState, seconds: number, events: GameEvent[] = []): Game
 }
 
 /** A people who write, with a full store: `n` grown-ups in good health, on the first morning of spring. */
-function town(n = 24, seed = 11): GameState {
+function town(n = 30, seed = 11): GameState {
   const state = createGame(seed);
   state.known.push(...SKILL_IDS);
   const model = state.settlers[0] as Settler;
@@ -164,11 +164,12 @@ describe('buildings of their own', () => {
     conclude(state, TOWER);
     expect(proposeQuest(state, { ...TOWER, name: 'tour du guet', kind: 'custom' })).toBe(false);
     // What they know carries their first undertakings: the price only climbs beyond one for three pieces of knowledge.
-    expect(undertakingPrice(state)).toBe(350);
+    const top = 350 * MASTERY_PRICE;
+    expect(undertakingPrice(state)).toBe(top);
     for (let i = 0; i < 12; i++) state.inventions.push({ name: `Trouvaille ${i}`, desc: 'x', effect: 'mood', by: 'llm' });
     expect(proposeQuest(state, { name: 'Cerf-volant', desc: 'Il porte les messages.', effect: 'carry', by: 'llm' })).toBe(true);
-    expect(state.quest!.cost).toBe(Math.round(350 * 1.2 ** (historyWeight(state) - SKILL_IDS.length / KNOWLEDGE_PER_UNDERTAKING)));
-    expect(state.quest!.cost).toBeGreaterThan(350);
+    expect(state.quest!.cost).toBe(Math.round(top * UNDERTAKING_STEP ** (historyWeight(state) - SKILL_IDS.length / KNOWLEDGE_PER_UNDERTAKING)));
+    expect(state.quest!.cost).toBeGreaterThan(top);
     // Each building standing makes the next one dearer, within what the stores can hold.
     const before = monumentCost(state, 'hall');
     state.buildings.push({ id: state.nextId++, kind: 'monument', x: 1, y: 1, progress: 1, fuel: 0, growth: 0, monument: { ...state.works[0]! } });

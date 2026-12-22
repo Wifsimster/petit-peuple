@@ -1,7 +1,7 @@
 import { SKILLS, type SkillId } from './catalog';
 import { runRecord, type RunRecord } from './run';
 import { chronicle } from './history';
-import { childrenOf, parentsOf, partnerOf, remember, siblingsOf } from './people';
+import { childrenOf, milestone, parentsOf, partnerOf, remember, siblingsOf } from './people';
 import { DAY_LENGTH, SEASONS, seasonOf } from './seasons';
 import { ADULT_AGE, averageMood, dayNumber, knows, litFire, pushChat, pushLog } from './sim';
 import type { Building, GameEvent, GameState, Prayer, Settler } from './types';
@@ -103,21 +103,22 @@ export const PROTECT: Record<DeathCause, readonly SkillId[]> = {
 
 /** Nothing kills before this: they have only just opened their eyes. */
 export const GRACE = 2 * DAY_LENGTH;
-/** Health lost per second with an empty stomach: about two days. */
-const STARVING = 0.3;
-const FREEZING = 0.1;
+/** Health lost per second with an empty stomach: gone in about two days. */
+const STARVING = 54 / DAY_LENGTH;
+const FREEZING = 18 / DAY_LENGTH;
 /** In a killing winter, a night outside is a third of a life. */
-const DEEP_FREEZING = 0.5;
-const PLAGUE = 0.2;
-const HEALING = 0.08;
+const DEEP_FREEZING = 90 / DAY_LENGTH;
+const PLAGUE = 36 / DAY_LENGTH;
+const HEALING = 14 / DAY_LENGTH;
 /** Children and elders are worn down faster. */
 const FRAIL = 1.4;
 /** A people that loses half of what it was has collapsed. */
 const COLLAPSE_FROM = 8;
 /** How long a last survivor holds on alone. */
 const ALONE = 3 * DAY_LENGTH;
-const FIRST_CALAMITY = 8 * DAY_LENGTH;
-const CALAMITY_GAP: readonly [number, number] = [6 * DAY_LENGTH, 14 * DAY_LENGTH];
+const FIRST_CALAMITY = 10 * DAY_LENGTH;
+/** Rarer than births: each face lost here had a name, and takes a long time to be followed by another. */
+const CALAMITY_GAP: readonly [number, number] = [10 * DAY_LENGTH, 20 * DAY_LENGTH];
 /** A town is harder to empty than a village: the unseen crowd loses this much of what the faces lose. */
 const CROWD_SHARE = 0.3;
 const MAX_NEWS = 30;
@@ -214,7 +215,7 @@ export function perish(state: GameState, s: Settler, cause: DeathCause, events: 
   state.doom.toll[cause] = (state.doom.toll[cause] ?? 0) + 1;
   for (const o of state.settlers) {
     o.mood = Math.max(0, o.mood - (family.has(o) ? 20 : 8));
-    if (family.has(o)) remember(o, `${s.name} ${CAUSES[cause].died}`);
+    if (family.has(o)) milestone(state, o, `${s.name} ${CAUSES[cause].died}`);
   }
   const text = `💀 ${s.name} ${CAUSES[cause].died}.`;
   pushLog(state, 'story', text);
@@ -363,7 +364,7 @@ export const CALAMITIES: Record<CalamityKind, CalamityDef> = {
       for (let i = 0; i < count; i++) {
         const s = pool.splice(randInt(state, pool.length), 1)[0] as Settler;
         s.sick = 3 * DAY_LENGTH;
-        remember(s, 'A été frappé par la grande fièvre');
+        remember(state, s, 'A été frappé par la grande fièvre');
       }
       return `Une fièvre mauvaise passe de bouche en bouche : ${count} malades, et ce n’est pas un rhume.${lostLine(0, thin(state, 0.2))}`;
     },

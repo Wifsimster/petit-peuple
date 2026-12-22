@@ -9,9 +9,16 @@ import type { GameState, HappeningKind, SeasonId } from './types';
  * anyone away, and every number here is bounded.
  */
 
-export const DAY_LENGTH = 180;
+/** Six minutes: long enough to see a morning's work, a shared meal, an afternoon of one's own and an evening by the fire. */
+export const DAY_LENGTH = 360;
+/** The hours of a day, as shares of it: when they eat together at noon, when the day's work is done, when supper is ready… */
+export const MIDDAY = [0.35, 0.43] as const;
+export const DUSK = 0.6;
+export const SUPPER = 0.65;
 export const NIGHT_START = 0.72;
-/** Three days a season: a year lasts 36 minutes, long enough to prepare for winter, short enough to see it come back. */
+/** … and when the evening by the fire is over. */
+export const BEDTIME = 0.86;
+/** Three days a season: a year lasts 72 minutes, long enough to prepare for winter, short enough to see it come back. */
 export const SEASON_DAYS = 3;
 export const SEASON_LENGTH = SEASON_DAYS * DAY_LENGTH;
 export const YEAR_LENGTH = 4 * SEASON_LENGTH;

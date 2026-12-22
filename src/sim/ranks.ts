@@ -10,7 +10,7 @@ import type { GameEvent, GameState, MonumentShape, Prayer, SeasonId, Settler } f
  * population of the home settlement.
  *
  * The settlers on screen are a sample that stands for everyone. While the
- * place is small they are everyone; once the people write, a crowd nobody
+ * place is small they are everyone; once there are too many faces to know, a crowd nobody
  * sees (`state.crowd`) grows beside them, as fast as the visible village
  * does well, and stops at the threshold of the next rank until what that rank
  * asks for exists. Nothing here ever takes anyone away: the crowd only grows,
@@ -59,7 +59,7 @@ export const RANKS: readonly RankDef[] = [
     emoji: '⛺',
     pop: 0,
     needs: [],
-    rate: 1.7,
+    rate: 0.35,
     when: 'Chasseurs-cueilleurs, hier comme aujourd’hui',
     fact: 'Les chasseurs-cueilleurs vivent en petites bandes. Sur 32 sociétés étudiées (plus de 5 000 personnes), une bande réunit en moyenne 28 adultes, souvent sans lien de parenté proche.',
     sources: [{ label: 'Hill et al., Science 2011 (fiche CARTA, UC San Diego)', url: 'https://carta.anthropogeny.org/node/311043' }],
@@ -71,7 +71,7 @@ export const RANKS: readonly RankDef[] = [
     emoji: '🔥',
     pop: 6,
     needs: [{ skill: 'fire' }],
-    rate: 1.7,
+    rate: 0.35,
     when: 'Paléolithique',
     fact: 'On dit souvent qu’un humain ne peut entretenir qu’environ 150 relations stables : le « nombre de Dunbar ». L’idée est débattue : une réanalyse de 2021 trouve des moyennes de 16 à 109 selon la méthode, avec des marges d’erreur immenses.',
     sources: [{ label: 'Lindenfors, Wartel & Lind, Biology Letters 2021', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8103230/' }],
@@ -83,7 +83,7 @@ export const RANKS: readonly RankDef[] = [
     emoji: '🛖',
     pop: 10,
     needs: [{ skill: 'shelter' }],
-    rate: 1.7,
+    rate: 0.35,
     when: 'Natoufien, Levant, il y a 14 000 à 12 000 ans',
     fact: 'Avant même l’agriculture, des Natoufiens se fixent dans des hameaux de maisons rondes, comme à Eynan (Aïn Mallaha) : peut-être 50 à 80 personnes, sédentaires au moins une partie de l’année.',
     sources: [{ label: 'Bar-Yosef, Current Anthropology 1986 (Harvard DASH)', url: 'http://nrs.harvard.edu/urn-3:HUL.InstRepos:12211567' }],
@@ -95,7 +95,7 @@ export const RANKS: readonly RankDef[] = [
     emoji: '🏡',
     pop: 16,
     needs: [{ skill: 'farming' }, { skill: 'storage' }, { skill: 'masonry' }],
-    rate: 1.7,
+    rate: 0.35,
     when: 'Néolithique, Anatolie, vers 7000 av. J.-C.',
     fact: 'Çatalhöyük, grand village néolithique d’Anatolie, a longtemps été estimé à plusieurs milliers d’habitants (2 800 à 10 000) ; une étude de 2024 n’en compte que 600 à 800 à son apogée. Le débat reste ouvert.',
     sources: [{ label: 'Archaeology Magazine (Archaeological Institute of America), 2024', url: 'https://archaeology.org/news/2024/05/21/240522-turkey-catalhoeyuek-population/' }],
@@ -107,7 +107,7 @@ export const RANKS: readonly RankDef[] = [
     emoji: '🧺',
     pop: 150,
     needs: [{ shape: 'market' }],
-    rate: 1.15,
+    rate: 0.25,
     when: 'Tell Brak, Syrie, fin du Ve millénaire av. J.-C.',
     fact: 'À Tell Brak, l’agglomération couvre au moins 50 hectares dès la fin du Ve millénaire av. J.-C., avec ateliers, grands bâtiments et sceaux pour gérer les échanges : on y estime 5 500 à 8 250 habitants.',
     sources: [
@@ -122,7 +122,7 @@ export const RANKS: readonly RankDef[] = [
     emoji: '🏘️',
     pop: 2500,
     needs: [{ shape: 'well' }, { daughters: 2 }],
-    rate: 0.45,
+    rate: 0.12,
     when: 'Jéricho, vers 8000 av. J.-C.',
     fact: 'Vers 8000 av. J.-C., Jéricho s’entoure d’un mur de 3,6 m de haut et dresse une tour de pierre de 8,2 m, avec un escalier de 22 marches. Rempart contre des ennemis ou digue contre les crues ? Les archéologues en débattent encore.',
     sources: [{ label: 'Bar-Yosef, Current Anthropology 1986 (Harvard DASH)', url: 'http://nrs.harvard.edu/urn-3:HUL.InstRepos:12211567' }],
@@ -134,7 +134,7 @@ export const RANKS: readonly RankDef[] = [
     emoji: '🏛️',
     pop: 40_000,
     needs: [{ shape: 'hall' }, { daughters: 4, ofRank: 1, rank: 4 }],
-    rate: 0.26,
+    rate: 0.07,
     when: 'Uruk, Mésopotamie, fin du IVe millénaire av. J.-C.',
     fact: 'À la fin du IVe millénaire av. J.-C., Uruk couvre environ 250 hectares, quand la plus grande de ses voisines n’en fait qu’une quinzaine. On lui prête quelque 50 000 habitants : c’est souvent « la première ville » de l’histoire.',
     sources: [
@@ -149,7 +149,7 @@ export const RANKS: readonly RankDef[] = [
     emoji: '🌆',
     pop: 1_000_000,
     needs: [{ shape: 'library' }, { daughters: 7, ofRank: 2, rank: 5 }],
-    rate: 0.14,
+    rate: 0.04,
     when: 'Rome, Ier–IIe siècle ; Chang’an, VIIIe siècle',
     fact: '« Métropole » vient du grec : la « cité-mère », celle dont partent les colons. Rome impériale est souvent créditée d’un million d’habitants, mais un calcul par densité en trouve 450 000 ; Chang’an, sous les Tang, en comptait environ un million.',
     sources: [
@@ -165,7 +165,7 @@ export const RANKS: readonly RankDef[] = [
     emoji: '🌃',
     pop: 20_000_000,
     needs: [{ daughters: 10, ofRank: 3, rank: 6 }],
-    rate: 0.05,
+    rate: 0.015,
     when: 'Côte nord-est des États-Unis, 1961',
     fact: 'En 1961, le géographe Jean Gottmann nomme « Megalopolis » le ruban de villes soudées du New Hampshire à la Virginie : 37 millions d’habitants en 1960. Le mot reprend le nom d’une cité grecque d’Arcadie fondée vers 371–368 av. J.-C.',
     sources: [
@@ -294,9 +294,12 @@ export function growthQuality(state: GameState): number {
   return Math.max(0.05, Math.min(1.8, q));
 }
 
+/** As long as they are fewer than this, everyone who lives here has a face and a name: nobody is part of a crowd. */
+export const KNOWN_FACES = 34;
+
 /** People the unseen crowd gains in one second, right now. Never negative. */
 export function crowdGrowth(state: GameState): number {
-  if (state.rank < VILLAGE) return 0;
+  if (state.rank < VILLAGE || (state.crowd <= 0 && state.settlers.length < KNOWN_FACES)) return 0;
   const pop = population(state);
   const room = popCap(state) - pop;
   if (room <= 0) return 0;
@@ -312,7 +315,7 @@ export function deservedRank(state: GameState): number {
 }
 
 /** How long a rank waits (seconds) for a building nobody proposed before the council simply decides to build it. */
-export const COUNCIL_WAIT = 240;
+export const COUNCIL_WAIT = 480;
 
 function promote(state: GameState, events: GameEvent[]): void {
   const former = rankDef(state.rank);

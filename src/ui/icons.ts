@@ -198,15 +198,17 @@ const faces = new Map<string, string | null>();
 /** Address of a settler's portrait, as they look today: older, with the hat of their trade, or under the weather. */
 export function portraitOf(s: Pick<Settler, 'id' | 'look' | 'age' | 'elder' | 'craft' | 'mood' | 'sick'>): string | null {
   const child = s.age < ADULT_AGE;
+  // A child is drawn again as they grow, a few times and no more.
+  const grown = child ? Math.round((s.age / ADULT_AGE) * 3) / 3 : 1;
   const sad = s.mood < 35;
   const sick = s.sick > 0;
   const hat = !child && s.craft ? (HATS[s.craft] ?? null) : null;
-  const key = [s.id, s.look.skin % SKIN.length, s.look.hair % HAIR.length, s.look.tunic % TUNIC.length, child, s.elder, hat, sad, sick].join();
+  const key = [s.id, s.look.skin % SKIN.length, s.look.hair % HAIR.length, s.look.tunic % TUNIC.length, child, grown, s.elder, hat, sad, sick].join();
   let url = faces.get(key);
   if (url === undefined) {
     try {
       const studio = Studio.shared;
-      const who = someone(s.id, s.look.skin, s.look.hair, s.look.tunic, { child, elder: s.elder, hat, sad, sick, scarf: sick });
+      const who = someone(s.id, s.look.skin, s.look.hair, s.look.tunic, { child, grown, elder: s.elder, hat, sad, sick, scarf: sick });
       url = Studio.address(studio.shoot((shelf) => pose(shelf, [who]), { yaw: 0.38, pitch: 0.1, above: 0.4, width: 192, fill: 0.98 }));
     } catch {
       url = null;

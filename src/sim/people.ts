@@ -1,3 +1,4 @@
+import { parseThings } from './things';
 import type { DreamId, GameState, GatherSource, ResourceKind, Settler, TraitId, WorkKind } from './types';
 
 /**
@@ -186,10 +187,10 @@ export function dreamCameTrue(state: GameState, s: Settler): boolean {
 }
 
 /** The day a dream comes true: a memory for life and a lighter heart. Returns false when it already had. */
-export function fulfil(s: Settler): boolean {
+export function fulfil(state: { time: number }, s: Settler): boolean {
   if (s.fulfilled) return false;
   s.fulfilled = true;
-  remember(s, DREAMS[s.dream].memory);
+  milestone(state, s, DREAMS[s.dream].memory);
   s.mood = Math.min(100, s.mood + 8);
   return true;
 }
@@ -238,12 +239,13 @@ export function workFactor(s: Settler, kind: WorkKind): number {
 
 /**
  * Counts a piece of finished work, and lets a craft emerge from the counts.
+ * One is known for what the `others` are not: a place already taken takes longer to earn.
  * Returns true when the settler has just taken up a (new) craft.
  */
-export function countWork(s: Settler, kind: Exclude<WorkKind, 'shrine'>, amount = 1): boolean {
+export function countWork(s: Settler, kind: Exclude<WorkKind, 'shrine'>, amount = 1, others: readonly Settler[] = []): boolean {
   s.work[kind] += amount;
   // The voice of the sanctuary is not lost by carrying wood.
-  if (s.craft === 'shrine' || s.craft === kind || s.work[kind] < CRAFT_AFTER) return false;
+  if (s.craft === 'shrine' || s.craft === kind || s.work[kind] < CRAFT_AFTER * (1 + others.reduce((n, o) => n + (o !== s && o.craft === kind ? 1 : 0), 0))) return false;
   if (s.craft && s.work[kind] < s.work[s.craft] * CRAFT_SWITCH) return false;
   s.craft = kind;
   return true;
@@ -315,7 +317,9 @@ export function of(name: string): string {
 
 // ------------------------------------------------------------------ memory
 
-export const MEMORY_SIZE = 5;
+export const MEMORY_SIZE = 6;
+/** Lines of a notebook: enough for a whole life, told by what mattered. */
+export const DIARY_SIZE = 40;
 const MEMORY_LENGTH = 90;
 
 /**
@@ -324,7 +328,7 @@ const MEMORY_LENGTH = 90;
  * and the prompt of the LLM that speaks for them. The oldest memories fade;
  * something remembered again simply becomes the freshest.
  */
-export function remember(s: Settler, text: string): void {
+export function remember(state: { time: number }, s: Settler, text: string): void {
   let line = text.trim().replace(/\s+/g, ' ');
   if (!line) return;
   if (line.length > MEMORY_LENGTH) line = `${line.slice(0, MEMORY_LENGTH - 1).trimEnd()}…`;
@@ -332,6 +336,19 @@ export function remember(s: Settler, text: string): void {
   if (at >= 0) s.memory.splice(at, 1);
   s.memory.push(line);
   if (s.memory.length > MEMORY_SIZE) s.memory.splice(0, s.memory.length - MEMORY_SIZE);
+  // Their notebook keeps it with its date; the same line again and again says nothing new.
+  const same = s.diary.findIndex((m, i) => i >= s.diary.length - 4 && m.text === line);
+  if (same >= 0) s.diary.splice(same, 1);
+  s.diary.push({ time: state.time, text: line });
+  // Ordinary days fade first; the great ones stay as long as there is room for anything.
+  while (s.diary.length > DIARY_SIZE) s.diary.splice(Math.max(0, s.diary.findIndex((m) => !m.big)), 1);
+}
+
+/** One of the great days of a life: remembered like the rest, and kept in the notebook for good. */
+export function milestone(state: { time: number }, s: Settler, text: string): void {
+  remember(state, s, text);
+  const page = s.diary[s.diary.length - 1];
+  if (page) page.big = true;
 }
 
 /** The creator's words, short enough to be remembered. */
@@ -360,6 +377,8 @@ export function backfillSettler(s: Settler, seed = 0): void {
   if (s.craft === undefined || (s.craft !== null && !(s.craft in CRAFTS))) s.craft = null;
   if (!Array.isArray(s.parents) || s.parents.length !== 2) s.parents = null;
   if (typeof s.partner !== 'number') s.partner = null;
+  s.diary = Array.isArray(s.diary) ? s.diary.filter((m) => m && typeof m.text === 'string' && Number.isFinite(m.time)).slice(-DIARY_SIZE) : [];
+  s.things = parseThings(s.things);
   s.memory = Array.isArray(s.memory) ? s.memory.filter((m) => typeof m === 'string').slice(-MEMORY_SIZE) : [];
   if (!Number.isFinite(s.sick) || s.sick < 0) s.sick = 0;
   // Hair does not turn white on loading: the village names its elders itself, at the next dawn.

@@ -217,6 +217,13 @@ const hud = new Hud({
   // From the world map: the creator's hand over the pioneers. The realm says in the journal what came of it.
   steer: (kind) => sound.ui(steer(state, kind, true) ? 'click' : 'deny'),
   bless: () => sound.ui(bless(state, events).ok ? 'click' : 'deny'),
+  look: (id) => {
+    const settler = state.settlers.find((s) => s.id === id);
+    if (!settler) return;
+    sound.ui('open');
+    renderer.centerOn(settler.x, settler.y);
+    hud.showPerson(id);
+  },
   viewSettlement: (id) => {
     const settlement = state.realm.settlements.find((d) => d.id === id);
     if (!settlement) return;

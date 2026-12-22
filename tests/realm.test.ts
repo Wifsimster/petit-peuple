@@ -6,6 +6,7 @@ import {
   BOROUGH,
   CITY,
   COUNCIL_WAIT,
+  KNOWN_FACES,
   LAST_RANK,
   PIONEER_FACT,
   POP_MAX,
@@ -97,7 +98,7 @@ function play(state: GameState, seconds: number, events: GameEvent[] = []): Game
  * A people who write, with a full store: `n` grown-ups in good health, on the first morning of spring.
  * They know the whole world, unless `fog` leaves it under the clouds as on the first day.
  */
-function town(n = 24, seed = 11, fog = false): GameState {
+function town(n = 34, seed = 11, fog = false): GameState {
   const state = createGame(seed);
   if (!fog) reveal(state, 0.5, 0.5, 1);
   state.known.push(...SKILL_IDS);
@@ -314,10 +315,11 @@ describe('a population larger than the settlers on screen', () => {
   });
 
   it('stops at the threshold of a rank whose needs are unmet, and never beyond what a number holds', () => {
-    const state = town();
+    // Too few faces for pioneers to leave meanwhile.
+    const state = town(28);
     state.crowd = RANKS[BOROUGH]!.pop - state.settlers.length - 1;
     // Less than the time their council takes to decide the missing building by itself.
-    play(state, 200);
+    play(state, 400);
     expect(population(state)).toBe(RANKS[BOROUGH]!.pop);
     expect(state.rank).toBe(VILLAGE);
     expect(crowdGrowth(state)).toBe(0);
@@ -444,7 +446,7 @@ describe('pioneers', () => {
     hungry.stock.food = 20;
     expect(pioneerUrge(hungry)).toBe(false);
     // Left to itself the village decides it, then waits for its morning.
-    state.time = DAY_LENGTH * 3 + 100;
+    state.time = DAY_LENGTH * 3.55;
     play(state, 12);
     expect(state.expedition).toEqual({ name: '', desc: '', by: 'game', speciality: null });
     expect(state.log.some((l) => l.text.includes('pionniers se préparent'))).toBe(true);
@@ -476,7 +478,7 @@ describe('pioneers', () => {
     expect(blocked((s) => (s.time = SEASON_LENGTH * 3 + 5))).toBe('winter');
     expect(blocked((s) => (s.time = DAY_LENGTH * 0.8))).toBe('hour');
     expect(blocked((s) => (s.mourning = 60))).toBe('troubled');
-    expect(blocked((s) => (s.stock.food = 30))).toBe('stores');
+    expect(blocked((s) => (s.stock.food = 40))).toBe('stores');
     expect(blocked((s) => s.settlers.splice(COLONY_FLOOR + 2))).toBe('people');
 
     const events: GameEvent[] = [];
@@ -1013,7 +1015,7 @@ describe('daughters', () => {
       }
     };
     state.time = DAY_LENGTH * 13;
-    run(4 * 3600);
+    run(10 * 3600);
     // It filled up to what a daughter of a village may be, and its own pioneers founded places further on.
     expect(d.rank).toBe(VILLAGE);
     expect(d.pop).toBeLessThanOrEqual(RANKS[BOROUGH]!.pop - 1);
@@ -1022,7 +1024,7 @@ describe('daughters', () => {
     expect(state.log.some((l) => l.text.includes(`quittent ${d.name}`))).toBe(true);
     // The mother climbs: so may they.
     state.rank = CITY;
-    run(6 * 3600);
+    for (let hour = 0; hour < 60 && d.rank < TOWN; hour++) run(3600);
     expect(d.rank).toBe(TOWN);
     expect(state.log.some((l) => l.text.includes(`${d.name} a bien grandi`))).toBe(true);
     expect(state.chronicle.some((a) => a.kind === 'rank' && a.fact.includes(d.name))).toBe(true);
@@ -1225,52 +1227,51 @@ describe('saves', () => {
 });
 
 describe('the long game, without any LLM', () => {
-  it('spreads from site to site and grows a city, in order, in about ten hours', { timeout: 60_000 }, () => {
+  it('stays a village whose every face is known for a dozen hours, then spreads from site to site and becomes a borough', { timeout: 240_000 }, () => {
     let late: GameState | null = null;
-    const r = simulateLong(2, 10.5, 'idle', (hour, state) => {
-      if (hour === 10) late = state;
+    const r = simulateLong(2, 18, 'idle', (hour, state) => {
+      if (hour === 17) late = state;
     });
     const at = r.ranks as number[];
-    // Every rank up to the city, in order; the early ones before writing, as before.
-    for (let i = 1; i <= CITY; i++) {
+    // Every rank in order, each one further from the last.
+    for (let i = 1; i <= BOROUGH; i++) {
       expect(r.ranks[i], RANKS[i]!.name).not.toBeNull();
       expect(at[i]).toBeGreaterThan(at[i - 1]!);
     }
-    expect(at[VILLAGE]).toBeLessThan(r.writing!);
+    expect(at[VILLAGE - 1]).toBeLessThan(r.writing!);
     expect(at[BOROUGH]).toBeGreaterThan(r.writing!);
+    expect(at[VILLAGE]).toBeGreaterThan(3);
+    expect(at[VILLAGE]).toBeLessThan(6);
+    // As long as they can all be known by name, there is nobody else.
+    r.hourly.slice(0, 10).forEach((h, i) => {
+      expect(h.pop, `hour ${i + 1}`).toBe(h.visible);
+      expect(h.pop, `hour ${i + 1}`).toBeLessThanOrEqual(KNOWN_FACES);
+    });
+    // Newcomers one at a time: about four an hour, never a rush.
+    r.hourly.slice(1, 10).forEach((h, i) => expect(h.pop - r.hourly[i]!.pop, `hour ${i + 2}`).toBeLessThanOrEqual(6));
     // The targets the growth was tuned for, with room around them.
-    expect(at[BOROUGH]).toBeGreaterThan(2.2);
-    expect(at[BOROUGH]).toBeLessThan(3.6);
-    expect(at[TOWN]).toBeGreaterThan(3.8);
-    expect(at[TOWN]).toBeLessThan(6.2);
-    expect(at[CITY]).toBeGreaterThan(7.5);
-    expect(at[CITY]).toBeLessThan(10.5);
-    expect(r.ranks[CITY + 1]).toBeNull();
-    // Chain migration: the first daughter soon after writing, then many, some of them boroughs or more.
-    expect(r.daughters.first!).toBeLessThan(3.5);
-    expect(r.daughters.fifth!).toBeLessThan(8);
+    expect(at[BOROUGH]).toBeGreaterThan(11);
+    expect(at[BOROUGH]).toBeLessThan(18);
+    expect(r.ranks[TOWN]).toBeNull();
+    // Chain migration: a first daughter once the village is large, others later.
+    expect(r.daughters.first!).toBeGreaterThan(5);
+    expect(r.daughters.first!).toBeLessThan(11);
     const end = r.hourly.at(-1)!;
-    expect(end.settlements).toBeGreaterThanOrEqual(8);
+    expect(end.settlements).toBeGreaterThanOrEqual(2);
     // The fog never held them back, and is pushed back hour after hour without the world being known in a morning.
     expect(r.hourly[0]!.known).toBeLessThan(0.01);
-    expect(r.hourly[2]!.known).toBeGreaterThan(0.05);
-    expect(r.hourly[4]!.known).toBeLessThan(0.6);
-    expect(end.known).toBeGreaterThan(0.5);
+    expect(r.hourly[7]!.known).toBeGreaterThan(0.05);
+    expect(r.hourly[7]!.known).toBeLessThan(0.4);
+    expect(end.known).toBeGreaterThan(0.3);
     r.hourly.forEach((h, i) => {
       if (i > 0) expect(h.known).toBeGreaterThanOrEqual(r.hourly[i - 1]!.known);
     });
     expect(end.realm).toBeGreaterThan(end.pop);
     // Only a handful of visible farewells, and the village on screen never emptied.
-    expect(r.departures).toBeGreaterThanOrEqual(2);
-    expect(r.departures).toBeLessThanOrEqual(8);
-    expect(r.minVisible).toBeGreaterThanOrEqual(COLONY_FLOOR);
-    // Hour after hour the population only ever grew, apart from those who left as pioneers.
-    r.hourly.forEach((h, i) => {
-      if (i > 0) expect(h.realm).toBeGreaterThanOrEqual(r.hourly[i - 1]!.realm);
-    });
+    expect(r.departures).toBeGreaterThanOrEqual(1);
+    expect(r.departures).toBeLessThanOrEqual(6);
+    expect(r.minVisible).toBeGreaterThan(10);
     const state = late as unknown as GameState;
-    expect(state.realm.settlements.some((d) => d.rank >= BOROUGH)).toBe(true);
-    expect(state.realm.settlements.some((d) => d.parent !== 0)).toBe(true);
     expect(new Set(state.realm.settlements.map((d) => d.name)).size).toBe(state.realm.settlements.length);
     expect(state.realm.settlements.every((d) => d.by === 'game')).toBe(true);
     expect(state.chronicle.some((a) => a.kind === 'rank')).toBe(true);

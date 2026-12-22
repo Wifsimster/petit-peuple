@@ -502,7 +502,7 @@ describe('the portrait of the settler who speaks', () => {
     b.partner = a.id;
     state.settlers.push({ ...a, id: 900, name: 'Petit Un', age: 0, parents: [a.id, b.id], partner: null, craft: null, memory: [] });
     state.settlers.push({ ...a, id: 901, name: 'Petit Deux', age: 0, parents: [a.id, b.id], partner: null, craft: null, memory: [] });
-    remember(a, 'Un câlin du créateur');
+    remember(state, a, 'Un câlin du créateur');
     const full = portrait(state, a);
     expect(full).toContain(CRAFTS.wood.title.toLowerCase());
     expect(full).toContain(`en couple avec ${b.name}`);
@@ -731,7 +731,7 @@ describe('a local server', () => {
     const state = createGame(6);
     const [a, b] = state.settlers as [(typeof state.settlers)[number], (typeof state.settlers)[number]];
     a.craft = 'stone';
-    remember(a, 'Le créateur lui a dit : « Je veille sur vous »');
+    remember(state, a, 'Le créateur lui a dit : « Je veille sur vous »');
     const sent = (): { system: string; user: string } => ({ system: lastBody().messages![0]!.content, user: lastBody().messages![1]!.content });
     const expectPortrait = (who: typeof a): void => {
       expect(sent().user).toContain(portrait(state, who));
@@ -775,7 +775,7 @@ describe('a local server', () => {
     const mind = await connected();
     const state = village(5);
     const four = state.settlers.slice(0, 4);
-    remember(four[2]!, 'A vu la mer pour la première fois');
+    remember(state, four[2]!, 'A vu la mer pour la première fois');
     answer = `Voici :\n\`\`\`json\n${JSON.stringify(four.map((s, i) => ({ id: s.id, dit: `Réplique numéro ${i}.` })))}\n\`\`\``;
     const before = bodies.length;
     const spent = mind.book.today.fake?.requests ?? 0;

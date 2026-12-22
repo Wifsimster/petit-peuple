@@ -48,6 +48,12 @@ export function newsOf(state: GameState, events: readonly GameEvent[]): News[] {
             ? ['💡', 'Leur propre invention']
             : ['🎒', 'Des pionniers se préparent à le fonder'];
       out.push({ emoji, title: e.name, text: `${said}${made ? ` : ${EFFECT_LABELS[made.effect]}` : ''}.`, tone: 'find', weight: 1, ...(made ? { opens: { topic: e.name } } : {}) });
+    } else if (e.type === 'birth') {
+      out.push({ emoji: '👶', title: `${e.name} est né·e`, text: 'Ce soir, on danse autour du feu.', tone: 'joy', weight: 3 });
+    } else if (e.type === 'arrival') {
+      out.push({ emoji: '👋', title: `${e.name} arrive par la mer`, text: 'Quelqu’un a vu la fumée de loin, et demande à rester.', tone: 'joy', weight: 3 });
+    } else if (e.type === 'union') {
+      out.push({ emoji: '❤', title: e.names.join(' et '), text: 'Ils ne font plus qu’un foyer.', tone: 'joy', weight: 4 });
     } else if (e.type === 'rank') {
       const rank = rankDef(e.rank);
       out.push({ emoji: rank.emoji, title: `${capital(rank.a)} !`, text: `${state.people?.name ?? 'Ton village'} compte ${formatPop(population(state))} habitants.`, tone: 'joy', weight: 5 });

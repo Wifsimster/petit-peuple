@@ -2,6 +2,7 @@ import type { AxisId } from './axes';
 import type { EffectKind, SkillId, ToolId } from './catalog';
 import type { Civ } from './civ';
 import type { CalamityKind, DeathCause, Doom } from './doom';
+import type { Mood } from './talk';
 
 export type Terrain = 'grass' | 'sand' | 'water';
 export type ResourceKind = 'food' | 'wood' | 'stone';
@@ -40,6 +41,8 @@ export interface Building {
   fuel: number;
   /** Farm only: 0..1, harvestable at 1. */
   growth: number;
+  /** Farm only: how many armfuls are still to be brought back from a ripe field. */
+  sheaves?: number;
   /** True while it is being put back up after a storm: the work is a repair, not a new building. */
   damaged?: boolean;
   /**
@@ -67,7 +70,94 @@ export type Task =
     }
   | { kind: 'build'; buildingId: number; phase: 'go' | 'work' }
   | { kind: 'eat'; phase: 'go' | 'eat'; timer: number }
-  | { kind: 'sleep'; phase: 'go' | 'sleep' };
+  | { kind: 'sleep'; phase: 'go' | 'sleep' }
+  /** Everything that is not needed to survive: see `daily.ts`. */
+  | {
+      kind: 'life';
+      act: Act;
+      phase: 'go' | 'do';
+      /** Seconds left once they are at it. */
+      timer: number;
+      /** What they are turned towards: a person, a tree, the sea. */
+      x: number;
+      y: number;
+      /** Id of whoever they are with, or making something for. */
+      other?: number;
+      /** Craft and gift only: what is in their hands. */
+      thing?: ThingId;
+      /** Tend only: which of the small tasks of the day. */
+      chore?: ChoreId;
+      /** Chat and walk only: what kind of conversation it is, and what a quarrel was about. */
+      mood?: Mood;
+      about?: string;
+      /** They already looked for the other one a second time. */
+      tried?: boolean;
+    };
+
+/** What they do with their own time. */
+export type Act = 'chat' | 'study' | 'craft' | 'gift' | 'care' | 'walk' | 'visit' | 'muse' | 'play' | 'watch' | 'vigil' | 'tend';
+
+/** The small tasks of a village where nothing presses (see `chores.ts`). */
+export type ChoreId = 'water' | 'sweep' | 'herbs' | 'embers' | 'bark' | 'flakes' | 'roof' | 'drying' | 'lines' | 'hides' | 'clay' | 'sorting' | 'counting' | 'weeding' | 'grain' | 'beasts' | 'flowers' | 'paving' | 'accounts' | 'lesson';
+
+/** The small things they make with their hands (see `things.ts`). */
+export type ThingId =
+  | 'shells'
+  | 'crown'
+  | 'doll'
+  | 'whistle'
+  | 'flute'
+  | 'blade'
+  | 'basket'
+  | 'soup'
+  | 'coat'
+  | 'boots'
+  | 'painted'
+  | 'notches'
+  | 'jar'
+  | 'honey'
+  | 'bread'
+  | 'cart'
+  | 'letter';
+
+/** Something someone keeps: who made it, and who gave it to them if it was a gift. */
+export interface Thing {
+  id: ThingId;
+  by: string;
+  from?: string;
+  time: number;
+}
+
+/** Something worth remembering, and when it happened. */
+export interface Moment {
+  time: number;
+  text: string;
+  /** One of the great days of a life: a notebook never loses it. */
+  big?: true;
+}
+
+/** What there is between two people: see `bonds.ts`. `a` is always the smaller id. */
+export interface Bond {
+  a: number;
+  b: number;
+  /** −100 (they cannot stand each other) to 100. */
+  warmth: number;
+  /** A heart beats faster, and nothing is said yet. */
+  love?: boolean;
+  /** They are not on speaking terms. */
+  feud?: boolean;
+  /** Conversations they had, and things they gave each other. */
+  met: number;
+  given?: number;
+  /** The day they became a couple. */
+  united?: number;
+  since: number;
+  last: number;
+  /** What happened between them, newest last. */
+  tale: Moment[];
+  /** What the village was already told about them. */
+  told?: 'friend' | 'close';
+}
 
 /** A settler's character, from the closed list in `people.ts`. */
 export type TraitId = 'curious' | 'greedy' | 'dreamer' | 'brave' | 'chatty' | 'cuddly' | 'stubborn' | 'joker';
@@ -123,6 +213,10 @@ export interface Settler {
   partner: number | null;
   /** What matters to them, in a few words, newest last. Kept short: it is read by the LLM that speaks for them. */
   memory: string[];
+  /** The notebook of their life: what they remember and much more, with its date, newest last. Read by the creator only. */
+  diary: Moment[];
+  /** What they keep in their pockets. */
+  things: Thing[];
   /** Seconds of a cold (« un rhume ») left to rest through; 0 when well. Nobody ever gets worse than that. */
   sick: number;
   /** White hair: one of the village's elders. They leave heavy work to others and tell stories instead. */
@@ -132,7 +226,7 @@ export interface Settler {
 export interface LogEntry {
   id: number;
   time: number;
-  kind: 'story' | 'learn' | 'build' | 'birth' | 'creator' | 'settler' | 'system';
+  kind: 'story' | 'learn' | 'build' | 'birth' | 'bond' | 'craft' | 'creator' | 'settler' | 'system';
   text: string;
 }
 
@@ -497,8 +591,24 @@ export interface GameState {
   ideas: number;
   /** The creator's currency, spent to teach and to give. */
   inspiration: number;
-  /** 0..1 progress towards the next birth. */
+  /** 0..1 progress towards the next birth, or the next arrival. */
   growth: number;
+  /** What there is between them, two by two. Those who never spoke have none. */
+  bonds: Bond[];
+  /** Seconds each of them (by id) spent on what is being looked for: whoever thought longest is the one who finds it. */
+  minds: Record<string, number>;
+  /** The first of each kind of thing ever made here: by whom, and when. */
+  firsts: Partial<Record<ThingId, { by: string; time: number }>>;
+  /** Lines waiting to be said, each at its time. */
+  script: Array<{ at: number; who: number; text: string }>;
+  /** What is going on around the fire tonight. */
+  vigil: { kind: 'tale' | 'song' | 'dance' | 'talk' | 'hush'; who: number; until: number; about: string } | null;
+  /** Something to celebrate on the evening of that day. */
+  feast: { why: string; day: number; begun: boolean } | null;
+  /** Who told the last story. */
+  lastTeller: number;
+  /** Simulated time before which nobody quarrels again. */
+  nextQuarrel: number;
   /** What the settlers are saving up for. */
   plan: { wood: number; stone: number };
   /** What they invented by themselves after the last catalogued knowledge. */
@@ -581,6 +691,12 @@ export type GameEvent =
   | { type: 'invent'; name: string }
   | { type: 'built'; kind: BuildingKind }
   | { type: 'birth'; name: string }
+  /** A stranger asked to stay. */
+  | { type: 'arrival'; name: string }
+  /** Two of them share their life from now on. */
+  | { type: 'union'; names: [string, string] }
+  /** The village starts dancing around the fire. */
+  | { type: 'feast' }
   | { type: 'season'; season: SeasonId }
   | { type: 'happening'; kind: HappeningKind }
   | { type: 'farewell'; name: string }

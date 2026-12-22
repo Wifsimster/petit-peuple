@@ -1,5 +1,5 @@
 import { isNight, voiceLevel, type VoiceLevel } from '../sim/sim';
-import type { GameState, Settler } from '../sim/types';
+import type { Act, GameState, Settler } from '../sim/types';
 import type { Murmur } from './mind';
 
 /** Seconds of play after which a remark nobody could say is forgotten: it was written for a moment that is gone. */
@@ -18,7 +18,10 @@ interface Waiting extends Murmur {
  * and those walking to bed are left alone too: their bubble would vanish
  * through the door.
  */
-export const canSpeak = (s: Settler): boolean => s.task.kind !== 'sleep' && !s.say;
+export const canSpeak = (s: Settler): boolean => s.task.kind !== 'sleep' && !s.say && !(s.task.kind === 'life' && s.task.phase === 'do' && TOGETHER.includes(s.task.act));
+
+/** Scenes for two that a stray remark would cut short. */
+const TOGETHER: readonly Act[] = ['chat', 'gift', 'care', 'walk'];
 
 /**
  * The remarks a batch brought back, waiting to be said one by one, and the

@@ -1,0 +1,37 @@
+/* Someone's card: see person.ts. The sheet itself, its header and its rows are in style.css. */
+#person .now { display: flex; align-items: center; gap: 7px; font-family: var(--display); font-weight: 600; font-size: 0.98rem; line-height: 1.22; min-height: 26px; margin-bottom: 7px; text-wrap: pretty; }
+#person .now .ico { flex: none; width: 23px; height: 23px; }
+#person .feels { margin: 0 2px 7px; }
+
+/* Who counts for them: a face, what they are to each other, and the last thing that happened between the two. */
+.ties { display: flex; flex-direction: column; gap: 5px; }
+.tie {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 9px 5px 5px; text-align: left; font: inherit; color: var(--ink); cursor: pointer;
+  background: var(--card); border: 1.5px solid var(--line); border-radius: 13px; transition: background 0.15s, border-color 0.15s;
+}
+.tie:hover { background: #fffdf6; border-color: var(--edge); }
+.tie .portrait { flex: none; width: 38px; height: 38px; border-radius: 11px; overflow: hidden; background: radial-gradient(circle at 50% 24%, #fff6dc, #f4d89c); }
+.tie .portrait img { display: block; width: 100%; height: 100%; }
+.tie-words { flex: 1; min-width: 0; line-height: 1.25; }
+.tie-words strong { font-family: var(--display); font-weight: 600; font-size: 0.94rem; }
+.tie-words em { color: var(--ink-soft); font-size: 0.79rem; font-style: normal; font-weight: 700; }
+.tie-words small { display: block; color: var(--ink-soft); font-size: 0.75rem; line-height: 1.3; }
+.tie-mark { flex: none; font-size: 1.05rem; }
+.tie-mark .ico { width: 20px; height: 20px; }
+.tie:is(.couple, .love) { background: #ffeee6; border-color: #eec2ae; }
+.tie:is(.couple, .love):hover { background: #fff4ee; }
+.tie:is(.feud, .cold) { background: #eef0f4; border-color: #c9ced8; }
+#person .note { margin: 5px 3px 0; font-size: 0.77rem; }
+
+#person .things li { display: flex; align-items: center; gap: 7px; }
+#person .things li:first-child { background: var(--paper-2); }
+#person .things .ico { width: 20px; height: 20px; }
+#person .things em { margin-left: auto; color: var(--ink-soft); font-size: 0.75rem; font-style: normal; font-weight: 700; white-space: nowrap; }
+
+/* The notebook, page after page. */
+#person .diary h4 { margin: 9px 3px 3px; font-family: var(--display); font-weight: 600; font-size: 0.83rem; color: var(--ink-soft); }
+#person .diary h4:first-child { margin-top: 0; }
+#person .diary ul { gap: 0; padding-left: 9px; border-left: 2.5px solid var(--gold-soft); }
+#person .diary li, #person .diary li:first-child { background: none; border-radius: 0; padding: 2px 4px; }
+#person .great ul { border-left-color: var(--accent); }
+#person .great li { font-weight: 700; }

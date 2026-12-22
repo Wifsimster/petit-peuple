@@ -1077,11 +1077,11 @@ function scoutsReturn(state: GameState, scout: Scout, lost: boolean, events: Gam
     pushLog(state, 'story', text);
     pushChat(state, 'system', text);
     for (const s of state.settlers) s.mood = Math.max(0, s.mood - 5);
-    if (who) remember(who, 'La mer a gardé des explorateurs partis à son appel');
+    if (who) remember(state, who, 'La mer a gardé des explorateurs partis à son appel');
     return;
   }
   pushLog(state, 'story', `🧭 Les explorateurs reviennent : ${seen ? `ils ont vu ${seen}` : 'ils n’ont vu que la mer, à perte de vue'}.${who ? ` ${who.name} les attendait sur la grève, et veut tout savoir.` : ''}`);
-  if (who) remember(who, seen ? `Ses explorateurs ont vu ${seen} au-delà de la mer` : 'Ses explorateurs sont revenus de la mer sans avoir vu de terre');
+  if (who) remember(state, who, seen ? `Ses explorateurs ont vu ${seen} au-delà de la mer` : 'Ses explorateurs sont revenus de la mer sans avoir vu de terre');
   if (!seen) return;
   for (const s of state.settlers) s.mood = Math.min(100, s.mood + 2);
   events.push({ type: 'sparkle', x: state.camp.x, y: state.camp.y });

@@ -1,12 +1,14 @@
 import { SKILL_IDS, TOOL_IDS, type SkillId, type ToolId } from './catalog';
 import { backfillCiv } from './civ';
+import { backfillDaily } from './daily';
 import { backfillDoom } from './doom';
 import { backfillHistory } from './history';
+import { ELDER_AGE, PASSING_AGE } from './life';
 import { backfillSettler } from './people';
 import { backfillRun } from './run';
 import { backfillTrails } from './trails';
 import { DAY_LENGTH } from './seasons';
-import { pushLog, step } from './sim';
+import { ADULT_AGE, pushLog, step } from './sim';
 import type { GameEvent, GameState } from './types';
 
 export const KEY = 'petit-peuple-save-v1';
@@ -35,6 +37,8 @@ export function deserialize(json: string): GameState | null {
   if (!Array.isArray(s.known) || !Array.isArray(s.tools) || !s.stock || !s.camp || !s.research) return null;
   if (typeof s.time !== 'number' || !Number.isFinite(s.time)) return null;
   const state = s as GameState;
+  // A world from the time of short days is stretched before anything else reads the time.
+  if (!Array.isArray((s as { bonds?: unknown }).bonds)) stretch(state);
   // Fields added since the first saves.
   if (!Array.isArray(state.inventions)) state.inventions = [];
   if (state.quest === undefined) state.quest = null;
@@ -60,6 +64,8 @@ export function deserialize(json: string): GameState | null {
   // Whether a mind leads is for the running game to say, never for a file.
   delete state.led;
   for (const settler of state.settlers) backfillSettler(settler, state.seed);
+  // Their days: what is between them, what they made, what is going on tonight.
+  backfillDaily(state);
   // Their own tree of knowledge comes first: their civilisation's steps are named after it.
   backfillTrails(state);
   backfillRun(state);
@@ -81,6 +87,44 @@ export function deserialize(json: string): GameState | null {
     state.research = { id: null, progress: 0 };
   }
   return state;
+}
+
+/** A day used to last three minutes, childhood less than a day, and hair turned white after eighteen. */
+const SHORT = { day: 180, adult: 150, elder: 18 * 180, passing: 28 * 180 } as const;
+/** Where a world of short days notes a moment in simulated seconds. */
+const TIMES = new Set(['time', 'until', 'started', 'founded', 'lastDeparture', 'closeSince', 'joined', 'left', 'arrives', 'incidentAt', 'turns', 'back', 'lostAt', 'lastScout', 'next', 'alone', 'sick', 'nextHappening', 'mourning', 'lastPassing']);
+
+/**
+ * Days were made twice as long: a world from before is stretched with them, so
+ * that it wakes up on the same day of the same season, with everyone at the
+ * same point of their life, instead of being thrown back to half its history.
+ */
+function stretch(state: GameState): void {
+  const k = DAY_LENGTH / SHORT.day;
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    for (const [key, value] of Object.entries(node)) {
+      if (typeof value === 'number') {
+        if (TIMES.has(key)) (node as Record<string, number>)[key] = value * k;
+      } else walk(value);
+    }
+  };
+  for (const s of state.settlers) if (Number.isFinite(s.age)) s.age = sameAge(s.age);
+  const { tiles, ...rest } = state;
+  walk(rest);
+  state.time *= k;
+  for (const key of ['nextHappening', 'mourning', 'lastPassing'] as const) if (typeof state[key] === 'number') state[key] *= k;
+}
+
+/** The same point of a life, whose seasons have all grown longer, though not all as much. */
+function sameAge(age: number): number {
+  const from = [0, SHORT.adult, SHORT.elder, SHORT.passing];
+  const to = [0, ADULT_AGE, ELDER_AGE, PASSING_AGE];
+  for (let i = 1; i < from.length; i++) {
+    const [a, b, c, d] = [from[i - 1], from[i], to[i - 1], to[i]] as [number, number, number, number];
+    if (age < b) return c + ((age - a) / (b - a)) * (d - c);
+  }
+  return PASSING_AGE + (age - SHORT.passing) * (DAY_LENGTH / SHORT.day);
 }
 
 export function saveToStorage(state: GameState): void {

@@ -245,13 +245,27 @@ export const hat = (kind: Hat): MeshData => {
 
 // ------------------------------------------------------- in their hands
 
-export type Tool = 'hammer' | 'axe' | 'pick' | 'hoe' | 'rod' | 'cane' | 'basket';
+export type Tool = 'hammer' | 'axe' | 'pick' | 'hoe' | 'rod' | 'cane' | 'basket' | 'broom' | 'pail';
 /** Held at the origin, the handle along +y, what strikes towards +z. */
 export const tool = (kind: Tool): MeshData => {
   const b = new Builder(751);
   if (kind === 'cane') {
     b.use('#8a5f3c').tube([[0, -0.2, 0], [0, 0.14, 0], [0, 0.17, 0.03], [0, 0.15, 0.06]], 0.013, 5);
     return b.build(0);
+  }
+  if (kind === 'broom') {
+    // Held in the middle of the handle, a bundle of twigs at the bottom.
+    b.use(WOOD_PALE).tube([[0, -0.3, 0], [0, 0.22, 0]], [0.013, 0.012], 6);
+    b.use('#a9804a', { vary: 0.08 }).move(0, -0.46, 0, () => b.lathe([[0, 0], [0.075, 0.004], [0.06, 0.08], [0.03, 0.17], [0, 0.18]], 10, {}));
+    b.use('#c8442c').move(0, -0.325, 0, () => b.lathe([[0.034, 0], [0.038, 0.012], [0.033, 0.026]], 10));
+    return b.build(0.2);
+  }
+  if (kind === 'pail') {
+    b.use('#9a6b42', { vary: 0.05 }).move(0, -0.17, 0, () => b.lathe([[0.058, 0], [0.078, 0.004], [0.094, 0.12], [0.086, 0.12], [0.08, 0.09]], 10));
+    b.use('#6fb7d6', { vary: 0, snow: 0 }).move(0, -0.083, 0, () => b.lathe([[0.084, 0], [0, 0.002]], 10));
+    b.use('#6e4527').move(0, -0.11, 0, () => b.lathe([[0.089, 0], [0.096, 0.004], [0.095, 0.02]], 10));
+    b.tube([[-0.088, -0.055, 0], [-0.055, 0.02, 0], [0.055, 0.02, 0], [0.088, -0.055, 0]], 0.008, 5);
+    return b.build(0.2);
   }
   if (kind === 'basket') {
     b.use('#c49a5c', { vary: 0.04 }).move(0, -0.13, 0, () => b.lathe([[0.055, 0], [0.085, 0.05], [0.088, 0.08], [0.076, 0.08], [0, 0.05]], 10));
@@ -300,6 +314,63 @@ export const carried = (res: 'food' | 'wood' | 'stone'): MeshData => {
     for (let k = 0; k < 10; k++) b.use(['#d8344a', '#f0a53a', '#c9356e'][k % 3], { vary: 0.08 }).move(Math.cos(k * 0.7) * (k ? 0.075 : 0), 0.115 + (k ? 0 : 0.035), Math.sin(k * 0.7) * (k ? 0.075 : 0), () => b.ball(0.042, 0.039, 0.042));
   }
   return b.build(0.3);
+};
+/** What they make for each other, held in front of the chest: big enough to be told apart from above. */
+export type Held = 'flowers' | 'shells' | 'doll' | 'stick' | 'blade' | 'weave' | 'bowl' | 'cloth' | 'slab' | 'jar' | 'cart';
+export const held = (kind: Held): MeshData => {
+  const b = new Builder(765);
+  const still = { vary: 0.03, snow: 0 };
+  const ring = (n: number, r: number, draw: (k: number) => void): void => {
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      b.move(Math.sin(a) * r, 0.02, Math.cos(a) * r, () => draw(k));
+    }
+  };
+  if (kind === 'flowers') {
+    b.use('#6ea64a', still);
+    ring(12, 0.1, () => b.ball(0.026, 0.02, 0.026, { detail: 1 }));
+    ring(6, 0.104, (k) => b.use(['#ff8fb0', '#ffe066', '#ffffff', '#ff8a5c', '#b48ae0', '#ffe066'][k], still).move(0, 0.018, 0, () => b.ball(0.034, 0.024, 0.034, { detail: 1 })));
+  } else if (kind === 'shells') {
+    b.use('#8a6a4a', still);
+    ring(14, 0.095, () => b.ball(0.01, 0.01, 0.01, { detail: 0 }));
+    ring(7, 0.098, (k) => b.use(k % 2 ? '#fff1e0' : '#f6b8a6', still).ball(0.03, 0.022, 0.024, { detail: 1 }));
+  } else if (kind === 'doll') {
+    b.use('#b98a52', still).tube([[0, -0.02, 0], [0, 0.11, 0]], 0.022, 6);
+    b.tube([[-0.075, 0.07, 0], [0.075, 0.07, 0]], 0.012, 5);
+    for (const s of [-1, 1]) b.tube([[0, 0, 0], [s * 0.04, -0.07, 0]], 0.012, 5);
+    b.use('#f1dcae', still).move(0, 0.145, 0, () => b.ball(0.042));
+    b.use('#c8442c', still).move(0, 0.03, 0, () => b.lathe([[0.05, -0.03], [0.026, 0.055], [0, 0.056]], 8));
+  } else if (kind === 'stick') {
+    b.use('#efe3c6', still).roll(Math.PI / 2, () => b.tube([[0, -0.12, 0], [0, 0.12, 0]], [0.017, 0.02], 7));
+    b.use('#6e4527', still);
+    for (const x of [-0.05, 0, 0.05]) b.move(x, 0.017, 0, () => b.ball(0.008, 0.006, 0.008, { detail: 0 }));
+  } else if (kind === 'blade') {
+    b.use('#8a5f3c', still).roll(Math.PI / 2, () => b.tube([[0, -0.11, 0], [0, 0, 0]], 0.016, 6));
+    b.use('#c3cad1', still).turn(Math.PI / 2, () => b.slab([[0, -0.03], [0.12, 0], [0.02, 0.032]], 0.016));
+  } else if (kind === 'weave') {
+    b.use('#c49a5c', { ...still, vary: 0.06 }).move(0, -0.03, 0, () => b.lathe([[0.06, 0], [0.095, 0.04], [0.1, 0.085], [0.088, 0.085], [0, 0.03]], 12));
+    b.use('#93693a', still).move(0, 0.045, 0, () => b.lathe([[0.098, 0], [0.108, 0.006], [0.1, 0.018]], 12));
+  } else if (kind === 'bowl') {
+    b.use('#b5673f', still).move(0, -0.03, 0, () => b.lathe([[0.04, 0], [0.08, 0.03], [0.1, 0.075], [0.09, 0.075], [0.08, 0.055]], 12));
+    b.use('#e0a24c', still).move(0, 0.028, 0, () => b.lathe([[0.084, 0], [0, 0.014]], 12));
+    b.use('#6ea64a', still).move(0.03, 0.042, 0.01, () => b.ball(0.014, 0.006, 0.014, { detail: 0 }));
+  } else if (kind === 'cloth') {
+    b.use('#ffffff', { tint: 1, vary: 0.03, snow: 0 }).box(0.2, 0.035, 0.15, { bevel: 0.012 });
+    b.move(0.01, 0.034, 0, () => b.box(0.18, 0.035, 0.14, { bevel: 0.012 }));
+    b.use('#f3c74d', still).move(0.02, 0.071, 0.02, () => b.ball(0.03, 0.006, 0.03, { detail: 1 }));
+  } else if (kind === 'slab') {
+    b.use('#d9b98c', still).pitch(0.7, () => b.box(0.17, 0.028, 0.13, { bevel: 0.014, middle: true }));
+    b.use('#8a4a34', still).pitch(0.7, () => {
+      for (const [x, z, w] of [[-0.03, -0.03, 0.07], [0.02, 0, 0.09], [-0.02, 0.03, 0.08]] as const) b.move(x, 0.016, z, () => b.box(w, 0.006, 0.012, { middle: true }));
+    });
+  } else if (kind === 'jar') {
+    b.use('#c06f42', still).move(0, -0.05, 0, () => b.lathe([[0.045, 0], [0.09, 0.05], [0.088, 0.1], [0.05, 0.14], [0.058, 0.165], [0.046, 0.165], [0, 0.14]], 12));
+    b.use('#f6e6c8', still).move(0, 0.022, 0, () => b.lathe([[0.091, 0], [0.0935, 0.004], [0.0915, 0.018]], 12));
+  } else {
+    b.use('#c49a5c', still).box(0.16, 0.03, 0.1, { bevel: 0.006 });
+    for (const x of [-1, 1]) for (const z of [-1, 1]) b.use('#7a5236', still).move(x * 0.055, 0, z * 0.058, () => b.pitch(Math.PI / 2, () => b.cylinder(0.032, 0.032, 0.014, 9)));
+  }
+  return b.build(0.2);
 };
 /** A stick over the shoulder and a cloth tied at its end (tint 1): someone is leaving. */
 export const bundle = (): MeshData => {

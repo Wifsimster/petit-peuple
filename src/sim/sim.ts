@@ -1,3 +1,4 @@
+import { mayLove, readyCouples, tie } from './bonds';
 import { advanceAxis, emptyCiv, resolveAxis, tickCiv } from './civ';
 import { EFFECTS, EFFECT_LABELS, IDEA_STEPS, LESSON_STEPS, FALLBACK_BELIEFS, FALLBACK_NAMES, MANNA, SKILLS, SKILL_IDS, TOOLS, type EffectKind, type SkillId, type ToolId } from './catalog';
 import { emptyRun, mindLed } from './run';
@@ -21,23 +22,26 @@ import type {
   TraitId,
   WorkKind,
 } from './types';
+import { celebrate, comeOfAge, finder, live, mealtime, pastime, spendTime, tend, tickDaily, turnIn } from './daily';
 import {
   CRAFTS,
+  DREAMS,
+  DREAM_IDS,
   SOURCE_WORK,
   TRAITS,
   TRAIT_IDS,
+  childrenOf,
   countWork,
+  dreamCameTrue,
+  dreamOf,
   emptyWork,
+  fulfil,
   keeper,
+  milestone,
   of,
-  related,
   remember,
   traitFactor,
   workFactor,
-  DREAMS,
-  dreamCameTrue,
-  dreamOf,
-  fulfil,
 } from './people';
 import { MONUMENT_WEIGHT, achieve, announce, chronicle, fallbackIdeas, historyWeight, inaugurate, monumentCost, monumentSite, nameTaken, planDirection, provision, tickHistory } from './history';
 import { RANK_PEOPLE_NAMES, VILLAGE, extraBeds, popCap, population, rankPrayer, tickRanks } from './ranks';
@@ -48,33 +52,40 @@ import { DAY_LENGTH, NIGHT_START, SEASONS, SEASON_LENGTH, climate, seasonProgres
 import { WORLD_H, WORLD_W, findPath, generateWorld, idx, isShore, pathTo, pick, rand, randInt, tileAt, walkable } from './world';
 
 export { DAY_LENGTH, NIGHT_START };
-export const ADULT_AGE = 150;
+/** Six days (36 minutes) of childhood, a little less with good teachers: long enough to be known as a child. */
+export const ADULT_AGE = 6 * DAY_LENGTH;
 export const MAX_POP = 40;
 export const MAX_INSPIRATION = 200;
 
-const HUNGER_RATE = 0.45;
-const WALK_SPEED = 2.4;
+/** Two good meals a day. */
+const HUNGER_RATE = 81 / DAY_LENGTH;
+const WALK_SPEED = 2;
 const BASE_CAP = 40;
 
 const NAMES = [
   'Ada', 'Léo', 'Mia', 'Tom', 'Zoé', 'Noé', 'Lou', 'Sam', 'Nina', 'Malo', 'Lila', 'Paco', 'Jade', 'Hugo',
   'Rose', 'Milo', 'Anna', 'Théo', 'Inès', 'Gus', 'Elsa', 'Marin', 'Capucine', 'Basile', 'Olive', 'Côme',
   'Suzie', 'Albin', 'Perle', 'Émile', 'Fleur', 'Oscar', 'Luce', 'Achille', 'Maya', 'Félix', 'Romy', 'Jules',
-  'Cléo', 'Aimé',
+  'Cléo', 'Aimé', 'Alma', 'Anouk', 'Ariel', 'Augustin', 'Axelle', 'Barnabé', 'Blanche', 'Camille', 'Céleste', 'Charlie', 'Clément',
+  'Colombe', 'Coralie', 'Cyprien', 'Dahlia', 'Désiré', 'Églantine', 'Éli', 'Éloi', 'Emma', 'Estelle', 'Eugénie', 'Fanny', 'Firmin', 'Flora',
+  'Gaspard', 'Gaston', 'Hector', 'Honoré', 'Iris', 'Isidore', 'Ivy', 'Jeanne', 'Joseph', 'Jonas', 'Judith', 'Léon', 'Léonie', 'Lilas', 'Louison',
+  'Lucien', 'Madeleine', 'Maël', 'Margot', 'Marius', 'Mathilde', 'Maxence', 'Mélodie', 'Merlin', 'Myrtille', 'Nestor', 'Noémie', 'Octave', 'Odette',
+  'Ondine', 'Pablo', 'Paulin', 'Pimprenelle', 'Prosper', 'Prune', 'Raphaël', 'Rémi', 'Robin', 'Sacha', 'Salomé', 'Séraphin', 'Simone', 'Solal',
+  'Solène', 'Tilio', 'Timothée', 'Ulysse', 'Valentin', 'Victoire', 'Violette', 'Yaël', 'Zélie', 'Zéphyr',
 ];
 
 export const BUILDINGS: Record<
   BuildingKind,
   { name: string; wood: number; stone: number; time: number; housing: number }
 > = {
-  campfire: { name: 'feu de camp', wood: 5, stone: 0, time: 6, housing: 0 },
-  hut: { name: 'hutte', wood: 12, stone: 0, time: 12, housing: 2 },
-  house: { name: 'maison', wood: 10, stone: 14, time: 18, housing: 4 },
-  farm: { name: 'champ', wood: 6, stone: 0, time: 8, housing: 0 },
-  granary: { name: 'grenier', wood: 18, stone: 8, time: 16, housing: 0 },
-  shrine: { name: 'sanctuaire', wood: 8, stone: 10, time: 20, housing: 0 },
+  campfire: { name: 'feu de camp', wood: 5, stone: 0, time: 12, housing: 0 },
+  hut: { name: 'hutte', wood: 12, stone: 0, time: 90, housing: 2 },
+  house: { name: 'maison', wood: 10, stone: 14, time: 140, housing: 4 },
+  farm: { name: 'champ', wood: 6, stone: 0, time: 60, housing: 0 },
+  granary: { name: 'grenier', wood: 18, stone: 8, time: 120, housing: 0 },
+  shrine: { name: 'sanctuaire', wood: 8, stone: 10, time: 150, housing: 0 },
   // A building of their own. Its price in wood and stone depends on its shape (see `monumentCost`); this is only its build time.
-  monument: { name: 'monument', wood: 20, stone: 20, time: 40, housing: 0 },
+  monument: { name: 'monument', wood: 20, stone: 20, time: 280, housing: 0 },
 };
 
 // ---------------------------------------------------------------- queries
@@ -132,7 +143,7 @@ export function inspirationRate(state: GameState): number {
   if (keeper(state)) faith *= 1.05;
   // Those who believe feel their ancestors watching over them: a lasting memory, kept small.
   if (state.belief) faith *= 1 + 0.02 * Math.min(5, state.ancestors.length);
-  return (0.065 + 0.004 * state.settlers.length) * (0.5 + averageMood(state) / 100) * faith;
+  return (0.03 + 0.0018 * state.settlers.length) * (0.5 + averageMood(state) / 100) * faith;
 }
 
 export function ideaMultiplier(state: GameState): number {
@@ -315,7 +326,7 @@ function spreadNotion(state: GameState, events: GameEvent[]): void {
   state.notion = null;
   // The first to hear it is the one who carried it to the others.
   const first = state.settlers.find((s) => s.id === notion.holders[0]);
-  if (first) remember(first, `Son idée « ${notion.name} » est devenue une coutume du village`);
+  if (first) milestone(state, first, `Son idée « ${notion.name} » est devenue une coutume du village`);
   const text = `Tout le village a fait sienne ton idée : ${notion.name} (${EFFECT_LABELS[notion.effect]}).`;
   pushLog(state, 'story', text);
   pushChat(state, 'system', text);
@@ -336,16 +347,23 @@ export function needsDirection(state: GameState): boolean {
 
 /** How many pieces of knowledge carry one undertaking of their own without making the next one dearer. */
 export const KNOWLEDGE_PER_UNDERTAKING = 3;
+/** How many times dearer an undertaking is for a people that has learnt everything. */
+export const MASTERY_PRICE = 20;
+/** How much dearer each undertaking beyond that is than the one before. */
+export const UNDERTAKING_STEP = 1.1;
 
 /**
  * What an undertaking of their own costs in ideas, from the first day to the
  * last: about what the knowledge within their reach costs (a thing of their
- * own is neither a shortcut nor a luxury), then a fifth more for each one they
- * undertook beyond what their knowledge carries.
+ * own is neither a shortcut nor a luxury), then more and more as nothing is
+ * left to learn, so that a people who knows everything still takes the time to
+ * live with each of its inventions; and a little more for each one they undertook
+ * beyond what their knowledge carries.
  */
 export function undertakingPrice(state: GameState): number {
   const base = Math.min(350, Math.max(15, researchCost(state) * 1.2));
-  return base * 1.2 ** Math.max(0, historyWeight(state) - state.known.length / KNOWLEDGE_PER_UNDERTAKING);
+  const learned = (state.known.length / SKILL_IDS.length) ** 2;
+  return base * (1 + (MASTERY_PRICE - 1) * learned) * UNDERTAKING_STEP ** Math.max(0, historyWeight(state) - state.known.length / KNOWLEDGE_PER_UNDERTAKING);
 }
 
 /**
@@ -367,6 +385,7 @@ export function proposeQuest(state: GameState, idea: Direction): boolean {
   const requires = Array.isArray(idea.requires) ? [...new Set(idea.requires)] : [];
   if (requires.some((r) => typeof r !== 'string' || !foundations.has(r) || r === name)) return false;
   const cost = Math.round(undertakingPrice(state) * plan.share);
+  state.minds = {};
   state.quest = { name, desc, effect: plan.effect, by: idea.by, progress: Math.min(state.ideas, cost * 0.5), cost };
   state.quest.requires = requires;
   if (plan.kind !== 'invention') state.quest.kind = plan.kind;
@@ -416,6 +435,7 @@ export function needsResearch(state: GameState): boolean {
 export function chooseResearch(state: GameState, id: SkillId, by: 'llm' | 'game', why?: string): boolean {
   if (state.research.id || !researchable(state).includes(id)) return false;
   const reason = why?.trim().replace(/\s+/g, ' ').slice(0, 140);
+  state.minds = {};
   state.research = { id, progress: state.ideas, cost: researchCost(state), ...(by === 'llm' ? { by, ...(reason ? { why: reason } : {}) } : {}) };
   state.ideas = 0;
   state.researchWait = 0;
@@ -599,7 +619,7 @@ function tickFog(state: GameState, events: GameEvent[]): void {
   pushLog(state, 'story', text);
   pushChat(state, 'system', text);
   if (best) {
-    remember(best, 'A été le premier à voir tout le tour de l’île');
+    milestone(state, best, 'A vu avant tout le monde le tour complet de l’île');
     events.push({ type: 'sparkle', x: best.x, y: best.y });
   }
 }
@@ -643,6 +663,14 @@ export function createGame(seed: number, lore: Toll = {}): GameState {
     ideas: 0,
     inspiration: 5,
     growth: 0,
+    bonds: [],
+    minds: {},
+    firsts: {},
+    script: [],
+    vigil: null,
+    feast: null,
+    lastTeller: 0,
+    nextQuarrel: DAY_LENGTH,
     plan: { wood: 0, stone: 0 },
     inventions: [],
     quest: null,
@@ -687,6 +715,8 @@ export function createGame(seed: number, lore: Toll = {}): GameState {
   spawnSettler(state, camp.x - 1, camp.y, ADULT_AGE);
   spawnSettler(state, camp.x, camp.y + 1, ADULT_AGE);
   const [a, b] = state.settlers as [Settler, Settler];
+  // They woke up side by side: that already makes them something to each other.
+  tie(state, a, b).warmth = 28;
   pushLog(state, 'story', `${a.name} et ${b.name} ouvrent les yeux sur un monde tout neuf. Ils ne savent encore rien.`);
   state.prayers = computePrayers(state);
   return state;
@@ -733,17 +763,29 @@ function spawnSettler(state: GameState, x: number, y: number, age: number, paren
     parents: parents ? [parents[0].id, parents[1].id] : null,
     partner: null,
     memory: [],
+    diary: [],
+    things: [],
     sick: 0,
     elder: false,
   };
+  // Nobody longs for what everyone already has: their dream is still ahead of them.
+  for (let i = 1; i < DREAM_IDS.length && dreamCameTrue(state, settler); i++) settler.dream = DREAM_IDS[(DREAM_IDS.indexOf(dreamOf(state.seed, id)) + i) % DREAM_IDS.length] as Settler['dream'];
   state.settlers.push(settler);
   return settler;
 }
 
 export function pushLog(state: GameState, kind: LogEntry['kind'], text: string): void {
   state.log.push({ id: state.nextId++, time: state.time, kind, text });
-  if (state.log.length > 80) state.log.splice(0, state.log.length - 80);
+  if (state.log.length > LOG_SIZE) state.log.splice(0, state.log.length - LOG_SIZE);
 }
+
+/** Same, for what happens again and again: said once, then not for a few days. */
+function logOnce(state: GameState, kind: LogEntry['kind'], text: string): void {
+  if (!state.log.some((e) => e.text === text && state.time - e.time < 3 * DAY_LENGTH)) pushLog(state, kind, text);
+}
+
+/** Lines the journal keeps: their days fill more of them than great events do. */
+export const LOG_SIZE = 160;
 
 /**
  * Adds goods to the stock, up to what can be kept. A stock already above the
@@ -801,7 +843,7 @@ export function giveTool(state: GameState, id: ToolId, events: GameEvent[], voic
   state.run.help.gifts++;
   pushLog(state, 'creator', `Tu leur offres : ${TOOLS[id].emoji} ${TOOLS[id].name}.`);
   const speaker = voiceOf(state, speakerId);
-  remember(speaker, `Cadeau du créateur : ${TOOLS[id].name}`);
+  remember(state, speaker, `Cadeau du créateur : ${TOOLS[id].name}`);
   say(speaker, voice || voiced(state, [[`Oh ! ${TOOLS[id].emoji}`], [`${TOOLS[id].emoji} Bon ! Merci !`], [TOOLS[id].thanks]]), 6);
   events.push({ type: 'sparkle', x: speaker.x, y: speaker.y });
   return { ok: true };
@@ -833,7 +875,7 @@ export function pet(state: GameState, settlerId: number, events: GameEvent[]): b
     s.petDay = dayNumber(state);
     state.inspiration = Math.min(MAX_INSPIRATION, state.inspiration + 1);
   }
-  remember(s, 'Un câlin du créateur');
+  remember(state, s, 'Un câlin du créateur');
   // Nothing cures a cold like being held.
   if (s.sick > 0) s.sick = Math.max(0, s.sick - CUDDLE_CURE);
   // Now and then they answer in a way that is all their own.
@@ -856,6 +898,8 @@ function learn(state: GameState, id: SkillId, events: GameEvent[], byCreator: bo
     state.ideas = Math.min(40, state.ideas + state.research.progress * 0.5);
     state.research = { id: null, progress: 0 };
   }
+  const author = finder(state);
+  state.minds = {};
   // Made through one of their own discoveries, it keeps the name they gave it.
   const own = foundTrail(state, id);
   const def = { ...SKILLS[id], ...(own ? { name: own.name, emoji: own.emoji, desc: own.desc } : {}) };
@@ -864,10 +908,12 @@ function learn(state: GameState, id: SkillId, events: GameEvent[], byCreator: bo
     'learn',
     byCreator
       ? `Tu leur apprends : ${def.emoji} ${def.name}.`
-      : `Ils ont découvert seuls : ${def.emoji} ${def.name} !`,
+      : author
+        ? `${author.name} a trouvé, à force d’y penser : ${def.emoji} ${def.name} !`
+        : `Ils ont découvert seuls : ${def.emoji} ${def.name} !`,
   );
-  const speaker = voiceOf(state, speakerId);
-  remember(speaker, byCreator ? `Leçon du créateur : ${def.name}` : `A trouvé avant tout le monde : ${def.name}`);
+  const speaker = byCreator ? voiceOf(state, speakerId) : (author ?? voiceOf(state));
+  remember(state, speaker, byCreator ? `Leçon du créateur : ${def.name}` : `A trouvé avant tout le monde : ${def.name}`);
   say(speaker, voice || voiced(state, [[`Oh ! Oh ! ${def.emoji}`], [`${def.emoji} ${def.name} !`], [own ? `${def.name} ! C’est nous qui l’avons trouvé !` : def.eureka]]), 6);
   events.push({ type: 'learn', skill: id });
   events.push({ type: 'sparkle', x: speaker.x, y: speaker.y });
@@ -883,6 +929,11 @@ function learn(state: GameState, id: SkillId, events: GameEvent[], byCreator: bo
 }
 
 // ------------------------------------------------------------------- tick
+
+/** Harvests a field gives on a plain day. */
+const FARM_HARVESTS = 3;
+/** Ideas that come to anyone, just by living: most of them come from those who sit down and think (see `daily.ts`). */
+const IDLE_IDEAS = 0.012;
 
 export function step(state: GameState, dt: number, events: GameEvent[]): void {
   // Nobody is left: time itself has stopped.
@@ -913,14 +964,15 @@ export function step(state: GameState, dt: number, events: GameEvent[]): void {
   for (let i = 0; i < state.settlers.length; i++) updateSettler(state, state.settlers[i] as Settler, i, dt, events, frame);
   for (const b of state.buildings) {
     if (b.kind === 'farm' && b.progress >= 1 && b.growth < 1) {
-      b.growth = Math.min(1, b.growth + (dt / 60) * (hasTool(state, 'hoe') ? 1.5 : 1) * env.farm);
+      b.growth = Math.min(1, b.growth + ((FARM_HARVESTS * dt) / DAY_LENGTH) * (hasTool(state, 'hoe') ? 1.5 : 1) * env.farm);
+      if (b.growth >= 1) b.sheaves = SHEAVES;
     }
   }
   state.inspiration = Math.min(MAX_INSPIRATION, state.inspiration + inspirationRate(state) * dt);
   let minds = 0;
   // An elder no longer carries much, but has seen a lot: their thoughts are worth several.
   for (const s of state.settlers) minds += traitFactor(s, 'ideasIdle') * (s.elder ? ELDER_WISDOM : 1);
-  addIdeas(state, 0.03 * minds * dt, events);
+  addIdeas(state, IDLE_IDEAS * minds * dt, events);
   state.slow += dt;
   while (state.slow >= 1 && !state.doom.fallen) {
     state.slow -= 1;
@@ -939,7 +991,7 @@ function slowTick(state: GameState, events: GameEvent[]): void {
     if (node.amount >= max) continue;
     // Berries follow the seasons; trees grow back all year round, so the fire never lacks wood because of the calendar.
     node.regrow += node.kind === 'bush' ? env.bush : 1;
-    if (node.regrow >= (node.kind === 'bush' ? 22 : 30)) {
+    if (node.regrow >= (node.kind === 'bush' ? 44 : 60)) {
       node.regrow = 0;
       node.amount++;
     }
@@ -949,7 +1001,7 @@ function slowTick(state: GameState, events: GameEvent[]): void {
     if (night) b.fuel = Math.max(0, b.fuel - 1);
     if (b.fuel < 15 && state.stock.wood >= 1) {
       state.stock.wood -= 1;
-      b.fuel += 25;
+      b.fuel += 50;
     }
   }
   const fire = litFire(state);
@@ -984,6 +1036,7 @@ function slowTick(state: GameState, events: GameEvent[]): void {
   if (state.rank > state.run.bestRank) state.run.bestRank = state.rank;
   tickFog(state, events);
   tickDreams(state, events);
+  tickDaily(state, events);
   tickLife(state, events);
   tickHistory(state, events);
   tickCiv(state);
@@ -994,7 +1047,8 @@ function slowTick(state: GameState, events: GameEvent[]): void {
 /** Once a second: whoever life has just given what they longed for knows it, and so does the village. */
 function tickDreams(state: GameState, events: GameEvent[]): void {
   for (const s of state.settlers) {
-    if (s.fulfilled || !dreamCameTrue(state, s) || !fulfil(s)) continue;
+    // A child has all the time in the world: dreams come true for those who have waited for them.
+    if (s.fulfilled || s.age < ADULT_AGE || !dreamCameTrue(state, s) || !fulfil(state, s)) continue;
     pushLog(state, 'settler', `✨ ${s.name} voit son rêve se réaliser (${DREAMS[s.dream].label.toLowerCase()}) : ${DREAMS[s.dream].goal.toLowerCase()}`);
     events.push({ type: 'sparkle', x: s.x, y: s.y });
   }
@@ -1018,8 +1072,9 @@ export function addIdeas(state: GameState, amount: number, events: GameEvent[]):
       advanceAxis(state, quest);
       pushLog(state, 'learn', `Ils ont inventé : ${quest.name} !`);
       chronicle(state, 'invention', `Le peuple a inventé seul : ${quest.name}. ${quest.desc}`);
-      const speaker = pick(state, state.settlers);
-      remember(speaker, `A trouvé avant tout le monde : ${quest.name}`);
+      const speaker = finder(state) ?? pick(state, state.settlers);
+      state.minds = {};
+      remember(state, speaker, `A trouvé avant tout le monde : ${quest.name}`);
       say(speaker, `${quest.name} ! C’est nous qui l’avons trouvé !`, 6);
       events.push({ type: 'invent', name: quest.name });
       events.push({ type: 'sparkle', x: speaker.x, y: speaker.y });
@@ -1198,72 +1253,85 @@ function planBuildings(state: GameState): void {
   (state.tiles[idx(state, site.x, site.y)] as Tile).building = building.id;
 }
 
+/**
+ * Seconds between two newcomers when nothing is lacking: nine minutes for a handful of people, a
+ * quarter of an hour for a village of twenty. Slow enough for each one to be known before the next.
+ */
+const newcomerTime = (pop: number): number => 480 + 24 * pop;
+/** Children a couple has at a time: families stay small enough to be told apart. */
+const FAMILY_SIZE = 3;
+/** A child is no longer a baby before the next one comes. */
+const BABY_SPACING = 1.5 * DAY_LENGTH;
+/** How often a stranger comes rather than a child, when both could. */
+const STRANGERS = 0.25;
+
+/**
+ * The people grow one face at a time: a child born to two who share their
+ * life, or a stranger who saw the smoke and asks to stay. Without the latter a
+ * people born of one couple would be a single family of brothers and sisters.
+ */
 function growPopulation(state: GameState, events: GameEvent[]): void {
   const pop = state.settlers.length;
   if (pop >= MAX_POP || pop >= housing(state) || state.stock.food < pop * 5 || averageMood(state) < 50) return;
   if (growthBlock(state)) return;
-  state.growth += 1 / (180 + 4 * pop);
+  state.growth = Math.min(1, state.growth + 1 / newcomerTime(pop));
   if (state.growth < 1) return;
+  const couples = readyCouples(state, FAMILY_SIZE, BABY_SPACING);
+  // Strangers come by daylight, once a fire can be seen from afar and there is more than one hearth to welcome them.
+  const welcome = !!litFire(state) && !isNight(state) && (couples.length === 0 ? pop >= 3 || bondedOut(state) : pop >= 4);
+  const came = couples.length && !(welcome && rand(state) < STRANGERS) ? birth(state, pick(state, couples), events) : welcome && arrival(state, events);
+  if (!came) return;
   state.growth = 0;
-  const homes = state.buildings.filter((b) => BUILDINGS[b.kind].housing > 0 && b.progress >= 1);
+  // A settlement that is full for its rank does not grow by a birth on screen: the newborn is one of the crowd who now has a face.
+  if (state.crowd >= 1 && population(state) > popCap(state)) state.crowd -= 1;
+}
+
+/** Those who are there will never found a family among themselves: someone has to come from elsewhere. */
+function bondedOut(state: GameState): boolean {
+  return !state.settlers.some((a) => a.partner !== null || state.settlers.some((b) => mayLove(state, a, b)));
+}
+
+function birth(state: GameState, parents: [Settler, Settler], events: GameEvent[]): boolean {
+  const [a, b] = parents;
+  const homes = state.buildings.filter((x) => BUILDINGS[x.kind].housing > 0 && x.progress >= 1);
   const home = homes.length ? pick(state, homes) : state.camp;
-  const parents = chooseParents(state);
   const baby = spawnSettler(state, home.x, home.y, 0, parents);
   baby.hunger = 80;
   baby.mood = 85;
-  if (parents) {
-    const [a, b] = parents;
-    a.partner = b.id;
-    b.partner = a.id;
-    for (const p of parents) remember(p, `La naissance ${of(baby.name)}, son enfant`);
-  }
-  pushLog(
-    state,
-    'birth',
-    parents
-      ? `${baby.name} est né·e, enfant ${of(parents[0].name)} et ${of(parents[1].name)} ! La famille compte ${state.settlers.length} membres.`
-      : `${baby.name} ouvre les yeux à son tour, sans parents, comme les tout premiers. Le village l’adopte : ${state.settlers.length} membres.`,
-  );
-  // A settlement that is full for its rank does not grow by a birth on screen: the newborn is one of the crowd who now has a face.
-  if (state.crowd >= 1 && population(state) > popCap(state)) state.crowd -= 1;
+  for (const p of parents) milestone(state, p, `La naissance ${of(baby.name)}, son enfant`);
+  for (const o of childrenOf(state, a)) if (o !== baby) remember(state, o, `La naissance ${of(baby.name)}, de sa fratrie`);
+  baby.diary.push({ time: state.time, text: `Ouvre les yeux, dans les bras ${of(a.name)} et ${of(b.name)}`, big: true });
+  pushLog(state, 'birth', `${baby.name} est né·e, enfant ${of(a.name)} et ${of(b.name)} ! La famille compte ${state.settlers.length} membres.`);
   say(baby, 'Areuh ?', 4);
   events.push({ type: 'birth', name: baby.name });
   events.push({ type: 'heart', x: baby.x, y: baby.y });
   for (const s of state.settlers) s.mood = Math.min(100, s.mood + 8);
+  celebrate(state, `la naissance ${of(baby.name)}`);
+  return true;
 }
 
-/** Children a couple has before the next births go to others: families stay small enough to be told apart. */
-const FAMILY_SIZE = 3;
-
-/**
- * Who the newborn's parents are: a couple whose family is still small, or two
- * adults who are not yet attached and not close kin. Null when nobody fits:
- * the little one then simply opens their eyes on the world, as the first two did.
- * Without that, a people born of one couple would be a single family of siblings.
- */
-function chooseParents(state: GameState): [Settler, Settler] | null {
-  // Elders are grandparents now: new families are for the younger ones.
-  const adults = state.settlers.filter((s) => s.age >= ADULT_AGE && !s.elder);
-  const couples: Array<[Settler, Settler]> = [];
-  for (const a of adults) {
-    const b = adults.find((o) => o.id === a.partner);
-    if (!b || a.id > b.id || b.partner !== a.id) continue;
-    const children = state.settlers.filter((c) => c.parents?.includes(a.id) && c.parents.includes(b.id)).length;
-    if (children < FAMILY_SIZE) couples.push([a, b]);
-  }
-  const single = adults.filter((s) => s.partner === null);
-  // Half of the time a family grows; otherwise a new one is founded, if two free hearts can be found.
-  if (couples.length && (single.length < 2 || rand(state) < 0.5)) return pick(state, couples);
-  if (single.length >= 2) {
-    const a = pick(state, single);
-    const free = single.filter((o) => o !== a && !related(a, o));
-    if (free.length) {
-      // Always in the same order (the elder of the two first), whoever was drawn first.
-      const b = pick(state, free);
-      return a.id < b.id ? [a, b] : [b, a];
-    }
-  }
-  return couples.length ? pick(state, couples) : null;
+/** Someone comes up from the shore, alone, and is made welcome. False when no shore can be reached. */
+function arrival(state: GameState, events: GameEvent[]): boolean {
+  const shores: number[] = [];
+  const way = findPath(state, state.camp.x, state.camp.y, (x, y, tile) => {
+    if (tile.building === null && !tile.node && isShore(state, x, y) && Math.hypot(x - state.camp.x, y - state.camp.y) > 6) shores.push(idx(state, x, y));
+    return shores.length >= 8;
+  });
+  if (!way && !shores.length) return false;
+  const from = pick(state, shores);
+  const x = from % state.w;
+  const s = spawnSettler(state, x, (from - x) / state.w, ADULT_AGE + rand(state) * 8 * DAY_LENGTH);
+  s.hunger = 45;
+  s.path = pathTo(state, s.x, s.y, state.camp.x, state.camp.y) ?? [];
+  s.task = { kind: 'wander' };
+  const trait = TRAITS[s.trait];
+  milestone(state, s, 'Est arrivé·e par la mer, en suivant une fumée');
+  pushLog(state, 'birth', `👣 Quelqu’un remonte de la plage : ${s.name}, ${trait.label.toLowerCase()}. On lui fait une place près du feu : ${state.settlers.length} membres.`);
+  say(s, voiced(state, [['Hou… hou ?', '*tend ses mains vides*'], ['Ami. Fatigue. Feu ?'], ['J’ai vu votre fumée, de très loin. Je peux rester un peu ?', 'Est-ce que… il y aurait de la place pour quelqu’un ?']]), 6);
+  events.push({ type: 'arrival', name: s.name });
+  for (const o of state.settlers) if (o !== s) o.mood = Math.min(100, o.mood + 4);
+  celebrate(state, `l’arrivée ${of(s.name)}`);
+  return true;
 }
 
 /** Roughly what the village eats in a winter, when next to nothing can be gathered. */
@@ -1393,7 +1461,9 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
     growing = frame.teaching;
     if (frame.elders.some((e) => Math.hypot(e.x - s.x, e.y - s.y) < ELDER_EARSHOT)) growing *= ELDER_TEACHING;
   }
+  const wasChild = s.age < ADULT_AGE;
   s.age += dt * growing;
+  if (wasChild && s.age >= ADULT_AGE) comeOfAge(state, s);
   if (s.petCooldown > 0) s.petCooldown = Math.max(0, s.petCooldown - dt);
   if (s.say && (s.say.ttl -= dt) <= 0) s.say = null;
   s.hunger = Math.max(0, s.hunger - HUNGER_RATE * env.appetite * dt);
@@ -1419,8 +1489,12 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
       if (state.time >= task.until) chooseTask(state, s);
       break;
 
+    case 'life':
+      live(state, s, dt, events);
+      break;
+
     case 'wander':
-      if (night) return startSleep(state, s);
+      if (night) return retire(state, s);
       if (walk(state, s, dt)) {
         const friend = state.settlers.find((o) => o !== s && Math.hypot(o.x - s.x, o.y - s.y) < 1.6);
         if (friend && rand(state) < 0.35) {
@@ -1434,7 +1508,7 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
 
     case 'gather':
       if (task.phase === 'go') {
-        if (night) return startSleep(state, s);
+        if (night) return retire(state, s);
         if (!walk(state, s, dt)) break;
         if (!sourceReady(state, task.source, task.tx, task.ty)) {
           s.task = { kind: 'idle', until: state.time + 0.3 };
@@ -1458,7 +1532,7 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
           const res = s.carrying.res;
           store(state, res, s.carrying.n);
           s.carrying = null;
-          addIdeas(state, traitFactor(s, 'ideasWork'), events);
+          addIdeas(state, TRIP_IDEAS * traitFactor(s, 'ideasWork'), events);
           practise(state, s, SOURCE_WORK[task.source]);
         }
         s.task = { kind: 'idle', until: state.time + 0.2 + rand(state) * 0.4 };
@@ -1472,7 +1546,7 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
         break;
       }
       if (task.phase === 'go') {
-        if (night) return startSleep(state, s);
+        if (night) return retire(state, s);
         if (walk(state, s, dt)) task.phase = 'work';
         break;
       }
@@ -1499,7 +1573,7 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
           delete b.damaged;
           pushLog(state, 'build', `Réparation terminée (${BUILDINGS[b.kind].name}) : c’est de nouveau debout, plus solide qu’avant.`);
         } else if (renewal === 'move') {
-          pushLog(state, 'build', 'Le champ a été déplacé : on le cultive maintenant au-delà des maisons.');
+          logOnce(state, 'build', 'Le champ a été déplacé : on le cultive maintenant au-delà des maisons.');
         } else if (renewal === 'rebuild') {
           pushLog(state, 'build', `Reconstruction terminée : à la place de l’ancien, un nouveau bâtiment (${BUILDINGS[b.kind].name}).`);
         } else if (b.monument) {
@@ -1524,10 +1598,10 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
       }
       task.timer -= dt;
       if (task.timer > 0) break;
-      if (s.hunger < 70 && state.stock.food >= 1) {
+      if (peckish(state, s) && state.stock.food >= 1) {
         state.stock.food -= 1;
-        s.hunger = Math.min(100, s.hunger + (knows(state, 'cooking') && litFire(state) ? 55 : 35));
-        task.timer = 1.2;
+        s.hunger = Math.min(100, s.hunger + mealSize(state));
+        task.timer = 3.5;
       } else {
         s.task = { kind: 'idle', until: state.time + 0.2 };
       }
@@ -1547,7 +1621,13 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
   }
 }
 
-const BUILD_SHIFT = 4;
+/** What a trip teaches whoever makes it. */
+const TRIP_IDEAS = 0.5;
+const mealSize = (state: GameState): number => (knows(state, 'cooking') && litFire(state) ? 55 : 35);
+/** Room for another serving, without wasting most of it. */
+const peckish = (state: GameState, s: Settler): boolean => s.hunger <= 100 - mealSize(state) * 0.75;
+
+const BUILD_SHIFT = 18;
 /** How much a village in mourning is weighed down, for as long as it mourns. */
 const MOURNING_MOOD = 10;
 /** Elders work and walk more slowly, and a cold takes the spring out of anyone's step. */
@@ -1557,12 +1637,12 @@ const SICK_WALK = 0.7;
 
 /** Counts a piece of finished work; the day it makes someone's craft, the village hears about it. */
 function practise(state: GameState, s: Settler, kind: Exclude<WorkKind, 'shrine'>, amount = 1): void {
-  if (!countWork(s, kind, amount)) return;
+  if (!countWork(s, kind, amount, state.settlers)) return;
   const craft = CRAFTS[kind];
   pushLog(state, 'story', `${s.name} a trouvé sa place : ${craft.emoji} ${craft.title}. ${craft.desc}`);
 }
 
-function walk(state: GameState, s: Settler, dt: number): boolean {
+export function walk(state: GameState, s: Settler, dt: number): boolean {
   let budget = WALK_SPEED * dt * (s.hunger <= 0 ? 0.55 : 1) * (s.age < ADULT_AGE ? 0.8 : 1) * (s.elder ? ELDER_WALK : 1) * (s.sick > 0 ? SICK_WALK : 1);
   while (s.path.length && budget > 0) {
     const next = s.path[0] as number;
@@ -1588,12 +1668,15 @@ function walk(state: GameState, s: Settler, dt: number): boolean {
   return s.path.length === 0;
 }
 
+/** Trips it takes to bring in a field. */
+const SHEAVES = 3;
+
 const workSpeed = (state: GameState): number =>
   (knows(state, 'stone_tools') ? 1.5 : 1) * (1 + 0.1 * inventionCount(state, 'work'));
 
 function workTime(state: GameState, source: GatherSource): number {
-  const base: Record<GatherSource, number> = { bush: 2.5, tree: 2.5, rock: 3.5, farm: 3, fish: 6 };
-  const t = source === 'tree' && knows(state, 'chop') ? 5 : base[source];
+  const base: Record<GatherSource, number> = { bush: 15, tree: 15, rock: 18, farm: 16, fish: 28 };
+  const t = source === 'tree' && knows(state, 'chop') ? 24 : base[source];
   return t / workSpeed(state);
 }
 
@@ -1645,8 +1728,13 @@ function harvest(state: GameState, source: GatherSource, x: number, y: number): 
       break;
     case 'farm': {
       const b = state.buildings.find((f) => f.id === tile.building)!;
-      b.growth = 0;
-      n = (hasTool(state, 'hoe') ? 9 : 6) * (knows(state, 'husbandry') ? 1.5 : 1) * climate(state).harvest;
+      // A ripe field is brought in armful by armful, and lies bare once the last one is gone.
+      b.sheaves = (b.sheaves ?? 1) - 1;
+      if (b.sheaves <= 0) {
+        b.growth = 0;
+        delete b.sheaves;
+      }
+      n = ((hasTool(state, 'hoe') ? 9 : 6) / SHEAVES) * (knows(state, 'husbandry') ? 1.5 : 1) * climate(state).harvest;
       break;
     }
   }
@@ -1659,17 +1747,22 @@ function harvest(state: GameState, source: GatherSource, x: number, y: number): 
 }
 
 function chooseTask(state: GameState, s: Settler): void {
-  if (isNight(state) && s.hunger >= 15) return startSleep(state, s);
-  if (s.hunger < 40 && state.stock.food >= 1) {
+  if (isNight(state) && s.hunger >= 15) return retire(state, s);
+  // When the stores allow it, they eat together, at noon and before the evening; in hard times, only when hunger bites.
+  if (state.stock.food >= 1 && (s.hunger < 40 || (mealtime(state) && peckish(state, s) && state.stock.food >= state.settlers.length * 2))) {
     s.path = pathTo(state, s.x, s.y, state.camp.x, state.camp.y) ?? [];
     s.task = { kind: 'eat', phase: 'go', timer: 0 };
     return;
   }
-  if (isNight(state)) return startSleep(state, s);
+  if (isNight(state)) return retire(state, s);
   if (s.sick > 0) return rest(state, s);
-  if (s.age < ADULT_AGE) return startWander(state, s);
+  if (s.age < ADULT_AGE) {
+    if (rand(state) >= 0.85 || !pastime(state, s)) startWander(state, s);
+    return;
+  }
   // Elders leave sites, logs and stones to younger arms, unless there are too few of those.
   const retired = s.elder && !eldersHelp(state);
+  if (spendTime(state, s, retired ? 0 : urgency(state))) return;
 
   for (const b of state.buildings) {
     if (b.progress >= 1 || retired) continue;
@@ -1715,12 +1808,31 @@ function chooseTask(state: GameState, s: Settler): void {
   }
   // Something is needed and nowhere to be found in what they know: someone goes and looks. The curious need no reason.
   if (!state.mapped && (lacking || (wanderlust(s) && rand(state) < 0.5)) && startExplore(state, s)) return;
+  // Nothing presses: there is always some small thing to see to, or an hour to oneself.
+  if (rand(state) < 0.55 ? tend(state, s) : pastime(state, s)) return;
   startWander(state, s);
 }
 
-const CRAFT_LEANING = 1.3;
+/** How badly the village lacks hands, from 0 (nothing presses) to 1: what decides whether one may sit down for a while. */
+function urgency(state: GameState): number {
+  const pop = state.settlers.length;
+  const { food, wood } = state.stock;
+  let need = 1 - food / (pop * 5);
+  if (climate(state).season === 'autumn' && food < Math.min(stockCap(state), winterNeed(state)) * 0.9) need = Math.max(need, 0.6);
+  if (knows(state, 'gather_wood')) need = Math.max(need, 0.8 * (1 - wood / 6));
+  if (state.plan.wood > wood || state.plan.stone > state.stock.stone || state.buildings.some((b) => b.progress < 1)) need = Math.max(need, 0.4);
+  return knows(state, 'forage') ? need : 0;
+}
+
+/** Night has fallen: a while by the fire if there is one, then to bed. */
+function retire(state: GameState, s: Settler): void {
+  if (!turnIn(state, s)) startSleep(state, s);
+}
+
+const CRAFT_LEANING = 1.6;
 /** How far someone walks to the kind of place their craft prefers before settling for whatever is nearest. */
 const CRAFT_REACH = 14;
+const LIKINGS: readonly GatherSource[] = ['farm', 'bush', 'fish'];
 
 function startGather(state: GameState, s: Settler, res: ResourceKind): boolean {
   const env = climate(state);
@@ -1761,8 +1873,10 @@ function startGather(state: GameState, s: Settler, res: ResourceKind): boolean {
     });
   const craft = s.craft ? CRAFTS[s.craft] : null;
   let path: number[] | null = null;
-  if (res === 'food' && craft?.res === 'food') {
-    path = search(craft.source);
+  // Before they have a craft, everyone has a liking of their own: the bushes, the shore or the fields.
+  const liking = craft ? (craft.res === 'food' ? craft.source : null) : LIKINGS[s.id % LIKINGS.length]!;
+  if (res === 'food' && liking) {
+    path = search(liking);
     if (path && path.length > CRAFT_REACH) path = null;
   }
   path ??= search(null);
