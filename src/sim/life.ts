@@ -52,7 +52,7 @@ export const ELDER_WISDOM = 3;
 /** How much faster a child grows up within earshot of an elder's stories. */
 export const ELDER_TEACHING = 1.25;
 export const ELDER_EARSHOT = 4;
-const MAX_ANCESTORS = 24;
+export const MAX_ANCESTORS = 24;
 /** What a farewell takes from everyone's mood on the spot; twice as much for the family. */
 const GRIEF = 12;
 
@@ -68,7 +68,7 @@ export function eldersHelp(state: GameState): boolean {
   return n < Math.max(2, Math.ceil(state.settlers.length / 4));
 }
 
-function promoteElders(state: GameState): void {
+export function promoteElders(state: GameState): void {
   const quota = elderQuota(state.settlers.length);
   let elders = state.settlers.filter((s) => s.elder).length;
   const next = state.settlers.filter((s) => !s.elder && s.age >= ELDER_AGE).sort((a, b) => b.age - a.age);
@@ -160,7 +160,7 @@ export function passOn(state: GameState, s: Settler, events: GameEvent[]): void 
   const days = Math.round(s.age / DAY_LENGTH);
   const text =
     `${s.name} a fermé les yeux à l’aube, paisiblement, au milieu des siens, après une longue vie de ${days} jours. ` +
-    `${s.name} a rejoint les ancêtres : une pierre fleurie garde son souvenir près du sanctuaire.` +
+    `${s.name} a rejoint les ancêtres : une pierre fleurie garde son souvenir près du ${sanctuary(state) ? 'sanctuaire' : 'feu'}.` +
     (state.belief ? ` Le village confie son repos à sa croyance : ${state.belief.name}.` : '');
   pushLog(state, 'story', text, { what: 'death' });
   pushChat(state, 'system', text);
@@ -181,7 +181,7 @@ function endMourning(state: GameState): void {
   state.mourning = 0;
   const last = state.ancestors[state.ancestors.length - 1];
   if (!last) return;
-  pushLog(state, 'story', `Les larmes sèchent. Le souvenir ${of(last.name)} reste auprès du sanctuaire et réchauffe le village.`);
+  pushLog(state, 'story', `Les larmes sèchent. Le souvenir ${of(last.name)} reste auprès du ${sanctuary(state) ? 'sanctuaire' : 'feu'} et réchauffe le village.`);
   for (const s of state.settlers) s.mood = Math.min(100, s.mood + 4);
 }
 
@@ -278,7 +278,7 @@ export function startHappening(state: GameState, kind: HappeningKind, events: Ga
       line = 'Quelle abondance ! Les buissons croulent sous les baies et les épis sont lourds.';
       break;
     case 'rainbow':
-      line = 'Un arc-en-ciel enjambe l’île ! Tout le village lève le nez, émerveillé.';
+      line = 'Un arc-en-ciel enjambe le ciel ! Tout le village lève le nez, émerveillé.';
       for (const s of state.settlers) s.mood = Math.min(100, s.mood + 5);
       break;
   }

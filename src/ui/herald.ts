@@ -4,6 +4,7 @@ import { formatPop, population, rankDef } from '../sim/ranks';
 import { MONUMENTS } from '../sim/history';
 import { pictureFor } from '../sim/pictures';
 import { HAPPENINGS } from '../sim/seasons';
+import { wayIn } from '../sim/towns';
 import { skillLook } from '../sim/trails';
 import { headline, type Gazette } from '../sim/gazette';
 import type { GameEvent, GameState } from '../sim/types';
@@ -65,7 +66,7 @@ export function newsOf(state: GameState, events: readonly GameEvent[]): News[] {
     } else if (e.type === 'birth') {
       out.push({ emoji: '👶', title: `${e.name} est né·e`, text: 'Ce soir, on danse autour du feu.', tone: 'joy', weight: 3, ...about(state, e.name) });
     } else if (e.type === 'arrival') {
-      out.push({ emoji: '👋', title: `${e.name} arrive par la mer`, text: 'Quelqu’un a vu la fumée de loin, et demande à rester.', tone: 'joy', weight: 3, ...about(state, e.name) });
+      out.push({ emoji: '👋', title: `${e.name} arrive ${wayIn(state)}`, text: 'Quelqu’un a vu la fumée de loin, et demande à rester.', tone: 'joy', weight: 3, ...about(state, e.name) });
     } else if (e.type === 'union') {
       out.push({ emoji: '❤', title: e.names.join(' et '), text: 'Ils ne font plus qu’un foyer.', tone: 'joy', weight: 4, ...about(state, ...e.names) });
     } else if (e.type === 'rank') {

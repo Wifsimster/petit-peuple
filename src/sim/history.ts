@@ -20,6 +20,7 @@ import {
   tickRealm,
   type Target,
 } from './realm';
+import { comeHome, emigrant } from './towns';
 import { DAY_LENGTH, SEASONS, SEASON_IDS, seasonIndex, seasonOf, yearNumber } from './seasons';
 import { ADULT_AGE, addIdeas, dayNumber, dayPhase, isNight, knows, pushChat, pushLog, say, stockCap, store } from './sim';
 import type {
@@ -384,7 +385,8 @@ function openAnnals(state: GameState): void {
 
 /** Adds a line to their annals. Keeping annals is what writing is for: nothing is written before they can write. */
 export function chronicle(state: GameState, kind: AnnalKind, fact: string): void {
-  if (!knows(state, 'writing')) return;
+  // The annals are those of the people: a daughter village keeps its own journal.
+  if (state.town || !knows(state, 'writing')) return;
   state.chronicle.push({ id: state.nextId++, time: state.time, kind, fact: tidy(fact, FACT_LENGTH) });
   if (state.chronicle.length > CHRONICLE_MAX) state.chronicle.splice(0, state.chronicle.length - CHRONICLE_MAX);
 }
@@ -751,6 +753,8 @@ export function foundColony(state: GameState, events: GameEvent[]): boolean {
   const crowd = Math.floor(state.crowd);
   const followers = numbers ? Math.min(crowd, Math.max(ABSTRACT_MIN, Math.min(ABSTRACT_MAX, Math.round(all * ABSTRACT_SHARE)))) : Math.min(crowd, Math.round(crowd * FOLLOWERS_SHARE));
   const walkers = leaving.map((s) => ({ name: s.name, look: s.look }));
+  // They are not forgotten: whoever visits the place they settle in finds them there.
+  const folk = leaving.map((s) => emigrant(state, s));
   state.settlers = state.settlers.filter((s) => !leaving.includes(s));
   state.crowd -= followers;
   state.stock.food -= COLONY_PROVISIONS.food;
@@ -783,6 +787,7 @@ export function foundColony(state: GameState, events: GameEvent[]): boolean {
       by: plan.by,
       founded: state.time,
       founders: names,
+      ...(folk.length ? { folk } : {}),
       parent: 0,
       pop: Math.min(LOCAL_MAX_POP, size * (plan.blessed ? 1.5 : 1)),
       speciality,
@@ -809,7 +814,7 @@ export function foundColony(state: GameState, events: GameEvent[]): boolean {
   const target = dest.far;
   const kind = SITES[siteOf(state, target.site).kind];
   const joined = target.join !== null ? state.realm.settlements.find((d) => d.id === target.join) : undefined;
-  sendParty(state, 0, target, { size, founders: names, blessed: !!plan.blessed, name: plan.name, desc: plan.desc, by: plan.by, speciality: plan.speciality });
+  sendParty(state, 0, target, { size, founders: names, folk, blessed: !!plan.blessed, name: plan.name, desc: plan.desc, by: plan.by, speciality: plan.speciality });
   state.realm.wish = null;
   const way = target.bySea ? 'en barque, depuis le ponton' : 'en radeau, par le détroit';
   const goal = joined ? `prêter main-forte à ${joined.name}` : `fonder ${plan.name || 'un nouveau foyer'} ${kind.toward}`;
@@ -923,7 +928,8 @@ export function mergeHamlet(state: GameState, colony: Colony, events: GameEvent[
   for (const spot of plots.homes) raise(spot, dwelling);
   for (const spot of plots.fields) raise(spot, 'farm');
   const heads = Math.floor(colony.pop);
-  state.crowd += heads;
+  // Those the creator knows there keep their faces; the others join the crowd.
+  state.crowd += Math.max(0, heads - comeHome(state, colony));
   const realm = state.realm;
   realm.settlements = realm.settlements.filter((d) => d !== colony);
   realm.quarters.push({ name: colony.name, x: at.x, y: at.y, joined: state.time });

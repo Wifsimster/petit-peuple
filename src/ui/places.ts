@@ -3,7 +3,7 @@ import { foldedFact } from './facts';
 import { capitalize } from './person';
 import { SPECIALITIES, harbour } from '../sim/history';
 import { of } from '../sim/people';
-import { LAST_RANK, PIONEER_FACT, formatPop, rankDef } from '../sim/ranks';
+import { LAST_RANK, PIONEER_FACT, formatPop, population, rankDef } from '../sim/ranks';
 import { BLESS_COST, LOCAL_MAX_POP, SITES, SITE_KINDS, blessable, daughterMaxRank, knownShare, knownSites, realmPopulation, settlementById, siteOf, steerable, tellSites } from '../sim/realm';
 import { DAY_LENGTH, seasonIndex } from '../sim/seasons';
 import type { GameState, Party, Scout, Settlement, Site, SiteKind } from '../sim/types';
@@ -125,8 +125,24 @@ export function growthOf(state: GameState, d: Settlement): { share: number; next
   return { share: clamp(pop / Math.max(1, next.pop - 1)), next: null, text: d.rank >= capacity ? 'Cette terre n’en nourrira pas davantage.' : 'Il grandira encore quand ton village, lui aussi, sera plus grand.' };
 }
 
-/** The daughters, the largest first. */
-export function placeRows(state: GameState): Row[] {
+/** The village where it all began, on top of the list of the others. */
+export function homeRow(state: GameState, here = 0): Row {
+  return {
+    key: 'home:0',
+    target: { kind: 'home' },
+    name: state.people?.name ?? 'Ton village',
+    about: `⭐ Le premier village · ${formatPop(population(state))} habitants${here ? '' : HERE}`,
+    share: null,
+    meaning: here ? 'Rentrer au premier village' : 'Revenir au village',
+    view: { land: 'island', season: seasonIndex(state), seed: 0, of: { place: state.rank, speciality: null, twin: 0 } },
+  };
+}
+
+/** Beside the place where the creator is. */
+const HERE = ' · <b>tu es ici</b>';
+
+/** The daughters, the largest first; `here` is the one the creator is visiting, 0 at home. */
+export function placeRows(state: GameState, here = 0): Row[] {
   return [...state.realm.settlements]
     .sort((a, b) => b.pop - a.pop || a.founded - b.founded)
     .map((d) => {
@@ -138,7 +154,7 @@ export function placeRows(state: GameState): Row[] {
         key: `settlement:${d.id}`,
         target: { kind: 'settlement', id: d.id },
         name: d.name,
-        about: `${def.emoji} ${escapeHtml(capitalize(def.name))} · ${formatPop(pop)} habitant${plural(pop)}${young ? ' · <b>neuf</b>' : ''}`,
+        about: `${def.emoji} ${escapeHtml(capitalize(def.name))} · ${formatPop(pop)} habitant${plural(pop)}${d.id === here ? HERE : young ? ' · <b>neuf</b>' : ''}`,
         share: growth.share,
         meaning: growth.text,
         view: placeView(state, d),
@@ -268,11 +284,11 @@ export interface Card {
   share: number;
 }
 
-/** The card of whatever was picked; null when it is no longer there. */
-export function cardOf(state: GameState, target: MapTarget): Card | null {
+/** The card of whatever was picked; null when it is no longer there. `here` is the village the creator is in, 0 at home. */
+export function cardOf(state: GameState, target: MapTarget, here = 0): Card | null {
   if (target.kind === 'settlement') {
     const d = settlementById(state, target.id);
-    return d ? settlementCard(state, d) : null;
+    return d ? settlementCard(state, d, here) : null;
   }
   if (target.kind === 'party') {
     const p = state.realm.parties.find((o) => o.id === target.id);
@@ -320,7 +336,7 @@ function scoutCard(state: GameState, s: Scout): Card {
   };
 }
 
-function settlementCard(state: GameState, d: Settlement): Card {
+function settlementCard(state: GameState, d: Settlement, here: number): Card {
   const def = rankDef(d.rank);
   const spec = SPECIALITIES[d.speciality];
   const site = SITES[siteOf(state, d.site).kind];
@@ -337,6 +353,8 @@ function settlementCard(state: GameState, d: Settlement): Card {
       head(escapeHtml(d.name), `${def.emoji} ${escapeHtml(def.name)}`),
       `<p class="now"><strong>${formatPop(pop)} habitant${plural(pop)}</strong> · ${spec.emoji} ${escapeHtml(capitalize(living))}</p>`,
       d.desc ? `<p class="desc">${escapeHtml(d.desc)}</p>` : '',
+      `<button type="button" class="primary enter" data-enter="${d.id}">👣 ${d.id === here ? 'Tu es ici : y retourner' : 'Entrer dans le village'}</button>`,
+      d.local && !here ? `<button type="button" class="aside" data-visit="${d.id}">Le voir depuis ton village</button>` : '<button type="button" class="aside" data-near="1">Voir de plus près</button>',
       `<div class="way"><div class="bar"><i></i></div><p><span>${escapeHtml(growth.text)}</span></p></div>`,
       '<dl>',
       `<dt>Fondation</dt><dd>Jour ${dayOf(d.founded)}, par ${by}${d.blessed ? ' ✨' : ''}</dd>`,
@@ -345,9 +363,6 @@ function settlementCard(state: GameState, d: Settlement): Card {
       `<dt>Lieu</dt><dd>${d.local ? '🏝️ sur l’île du village' : `${site.emoji} ${escapeHtml(site.label)}`}</dd>`,
       `<dt>Échanges</dt><dd>${d.overseas ? '⛵ Une barque' : '🛒 Une caravane'} en rapporte ${escapeHtml(spec.gift)}, sauf en hiver</dd>`,
       '</dl>',
-      d.local
-        ? `<button type="button" class="primary" data-visit="${d.id}">Voir le hameau dans le village</button>`
-        : '<button type="button" class="primary" data-near="1">Voir de plus près</button>',
       foldedFact(`Les vrais lieux de ce genre`, def),
     ].join(''),
   };

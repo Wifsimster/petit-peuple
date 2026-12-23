@@ -522,6 +522,11 @@ function fall(state: GameState, cause: DeathCause, events: GameEvent[]): void {
 export function tickDoom(state: GameState, events: GameEvent[]): void {
   const doom = state.doom;
   if (doom.fallen) return;
+  // What may end the people strikes where it began. In a daughter village one only gets better: its neighbours never let it starve.
+  if (state.town) {
+    for (const s of state.settlers) if (s.hunger > 0 && !s.cold) s.health = Math.min(100, s.health + HEALING);
+    return;
+  }
   const calamity = doom.calamity;
   if (calamity && (state.time >= calamity.until || (calamity.kind === 'deepwinter' && seasonOf(state) !== 'winter'))) endCalamity(state);
   const spared = state.away || state.time < GRACE;
@@ -564,7 +569,7 @@ export function tickDoom(state: GameState, events: GameEvent[]): void {
 /** At first light: a famine keeps the land barren, and the world may think of a calamity. */
 export function dawnDoom(state: GameState, events: GameEvent[]): void {
   const doom = state.doom;
-  if (doom.fallen) return;
+  if (doom.fallen || state.town) return;
   if (doom.calamity?.kind === 'famine') barren(state);
   if (state.away || doom.calamity || state.time < doom.next) return;
   drawCalamity(state, events);

@@ -213,7 +213,7 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
 
 | Où | Quoi |
 | --- | --- |
-| En haut à gauche | La **plaque** du village (nom, rang, habitants ; un clic montre le prochain palier) et les **réserves** : la barre dit si elles sont pleines, la flèche ce qui monte ou descend sur une journée |
+| En haut à gauche | Dans un village-fille, la **flèche** du retour ; la **plaque** du village (nom, rang, habitants ; un clic montre le prochain palier) et les **réserves** : la barre dit si elles sont pleines, la flèche ce qui monte ou descend sur une journée |
 | En haut à droite | La saison et le jour, la vitesse, 🔭 **Flâner**, le menu |
 | À droite | L'**inspiration**, puis tout ce qu'elle achète. « Dans l'histoire » déplie le récit et la source d'un savoir. La croix range le volet : il devient le bouton **Enseigner** du quai |
 | En bas à droite | Le **quai** : Habitants, Savoirs, Civilisation, Sanctuaire, Carte |
@@ -820,6 +820,30 @@ fragile. Les filles grandissent, gravissent les mêmes rangs un pas derrière le
   carte ou dans une liste, y mène l'œil et ouvre sa fiche dans la même colonne, sans rien cacher de
   la carte : sa carte postale, ce qui lui manque pour grandir, sa mère et ses filles. Quand des
   pionniers arrivent pendant qu'on lit leur fiche, elle devient celle du village qu'ils fondent.
+  De là, on entre dans n'importe quel village.
+
+### Entrer dans un village
+
+![Baie-des-Mouettes, un village-fille au bord de la mer](entrer.webp)
+
+Tous les villages de la carte se visitent (`src/sim/towns.ts`) : « Entrer dans le village » sur sa fiche,
+ou un double-clic, sur la carte comme sur le hameau de l'île. La flèche en haut à gauche ramène au premier
+village, et dit s'il s'y est passé quelque chose entre-temps.
+
+- **Un vrai village.** Tant que personne ne le regarde, un village-fille n'est que quelques nombres. Le jour
+  où tu y entres, il devient un monde comme le premier : sa terre (la mer d'un côté sur une côte, un fleuve,
+  une forêt…), ses toits, ses familles, son journal, sous les mêmes règles de vie. Son passé est rejoué à
+  grands traits depuis le soir de sa fondation : unions, naissances, adieux, bâtiments.
+- **Ce que disait la carte reste vrai** : autant d'habitants, le même rang, la même spécialité. On y voit
+  trente visages au plus ; les autres sont sa foule.
+- **On y retrouve les siens.** Qui a quitté le premier village y est, avec son caractère, son carnet et ses
+  souvenirs. Quand le hameau de l'île rejoint le village, ses habitants gardent leur visage.
+- **Un seul peuple.** Savoirs, outils, croyance et inspiration sont communs : ce que tu enseignes là-bas est
+  su partout le soir même. Une visite ne rapporte ni idées ni inspiration, et rien de grave n'arrive là-bas.
+- **Le premier village continue** pendant ce temps, à la même vitesse ; personne n'y meurt, et personne
+  que tu connais n'en part sans toi, comme lorsque le jeu est fermé.
+- **Chaque village est gardé** comme tu l'as laissé, avec la partie ; à la visite suivante, il a vécu les
+  jours écoulés. Au-delà de 32 villages visités, le plus anciennement vu sera redessiné à la prochaine visite.
 
 De proche en proche, l'agriculture a traversé l'Europe à 0,6–1,3 km par an
 ([Pinhasi, Fort & Ammerman 2005](https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.0030410)).
@@ -848,6 +872,7 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | `src/sim/daily.ts` | Leurs journées : à quoi chacun passe son temps, veillée, fêtes. S'appuie sur les liens (`bonds.ts`), les objets (`things.ts`), les petites tâches (`chores.ts`) et leurs paroles (`talk.ts`). |
 | `src/sim/catalog.ts` | Savoirs et outils, en données, avec dates, faits et coûts. |
 | `src/sim/ranks.ts`, `src/sim/realm.ts` | Rangs et population au-delà des colons visibles ; carte du monde, villages-filles, pionniers, commerce. |
+| `src/sim/towns.ts` | Les villages-filles où l'on entre : leur terre, leur passé rejoué, ce qu'ils partagent avec le premier village, ce qu'un fichier en garde. |
 | `src/llm/` | Détection, client, esprit (`Mind`), répliques par lots (`chatter.ts`), chronique (`scribe.ts`), consommation (`usage.ts`). |
 | `server/` | Relais LLM (`relay.ts`), outils en ligne de commande (`cli-agents.ts`), serveur autonome (`standalone.ts`). |
 | `src-tauri/` | L'application à fenêtre (Rust, Tauri) : elle lance le serveur de `server/` avec le Node embarqué, ouvre la fenêtre dessus, et se met à jour (`src/main.rs`). |
@@ -856,7 +881,7 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
-| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`) et son carnet (`diary.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), mémoire des mondes (`lore.ts`), carte du monde (`atlas.ts`, et ce qu'elle dit dans `places.ts`), fenêtres et questions (`dialog.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
+| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`) et son carnet (`diary.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), mémoire des mondes (`lore.ts`), carte du monde (`atlas.ts`, et ce qu'elle dit dans `places.ts`), passage d'un village à l'autre (`passage.ts`), fenêtres et questions (`dialog.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
 | `scripts/rem.ts` | Convertit les pixels des feuilles de style en `rem`, pour que toute l'interface change de taille d'un coup. |
 

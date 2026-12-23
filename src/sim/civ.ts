@@ -155,7 +155,7 @@ export function resolveAxis(state: GameState, asked: unknown, shape?: MonumentSh
 /** Something of their own is achieved: its axis takes one step, under the name they gave it. */
 export function advanceAxis(state: GameState, item: Pick<Direction, 'name' | 'desc' | 'by' | 'axis' | 'requires'>): void {
   const axis = item.axis;
-  if (!isAxis(axis)) return;
+  if (!isAxis(axis) || state.town) return;
   state.civ.steps.push({ axis, index: state.civ.levels[axis]++, name: item.name, desc: item.desc, by: item.by, time: state.time, ...(item.requires ? { requires: [...item.requires] } : {}) });
   if (state.civ.wish === axis) state.civ.wish = null;
   pushLog(state, 'story', `${AXIS_DEFS[axis].emoji} ${AXIS_DEFS[axis].name} : un pas de plus avec « ${item.name} ».`);

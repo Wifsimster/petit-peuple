@@ -1,0 +1,17 @@
+/* The clouds between two villages: they close over the one, and open on the other. */
+#passage { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; overflow: hidden; opacity: 0; transition: opacity 0.5s ease-out; }
+#passage[hidden] { display: none; }
+#passage.shut { opacity: 1; transition: opacity 0.24s ease-in; }
+#passage::before {
+  content: ''; position: absolute; inset: -12%;
+  background:
+    radial-gradient(38% 34% at 16% 22%, #fffdf6 0 42%, transparent 72%), radial-gradient(42% 36% at 82% 16%, #fff6e2 0 40%, transparent 72%),
+    radial-gradient(46% 38% at 74% 82%, #fffaf0 0 44%, transparent 74%), radial-gradient(40% 36% at 22% 84%, #fdeed0 0 40%, transparent 72%), linear-gradient(180deg, #eef3ee, #f8e9c8);
+  transform: scale(1.14); transition: transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+}
+#passage.shut::before { transform: none; }
+#passage div { position: relative; max-width: min(34em, calc(100vw - 40px)); text-align: center; color: var(--ink); }
+#passage .ico { width: 92px; height: 92px; }
+#passage strong { display: block; margin-top: 4px; font-family: var(--display); font-weight: 600; font-size: clamp(1.7rem, 4.4vw, 2.6rem); line-height: 1.12; overflow-wrap: anywhere; }
+#passage span:last-child { display: block; margin-top: 7px; color: var(--ink-soft); font-size: 1.05rem; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { #passage, #passage.shut, #passage::before { transition: none; } }

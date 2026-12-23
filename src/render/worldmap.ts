@@ -39,6 +39,8 @@ const INK = '#4a3527';
 const INK_SOFT = '#8a735f';
 const ACCENT = '#e4572e';
 const GOLD = '#f2b233';
+/** The cloth of the daughter village one is in, the same as on its nameplate. */
+const TEAL = '#1c6169';
 
 /** Size of a tile of the island on the map, in details, for the places and for what grows between them, and how steeply the little pictures are looked down on. */
 const TILE = 10;
@@ -118,6 +120,8 @@ const overlap = (a: Rect, b: Rect, pad = 0): boolean => a.x < b.x + b.w + pad &&
 export class WorldMap {
   /** What the player clicked: ringed on the map. */
   selected: MapTarget | null = null;
+  /** The village the creator is in: 0 at home. */
+  here = 0;
   /** What the pointer is on: named on the map. */
   hover: MapTarget | null = null;
 
@@ -793,7 +797,7 @@ export class WorldMap {
   private layout(state: GameState): void {
     const all = state.realm.settlements;
     const homeName = state.people?.name ?? 'Ton village';
-    let key = `${this.baseKey}|${this.viewKey}|${state.rank}|${homeName}|${formatPop(population(state))}`;
+    let key = `${this.baseKey}|${this.viewKey}|${this.here}|${state.rank}|${homeName}|${formatPop(population(state))}`;
     for (const d of all) key += `|${d.id}:${d.rank}:${d.name}:${formatPop(d.pop)}`;
     if (key === this.marksKey) return;
     this.marksKey = key;
@@ -808,7 +812,9 @@ export class WorldMap {
     };
     const marks: Mark[] = [mark({ kind: 'home' }, 0, state.rank, null, homeName, population(state), this.kp * HOME)];
     for (const d of all) marks.push(mark({ kind: 'settlement', id: d.id }, d.id, d.rank, d.speciality, d.name, d.pop, this.kp));
-    const order = [...marks].sort((a, b) => Number(b.target.kind === 'home') - Number(a.target.kind === 'home') || parsePop(state, b) - parsePop(state, a));
+    // The first village, then the one the creator is in, always have their names.
+    const first = (m: Mark): number => (m.target.kind === 'home' ? 2 : m.target.kind === 'settlement' && m.target.id === this.here ? 1 : 0);
+    const order = [...marks].sort((a, b) => first(b) - first(a) || parsePop(state, b) - parsePop(state, a));
     const placed: Rect[] = [];
     const lineH = Math.round(14 * Math.max(0.95, Math.min(1.08, this.k))) * u;
     // Seen from far away, only names: the headcounts would be a crowd of their own.
@@ -818,7 +824,10 @@ export class WorldMap {
       const local = m.target.kind === 'settlement' && !!settlementById(state, m.target.id)?.local;
       const nameW = this.textWidth(this.nameFont(home), m.name);
       const popW = this.textWidth(this.popFont(), m.pop);
-      for (const withPop of far && !home ? [false] : [true, false]) {
+      // Where one is must be read, even over the picture of a neighbour.
+      const tries = far && !home ? [false] : [true, false];
+      for (const [n, withPop] of (first(m) === 1 ? [...tries, false] : tries).entries()) {
+        const loose = n >= tries.length;
         const w = Math.max(nameW, withPop ? popW : 0) + (home ? 18 : 12) * u;
         const h = (withPop ? lineH * 2 : lineH) + (home ? 7 : 5) * u;
         const cx = m.x - w / 2;
@@ -834,7 +843,7 @@ export class WorldMap {
         for (const [x, y] of spots) {
           const rect = { x: Math.max(3, Math.min(this.mw - w - 3, x)), y, w, h };
           if (rect.y < 3 || rect.y + h > this.mh - 3) continue;
-          if (placed.some((p) => overlap(p, rect, 2 * u)) || marks.some((o) => o !== m && overlap(o.box, rect, u))) continue;
+          if (placed.some((p) => overlap(p, rect, 2 * u)) || marks.some((o) => o !== m && !(loose && o.target.kind !== 'home') && overlap(o.box, rect, u))) continue;
           m.label = { rect, name: m.name, pop: withPop ? m.pop : '', home };
           placed.push(rect);
           break;
@@ -1084,8 +1093,9 @@ export class WorldMap {
     for (const m of byDepth) {
       const home = m.target.kind === 'home';
       if (!this.inView(m.x, m.y, m.box.w + m.box.h)) continue;
-      if (home) {
-        // The home village: a ring of light that breathes, and a star above.
+      const here = home ? !this.here : m.target.kind === 'settlement' && m.target.id === this.here;
+      if (here) {
+        // Where one is: a ring of light that breathes. The star stays above the first village.
         const pulse = 0.5 + 0.5 * Math.sin(t * 2);
         ctx.strokeStyle = '#ffd766';
         ctx.globalAlpha = 0.5 + 0.35 * pulse;
@@ -1097,6 +1107,18 @@ export class WorldMap {
       }
       this.drawPlace(m);
       if (home) this.drawSign('⭐', m.x, m.box.y - 7 * k + Math.sin(t * 2) * 1.4 * k, 17 * k);
+      else if (here && !(m.label && m.label.rect.y < m.box.y)) {
+        // Its nameplate above says it already, where there was no room below.
+        const y = m.box.y - 10 * k + Math.sin(t * 2) * 1.4 * k;
+        ctx.beginPath();
+        ctx.arc(m.x, y, 11 * k, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff8e8';
+        ctx.fill();
+        ctx.strokeStyle = TEAL;
+        ctx.lineWidth = 2.4 * k;
+        ctx.stroke();
+        this.drawSign('👣', m.x, y, 14 * k);
+      }
     }
 
     // Pioneers: on foot with their bundles, or in a boat where there is water.
@@ -1127,14 +1149,15 @@ export class WorldMap {
       const l = m.label;
       if (!l) continue;
       const lit = sameTarget(this.hover, m.target) || sameTarget(this.selected, m.target);
-      this.pill(l.rect, l.home ? ACCENT : lit ? '#ffffff' : 'rgba(255, 248, 232, 0.95)', l.home ? '#fff3dc' : lit ? GOLD : '#d8c095');
+      const dyed = l.home ? ACCENT : m.target.kind === 'settlement' && m.target.id === this.here ? TEAL : null;
+      this.pill(l.rect, dyed ?? (lit ? '#ffffff' : 'rgba(255, 248, 232, 0.95)'), dyed ? '#fff3dc' : lit ? GOLD : '#d8c095');
       const cx = l.rect.x + l.rect.w / 2;
       ctx.font = this.nameFont(l.home);
-      ctx.fillStyle = l.home ? '#ffffff' : INK;
+      ctx.fillStyle = dyed ? '#ffffff' : INK;
       if (l.pop) {
         ctx.fillText(l.name, cx, l.rect.y + l.rect.h * 0.32);
         ctx.font = this.popFont();
-        ctx.fillStyle = l.home ? 'rgba(255, 255, 255, 0.94)' : INK_SOFT;
+        ctx.fillStyle = dyed ? 'rgba(255, 255, 255, 0.94)' : INK_SOFT;
         ctx.fillText(l.pop, cx, l.rect.y + l.rect.h * 0.73);
       } else ctx.fillText(l.name, cx, l.rect.y + l.rect.h / 2 + 0.5 * this.u);
     }
@@ -1246,7 +1269,7 @@ export class WorldMap {
     // What is picked is told beside the map: no need to name it twice.
     if (!target || sameTarget(target, this.selected)) return;
     let text = '';
-    if (target.kind === 'home') text = 'Retourner au village';
+    if (target.kind === 'home') text = this.here ? 'Rentrer au premier village' : 'Retourner au village';
     else if (target.kind === 'site') {
       const s = state.realm.sites[target.id];
       if (!s) return;

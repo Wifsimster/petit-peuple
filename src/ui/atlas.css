@@ -57,7 +57,7 @@ button.atlas-row:hover { background: #fff; box-shadow: inset 0 0 0 1.5px var(--g
 .atlas-row img:not([src]) { opacity: 0.4; }
 .atlas-row strong { grid-area: 1 / 2; align-self: end; font-family: var(--display); font-weight: 600; font-size: 1.02rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .atlas-row span { grid-area: 2 / 2; margin-top: 1px; color: var(--ink-soft); font-size: 0.81rem; }
-.atlas-row span b { color: var(--green); font-weight: 800; }
+.atlas-row span b { color: var(--green); font-weight: 800; white-space: nowrap; }
 .atlas-row .bar { grid-area: 3 / 2; align-self: start; height: 5px; margin: 5px 0 0; }
 #atlas .atlas-row .bar > i, #atlas-card .way .bar > i { width: 100%; transform-origin: left; transform: scaleX(var(--done, 0)); border-radius: 0; transition: transform 0.4s; }
 #atlas-more { width: 100%; margin-top: 9px; font-size: 0.88rem; }
@@ -93,6 +93,9 @@ button.atlas-row:hover { background: #fff; box-shadow: inset 0 0 0 1.5px var(--g
 #atlas-card .place-link { padding: 0; border-radius: 4px; background: none; box-shadow: none; color: var(--accent-deep); font: inherit; font-weight: 800; text-decoration: underline dotted; text-underline-offset: 3px; }
 #atlas-card .place-link:hover { color: var(--accent); text-decoration-style: solid; transform: none; }
 #atlas-card button.primary { width: 100%; margin-top: 14px; padding: 9px 12px 10px; font-size: 0.96rem; }
+#atlas-card button.enter { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 12px 11px; font-size: 1.05rem; }
+#atlas-card button.enter .ico { width: 24px; height: 24px; }
+#atlas-card button.aside { width: 100%; margin-top: 8px; padding: 7px 12px 8px; font-size: 0.9rem; }
 
 /* History waits, folded, until one asks for it. */
 #atlas-side .history { margin-top: 13px; border-radius: 12px; background: var(--paper-2); font-size: 0.83rem; }

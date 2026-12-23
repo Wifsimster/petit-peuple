@@ -1,6 +1,6 @@
 import { leaveBeside } from './dialog';
 import { pictureOf } from './icons';
-import { cardOf, firstTab, heirOf, knownHtml, leadHtml, NOBODY, placeRows, steerHtml, tripRows, viewOf, type Row } from './places';
+import { cardOf, firstTab, heirOf, homeRow, knownHtml, leadHtml, NOBODY, placeRows, steerHtml, tripRows, viewOf, type Row } from './places';
 import { interfaceScale } from './size';
 import './atlas.css';
 import type { UiSound } from '../audio/sound';
@@ -25,6 +25,8 @@ export interface AtlasActions {
   bless(): void;
   /** Back to the village, in front of the hamlet of the home island. */
   visit(x: number, y: number): void;
+  /** Walks into a village: one of the daughters, or the first one, which is 0. */
+  enter(id: number): void;
   ui(kind: UiSound): void;
 }
 
@@ -66,6 +68,8 @@ export class Atlas {
   private readonly map = new WorldMap(this.canvas, pictureOf);
   private readonly last = new WeakMap<HTMLElement, string>();
   private state: GameState | null = null;
+  /** The village the creator is in: 0 at home. */
+  private here = 0;
   private tab: Tab = 'places';
   private all = false;
   /** The lines of the list on screen, by key: they are brought up to date in place, so that the one being read or pointed at stays. */
@@ -121,9 +125,10 @@ export class Atlas {
   }
 
   /** Opens the world map over the village; it is drawn frame by frame for as long as it stays open, and not at all otherwise. */
-  show(state: GameState): void {
+  show(state: GameState, here = 0): void {
     if (this.open) return;
     this.state = state;
+    this.here = this.map.here = here;
     this.actions.ui('open');
     this.all = false;
     this.tab = firstTab(state);
@@ -131,6 +136,7 @@ export class Atlas {
     this.dialog.showModal();
     this.map.resize(interfaceScale());
     this.map.focus(state);
+    if (here) this.map.show(state, { kind: 'settlement', id: here });
     this.refresh();
     const run = ++this.run;
     const frame = (now: number): void => {
@@ -149,8 +155,9 @@ export class Atlas {
   }
 
   /** What the map shows is what the game is now. */
-  update(state: GameState): void {
+  update(state: GameState, here = 0): void {
     this.state = state;
+    this.here = this.map.here = here;
     if (this.open) this.refresh();
   }
 
@@ -244,10 +251,21 @@ export class Atlas {
       }
       const target = under(e);
       // The home village is the way back to it.
-      if (target?.kind === 'home') return this.dialog.close();
+      if (target?.kind === 'home') return this.enter(0);
       if (target && !sameTarget(target, map.selected)) this.actions.ui('open');
       this.pick(target);
     });
+    // One press tells of a village, two walk into it.
+    canvas.addEventListener('dblclick', (e) => {
+      const target = under(e);
+      if (target?.kind === 'settlement') this.enter(target.id);
+    });
+  }
+
+  /** Leaves the map for the streets of a village. */
+  private enter(id: number): void {
+    this.dialog.close();
+    if (id !== this.here) this.actions.enter(id);
   }
 
   /** They know how to travel: no need to tell them any longer. */
@@ -325,8 +343,10 @@ export class Atlas {
     const button = (e.target as Element).closest<HTMLButtonElement>('button');
     const { state } = this;
     if (!button || button.disabled || !state) return;
-    const { pick, steer, bless, visit, near } = button.dataset;
-    if (pick) {
+    const { pick, steer, bless, visit, near, enter } = button.dataset;
+    if (enter) this.enter(Number(enter));
+    else if (pick === 'home:0') this.enter(0);
+    else if (pick) {
       const target = parse(pick);
       if (!target) return;
       this.actions.ui('open');
@@ -357,11 +377,11 @@ export class Atlas {
     if (!state) return;
     this.set(this.lead, leadHtml(state));
     let target = map.selected;
-    let card = target && cardOf(state, target);
+    let card = target && cardOf(state, target, this.here);
     if (target && !card && this.bound !== null) {
       // Pioneers who got there, a land someone settled: one goes on with the village that stands there now.
       target = map.selected = heirOf(state, this.bound);
-      card = target && cardOf(state, target);
+      card = target && cardOf(state, target, this.here);
     }
     if (!card) target = map.selected = null;
     this.dialog.classList.toggle('reading', !!card);
@@ -396,7 +416,7 @@ export class Atlas {
     const steering = this.tab === 'steer';
     this.steer.hidden = !steering;
     if (steering) this.set(this.steer, steerHtml(state));
-    const rows = steering ? [] : this.tab === 'trips' ? trips : placeRows(state);
+    const rows = steering ? [] : this.tab === 'trips' ? trips : state.realm.settlements.length ? [homeRow(state, this.here), ...placeRows(state, this.here)] : [];
     const shown = this.all || rows.length <= FEW + 1 ? rows : rows.slice(0, FEW);
     this.list(shown);
     this.nobody.hidden = steering || rows.length > 0;

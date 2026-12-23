@@ -38,9 +38,11 @@ import {
   lessonCost,
   researchGoal,
 } from '../sim/sim';
-import { SITES, localDaughter, realmPopulation, siteOf } from '../sim/realm';
+import { SITES, localDaughter, realmPopulation, settlementById, siteOf } from '../sim/realm';
 import { SOURCES } from '../sim/sources';
 import type { Building, GameEvent, GameState, LogEntry, SiteKind } from '../sim/types';
+import { homeName, homeOf } from '../sim/towns';
+import { growthOf } from './places';
 import type { Sheet } from '../render/bubbles';
 
 /** The lever a skill raises, and its step on it, for its card. */
@@ -87,6 +89,8 @@ export interface HudActions {
   bless(): void;
   /** Goes and sees a place of the village. */
   visit(x: number, y: number): void;
+  /** Walks into a village: one of the daughters, or the first one, which is 0. */
+  enter(id: number): void;
   /** Goes and sees someone: the camera, and their card. */
   look(id: number): void;
   /** Keeps someone on screen wherever they go, or lets go of them. */
@@ -164,6 +168,7 @@ export class Hud {
   private readonly popCount = el('pop-count');
   private readonly rankCard = el('rank-card');
   private readonly toMap = el<HTMLButtonElement>('to-map');
+  private readonly goBack = el<HTMLButtonElement>('go-back');
   private readonly atlas: Atlas;
   private readonly toKnowledge = el<HTMLButtonElement>('to-knowledge');
   /** What the tree's chip last counted, and for which world: only a discovery made while watching makes it glow. */
@@ -481,6 +486,9 @@ export class Hud {
   hush(): void {
     this.herald.clear();
     this.bare(false);
+    // The pointer rests where the last press was: what has just come under it was not asked for.
+    document.body.classList.add('landed');
+    addEventListener('pointermove', () => document.body.classList.remove('landed'), { once: true });
   }
 
   private follow(what: NonNullable<News['opens']>): void {
@@ -512,11 +520,14 @@ export class Hud {
 
   private wireMap(): void {
     this.toMap.addEventListener('click', () => this.openMap());
-    // The line about the realm, in the panel, opens the map too. That panel is rewritten often: a press may begin on one button
+    this.goBack.addEventListener('click', () => this.actions.enter(0));
+    // The line about the realm, in the panel, opens the map too, and that of the hamlet leads into it. That panel is rewritten often: a press may begin on one button
     // and end on its successor, which is no click for the browser, so the release is listened to as well.
     for (const type of ['click', 'pointerup'] as const) {
       this.research.addEventListener(type, (e) => {
-        if ((e.target as HTMLElement).closest?.('[data-map]')) this.openMap();
+        const link = (e.target as HTMLElement).closest?.<HTMLElement>('[data-map], [data-town]');
+        if (link?.dataset.town) this.actions.enter(Number(link.dataset.town));
+        else if (link) this.openMap();
       });
     }
   }
@@ -531,7 +542,7 @@ export class Hud {
     if (this.atlas.open || this.toMap.hidden || this.homeDialog.open || !this.state) return;
     if (this.shrine.open) this.shrine.close();
     this.popBox.classList.remove('open');
-    this.atlas.show(this.state);
+    this.atlas.show(homeOf(this.state), this.state.town?.id);
   }
 
   /** The settings keep the checkbox and slider in sync. */
@@ -695,6 +706,26 @@ export class Hud {
     speechSynthesis.speak(utterance);
   }
 
+  /** In a daughter village the plate changes its cloth, and the way back to the first one stands beside it, with how much happened there since. */
+  private updateAbroad(state: GameState, since: number): void {
+    const abroad = !!state.town;
+    if (this.goBack.hidden === abroad) {
+      this.goBack.hidden = !abroad;
+      document.body.classList.toggle('abroad', abroad);
+    }
+    if (!abroad) return;
+    const name = homeName(state);
+    const news = homeOf(state).log.filter((e) => e.what && e.time > since);
+    this.set(this.goBack.querySelector('strong')!, escapeHtml(name));
+    this.set(this.goBack.querySelector('.badge')!, news.length ? String(Math.min(99, news.length)) : '');
+    const last = news[news.length - 1]?.text;
+    const tip = last ? `${news.length > 1 ? `${news.length} nouvelles. La dernière` : 'Une nouvelle'} : ${last}` : 'La vie y suit son cours, tranquille.';
+    if (this.goBack.dataset.tip === tip && this.goBack.dataset.tipName === `Rentrer à ${name}`) return;
+    this.goBack.dataset.tip = tip;
+    this.goBack.dataset.tipName = `Rentrer à ${name}`;
+    this.goBack.setAttribute('aria-label', `Rentrer à ${name}`);
+  }
+
   /** The way to the tree is offered once it has a first leaf, and counts what is theirs. */
   private updateKnowledge(state: GameState): void {
     const { done, going, open } = knowledgeCount(knowledgeTree(state));
@@ -835,12 +866,14 @@ export class Hud {
     }).filter((s) => s.x1 > s.x0);
   }
 
-  update(state: GameState, mind: Mind, speed: number): void {
+  /** `since` is when the creator left the first village for the daughter on screen. */
+  update(state: GameState, mind: Mind, speed: number, since = 0): void {
     // Read before anything is written, or the page would have to be laid out once more.
     this.sheets = this.coverage();
     // A people that knows nothing yet has only one thing to look at: what it can be taught.
     if (this.state !== state) this.sheet(!knows(state, 'forage'));
     this.state = state;
+    this.updateAbroad(state, since);
     this.updatePerson(state);
     this.roster.update(state, this.personId !== null);
     this.herald.next();
@@ -864,8 +897,9 @@ export class Hud {
     this.toMap.hidden = !(realm.sight > 0 || realm.settlements.length > 0 || realm.parties.length > 0 || !!state.expedition);
     if (this.toMap.hidden) this.atlas.close();
     else if (!this.homeDialog.open) this.atlas.warm();
-    this.atlas.update(state);
-    this.updateKnowledge(state);
+    this.atlas.update(homeOf(state), state.town?.id);
+    // What they know is told of the whole people, wherever one is.
+    this.updateKnowledge(homeOf(state));
     this.updateShrine(state);
     const hint = knows(state, 'forage') ? 'Parle à ton peuple…' : 'Dis-leur : « Cueillez les baies »';
     if (this.input.placeholder !== hint) this.input.placeholder = hint;
@@ -899,7 +933,7 @@ export class Hud {
     if (held) this.research.querySelector<HTMLElement>('[data-know-open]')?.focus();
 
     this.set(this.teachable, this.teachableHtml(state));
-    syncKnowledgeMap(state);
+    syncKnowledgeMap(homeOf(state));
 
     this.updateJournal(state);
     this.updateMind(mind);
@@ -1203,16 +1237,16 @@ export function colonyTip(state: GameState): string | null {
   const founders = c.founders.length ? ` par ${c.founders.map(escapeHtml).join(', ')}` : '';
   return (
     `<strong>🏘️ ${escapeHtml(c.name)}</strong><small>${spec.emoji} ${escapeHtml(capitalize(spec.label))} · ${Math.floor(c.pop)} habitants</small>` +
-    `<p>${escapeHtml(c.desc)}</p><p>Fondé le jour ${Math.floor(c.founded / DAY_LENGTH) + 1}${founders}. ${c.overseas ? 'Une barque' : 'Une caravane'} en rapporte ${escapeHtml(spec.gift)}, sauf en hiver.</p>`
+    `<p>${escapeHtml(c.desc)}</p><p>Fondé le jour ${Math.floor(c.founded / DAY_LENGTH) + 1}${founders}. ${c.overseas ? 'Une barque' : 'Une caravane'} en rapporte ${escapeHtml(spec.gift)}, sauf en hiver.</p><p class="way">👣 Deux clics, et tu y entres</p>`
   );
 }
 
 /** What else is under way: what they build, those who leave, the villages born from this one. One line each. */
 function affairsHtml(state: GameState): string {
   const rows: string[] = [];
-  const row = (emoji: string, html: string, map = ''): void => {
+  const row = (emoji: string, html: string, title = '', town = 0): void => {
     const inside = `<span class="affair-ico" aria-hidden="true">${emoji}</span><span>${html}</span>`;
-    rows.push(`<li>${map ? `<button type="button" class="link" data-map title="${map}">${inside}</button>` : inside}</li>`);
+    rows.push(`<li>${title ? `<button type="button" class="link" ${town ? `data-town="${town}"` : 'data-map'} title="${escapeHtml(title)}">${inside}</button>` : inside}</li>`);
   };
   const stock = (have: number, need: number, glyph: string): string => `${Math.min(Math.floor(have), need)}/${need} ${glyph}`;
   for (const b of monuments(state)) {
@@ -1227,7 +1261,7 @@ function affairsHtml(state: GameState): string {
     row('🎒', `<strong>${state.expedition.name ? `Départ pour ${escapeHtml(state.expedition.name)}` : 'Des pionniers se préparent'}</strong>${state.expedition.blessed ? ' ✨' : ''}<small>Ils attendent un beau matin et des paniers pleins</small>`);
   }
   const c = localDaughter(state);
-  if (c) row(SPECIALITIES[c.speciality].emoji, `<strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(capitalize(SPECIALITIES[c.speciality].label))}, ${Math.floor(c.pop)} habitants</small>`);
+  if (c) row(SPECIALITIES[c.speciality].emoji, `<strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(capitalize(SPECIALITIES[c.speciality].label))}, ${Math.floor(c.pop)} habitants</small>`, `Entrer à ${c.name}`, c.id);
   // The wider realm in a line, which opens the map. A lone hamlet on the home island is already told above.
   const realm = state.realm;
   const count = realm.settlements.length;
@@ -1237,7 +1271,8 @@ function affairsHtml(state: GameState): string {
   if (realm.parties.length) {
     const road = realm.parties.length;
     const heads = realm.parties.reduce((n, p) => n + p.size, 0);
-    const own = realm.parties.find((p) => p.from === 0);
+    // Only at home are they « those of the village ».
+    const own = state.town ? undefined : realm.parties.find((p) => p.from === 0);
     row(
       '🥾',
       `<strong>${road > 1 ? `${road} groupes de pionniers` : 'Des pionniers'} en route</strong>${own?.blessed ? ' ✨' : ''}<small>${formatPop(heads)} ${heads > 1 ? 'personnes' : 'personne'}${own ? `, ceux du village vont ${escapeHtml(SITES[siteOf(state, own.to).kind].toward)}` : ''}</small>`,
@@ -1260,7 +1295,16 @@ function rankHtml(state: GameState): string {
     }</p>`,
     factHtml(def),
   ];
-  if (state.rank >= LAST_RANK) {
+  const town = state.town && settlementById(state, state.town.id);
+  if (town) {
+    // A daughter grows by itself: what it may become, and where it comes from.
+    const growth = growthOf(homeOf(state), town);
+    parts.push(
+      '<h3>Et demain ?</h3>',
+      `<p class="now">${escapeHtml(growth.text)}</p><div class="bar"><i style="width:${Math.round(growth.share * 100)}%"></i></div>`,
+      `<p class="now">Fondé le jour ${dayNumber({ time: town.founded })} par ${town.founders.length ? town.founders.map(escapeHtml).join(', ') : 'des pionniers'}. Ce qu’on découvre à ${escapeHtml(homeName(state))} se sait bientôt ici, et ce que tu enseignes ici se sait partout.</p>`,
+    );
+  } else if (state.rank >= LAST_RANK) {
     parts.push('<h3>Tout en haut</h3>', '<p class="now">Il n’y a pas de rang plus élevé : ton peuple a tout gravi, du campement à la mégalopole.</p>');
   } else {
     const next = rankDef(state.rank + 1);

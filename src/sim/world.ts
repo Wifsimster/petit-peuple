@@ -98,6 +98,14 @@ export function generateWorld(rng: { rng: number }, w: number, h: number): Tile[
     }
   }
   // The first lessons must be possible whatever the seed: guarantee what they need nearby.
+  scatter(rng, tiles, w, h);
+  return tiles;
+}
+
+/** Berries, wood and stone within a short walk of the middle, whatever the dice made of the land. */
+export function scatter(rng: { rng: number }, tiles: Tile[], w: number, h: number): void {
+  const cx = Math.floor(w / 2);
+  const cy = Math.floor(h / 2);
   const ensure = (kind: 'bush' | 'rock' | 'tree', count: number, amount: number): void => {
     let placed = 0;
     for (let tries = 0; tries < 400 && placed < count; tries++) {
@@ -114,7 +122,6 @@ export function generateWorld(rng: { rng: number }, w: number, h: number): Tile[
   ensure('bush', 7, 4);
   ensure('tree', 5, 6);
   ensure('rock', 3, 1);
-  return tiles;
 }
 
 // Scratch buffers for the breadth-first search, reused between calls.

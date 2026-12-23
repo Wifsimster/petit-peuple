@@ -22,6 +22,7 @@ import {
 } from './sim';
 import { DANCING, LISTENING, OWN_STUDY, STUDIES, dialogue, eveningTale, musing, type Mood, type Place, type Study } from './talk';
 import { THINGS, keep, makeable } from './things';
+import { wayIn } from './towns';
 import { skillLook } from './trails';
 import type { Act, GameEvent, GameState, Settler, Task, ThingId, WorkKind } from './types';
 import { findPath, idx, isShore, pathTo, pick, rand, randInt, tileAt, walkable } from './world';
@@ -934,7 +935,7 @@ function pursuit(state: GameState, s: Settler, t: Life): Activity {
     case 'care':
       return is('🍲', go ? `apporte à boire à ${o}` : `veille sur ${o}, que la fièvre tient`);
     case 'walk':
-      return is('❤', go ? `part en promenade avec ${o}` : `regarde la mer avec ${o}`);
+      return is('❤', go ? `part en promenade avec ${o}` : `regarde ${wayIn(state) === 'par la mer' ? 'la mer' : 'l’eau'} avec ${o}`);
     case 'visit':
       return is('🕯', go ? 'va voir les anciens, sous leurs pierres' : 'se recueille près des ancêtres');
     case 'play':

@@ -412,6 +412,29 @@ export interface Settlement {
   blessed?: boolean;
   /** For the hamlet of the home island: simulated time since which the home village has stood at its door; absent while they are apart. */
   closeSince?: number;
+  /** Those of the home village who settled there and whom nobody has visited since. */
+  folk?: Emigrant[];
+}
+
+/** Someone who left the home village for good, kept as they were: whoever visits the place finds them again. */
+export interface Emigrant {
+  who: Settler;
+  /** Simulated time at which they were as `who` says. */
+  since: number;
+}
+
+/** What makes a world a daughter village rather than the home of the people (see `towns.ts`). */
+export interface TownMark {
+  /** Its settlement in the realm. */
+  id: number;
+  /** The kind of place it stands on. */
+  kind: SiteKind;
+  /** How many of the people's discoveries have been told there. */
+  heard: number;
+  /** Simulated time the creator last left it; 0 during a first visit. */
+  left: number;
+  /** For the hamlet of the home island: where its roofs and its fields go, the same as seen from the home village. */
+  plan?: { homes: Array<{ x: number; y: number }>; fields: Array<{ x: number; y: number }> };
 }
 
 /** A hamlet of the home island that the village grew into: its roofs are now the village's own, its name stays on the place. */
@@ -438,6 +461,8 @@ export interface Party {
   size: number;
   /** Names of the visible settlers among them, when they left the home village. */
   founders: string[];
+  /** And those settlers themselves. */
+  folk?: Emigrant[];
   left: number;
   arrives: number;
   bySea: boolean;
@@ -717,6 +742,10 @@ export interface GameState {
   /** Internal timers of the slow systems. */
   slow: number;
   savedAt: number;
+  /** Set when this world is a daughter village: what the whole people share is then the home village's own. */
+  town?: TownMark;
+  /** In the home village only: the daughter villages the creator has visited, by settlement, as they were left. */
+  towns?: Record<string, object>;
 }
 
 /** Transient things the display may react to; never saved. */

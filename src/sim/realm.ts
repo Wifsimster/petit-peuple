@@ -3,7 +3,8 @@ import { of, remember } from './people';
 import { BOROUGH, LAST_RANK, POP_MAX, TOWN, VILLAGE, formatPop, missingNeeds, population, rankDef } from './ranks';
 import { DAY_LENGTH, seasonOf } from './seasons';
 import { ADULT_AGE, dayPhase, pushChat, pushLog, wanderlust } from './sim';
-import type { GameEvent, GameState, IncidentKind, Party, Prayer, Quarter, Realm, Scout, Settlement, Settler, Site, SiteKind, Speciality } from './types';
+import { homeOf, parseFolk } from './towns';
+import type { Emigrant, GameEvent, GameState, IncidentKind, Party, Prayer, Quarter, Realm, Scout, Settlement, Settler, Site, SiteKind, Speciality } from './types';
 import { makeNoise, rand } from './world';
 
 /**
@@ -363,12 +364,12 @@ export function makeRealm(seed: number): Realm {
 export const siteOf = (state: GameState, id: number): Site => (state.realm.sites[id] ?? state.realm.sites[0]) as Site;
 export const settlementById = (state: GameState, id: number): Settlement | null => state.realm.settlements.find((d) => d.id === id) ?? null;
 /** The daughter that stands on the home island itself, where it can be seen from the village. */
-export const localDaughter = (state: GameState): Settlement | null => state.realm.settlements.find((d) => !!d.local) ?? null;
+export const localDaughter = (state: GameState): Settlement | null => (state.town ? null : (state.realm.settlements.find((d) => !!d.local) ?? null));
 export const homeParty = (state: GameState): Party | null => state.realm.parties.find((p) => p.from === 0) ?? null;
 
 /** Everyone, everywhere: the home settlement, its daughters, and those on the road. */
 export function realmPopulation(state: GameState): number {
-  let n = population(state);
+  let n = population(homeOf(state));
   for (const d of state.realm.settlements) n += Math.floor(d.pop);
   for (const p of state.realm.parties) n += p.size;
   return n;
@@ -483,6 +484,7 @@ export function travelTime(a: { x: number; y: number }, b: { x: number; y: numbe
 export interface PartyPlan {
   size: number;
   founders?: string[];
+  folk?: Emigrant[];
   blessed?: boolean;
   name?: string;
   desc?: string;
@@ -506,6 +508,7 @@ export function sendParty(state: GameState, from: number, target: Target, plan: 
     join: target.join,
     size: Math.max(1, Math.round(plan.size)),
     founders: plan.founders ?? [],
+    ...(plan.folk?.length ? { folk: plan.folk } : {}),
     left: state.time,
     arrives: state.time + duration,
     bySea: target.bySea,
@@ -785,6 +788,7 @@ function arrive(state: GameState, party: Party, events: GameEvent[]): void {
   const there = party.join !== null ? settlementById(state, party.join) : (realm.settlements.find((d) => d.site === party.to && !d.local) ?? null);
   if (there) {
     there.pop = Math.min(POP_MAX, there.pop + size);
+    if (party.folk?.length) there.folk = [...(there.folk ?? []), ...party.folk];
     if (fromHome) {
       const text = `📯 Les pionniers ont rejoint ${there.name} : on y est ${formatPop(there.pop)} désormais, et bien contents de ce renfort.`;
       pushLog(state, 'story', text);
@@ -808,6 +812,7 @@ function arrive(state: GameState, party: Party, events: GameEvent[]): void {
     by: party.name === name ? party.by : 'game',
     founded: state.time,
     founders: party.founders,
+    ...(party.folk?.length ? { folk: party.folk } : {}),
     parent: party.from,
     pop: size,
     speciality,
@@ -1273,6 +1278,8 @@ export function backfillRealm(state: GameState): void {
     if (local) s.local = local;
     if (local && finite(d.closeSince)) s.closeSince = d.closeSince;
     if (d.blessed) s.blessed = true;
+    const kept = parseFolk(d.folk, state.seed);
+    if (kept.length) s.folk = kept;
     realm.settlements.push(s);
     realm.nextId = Math.max(realm.nextId, id + 1);
   }
@@ -1288,6 +1295,7 @@ export function backfillRealm(state: GameState): void {
     const from = Number.isInteger(p.from) && (p.from === 0 || realm.settlements.some((d) => d.id === p.from)) ? (p.from as number) : 0;
     const join = Number.isInteger(p.join) && realm.settlements.some((d) => d.id === p.join) ? (p.join as number) : null;
     const id = Number.isInteger(p.id) && (p.id as number) > 0 ? (p.id as number) : realm.nextId++;
+    const folk = parseFolk(p.folk, state.seed);
     realm.parties.push({
       id,
       from,
@@ -1295,6 +1303,7 @@ export function backfillRealm(state: GameState): void {
       join,
       size: Math.max(1, Math.min(POP_MAX, Math.round(p.size))),
       founders: names(p.founders),
+      ...(folk.length ? { folk } : {}),
       left: p.left,
       // A road never lasts for ever, whatever the save says.
       arrives: Math.min(p.arrives, p.left + 12 * DAY_LENGTH),

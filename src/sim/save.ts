@@ -9,6 +9,7 @@ import { backfillRun } from './run';
 import { backfillTrails } from './trails';
 import { DAY_LENGTH, PACE } from './seasons';
 import { ADULT_AGE, pushLog, step } from './sim';
+import { backfillTowns } from './towns';
 import type { GameEvent, GameState } from './types';
 
 export const KEY = 'petit-peuple-save-v1';
@@ -73,6 +74,7 @@ export function deserialize(json: string): GameState | null {
   backfillHistory(state);
   backfillCiv(state);
   backfillDoom(state);
+  backfillTowns(state);
   // A world from before the fog of war has long been walked from end to end.
   if (!Array.isArray(state.seen) || state.seen.length !== state.tiles.length) {
     state.seen = state.tiles.map(() => 1);
@@ -132,7 +134,12 @@ export function saveToStorage(state: GameState): void {
   try {
     localStorage.setItem(KEY, serialize(state));
   } catch {
-    // Storage full or disabled: the game keeps running, it only cannot be resumed.
+    // Storage full or disabled. The daughter villages can be drawn anew, the home village cannot: it is saved alone if need be.
+    try {
+      if (state.towns) localStorage.setItem(KEY, serialize({ ...state, towns: undefined }));
+    } catch {
+      // The game keeps running, it only cannot be resumed.
+    }
   }
 }
 
@@ -159,6 +166,7 @@ export function fastForward(state: GameState, seconds: number): number {
   const events: GameEvent[] = [];
   const steps = Math.floor(away / OFFLINE_STEP);
   // While the creator is away, nobody joins the ancestors: they wait to say goodbye.
+  const was = state.away;
   state.away = true;
   try {
     for (let i = 0; i < steps; i++) {
@@ -166,7 +174,7 @@ export function fastForward(state: GameState, seconds: number): number {
       events.length = 0;
     }
   } finally {
-    state.away = false;
+    state.away = was;
   }
   return away;
 }

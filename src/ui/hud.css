@@ -27,13 +27,20 @@
   transition: transform 0.12s, filter 0.12s;
 }
 #pop-chip:hover { filter: brightness(1.05); }
+/* A daughter village wears another cloth: one glance tells one is not at home. */
+.abroad #pop-chip { background: linear-gradient(180deg, #2a7d83, #1c6169); box-shadow: 0 2px 0 #124850, 0 6px 14px rgba(8, 44, 50, 0.32); outline-color: rgba(222, 246, 244, 0.6); }
+@media (min-width: 1181px) { .abroad #pop-chip { max-width: 20em; } }
+#go-back { position: relative; gap: 7px; max-width: 13em; font-family: var(--display); font-size: 0.98rem; }
+#go-back[hidden] { display: none; }
+#go-back strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#go-back .badge { background: #a8501c; }
 #pop-chip:active { transform: translateY(1px); }
 #pop-chip:focus-visible { outline: 3px solid #ffe39c; outline-offset: 2px; }
 #brand { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--display); font-weight: 600; font-size: 1.08rem; line-height: 1.16; word-spacing: 0.1em; }
 #pop-count { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 0.84rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
 #pop-count b { font-weight: 800; }
 #rank-card { display: none; position: absolute; top: 100%; left: 0; z-index: 5; width: min(350px, calc(100vw - 20px)); padding-top: 9px; }
-#pop:hover #rank-card, #pop.open #rank-card { display: block; }
+body:not(.landed) #pop:hover #rank-card, #pop.open #rank-card { display: block; }
 
 /* The stores, on one tray: how much, how full, and which way it is going. */
 #resources { display: flex; align-items: stretch; padding: 0 4px; background: linear-gradient(180deg, #fffaf0, var(--paper-2)); border: 1.5px solid var(--edge); box-shadow: var(--rim), var(--lift); }
@@ -267,6 +274,12 @@ body.bare::after {
   .store { padding-inline: 6px 4px; }
   .clock-season { display: none; }
 }
+/* Away from home the bar has one more thing to hold: the arrow keeps its place and lets go of its word (the tip has it), so that all of it stays on one line. */
+@media (min-width: 761px) and (max-width: 1340px) {
+  .abroad :is(#go-back strong, .clock-season) { display: none; }
+  #go-back { padding-inline: 15px; font-size: 1.15rem; }
+}
+@media (min-width: 761px) and (max-width: 1080px) { .abroad #to-stroll { display: none; } }
 
 /* ---------------------------------------------------------------- a phone, or a window as narrow */
 
@@ -288,6 +301,8 @@ body.bare::after {
   #speed button:not(.on) { display: none; }
   #speed:not(:has(.on)) button:first-child { display: grid; }
   #to-update { grid-area: 3 / 1 / auto / -1; justify-self: end; }
+  #top #go-back { grid-area: 3 / 1 / auto / -1; justify-self: start; height: 40px; max-width: 70%; }
+  #go-back .badge { top: -6px; right: -6px; }
   #resources { grid-column: 1 / -1; grid-row: 2; height: 42px !important; justify-content: space-between; }
   .store { flex: 1; justify-content: center; padding: 3px 4px 6px; font-size: 1rem; }
   .store, .store.mood { grid-template-columns: 27px minmax(1.7em, auto) 8px; column-gap: 4px; }

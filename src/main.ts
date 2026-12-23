@@ -17,14 +17,20 @@ import { applyCommunion, applyIntent, awake, sanctuaryListener } from './sim/cre
 import { absorb, addReflection, emptyLore, legendOf, lessonsFor, loadLore, saveLore, type Lore } from './save/lore';
 import { bootSaves, flushSaves, hasLeft, newWorld, startSaves } from './save/saves';
 import { initUpdate } from './ui/update';
+import { Passage } from './ui/passage';
 import { showFallen } from './ui/fallen';
 import { showLore } from './ui/lore';
 import { catchUp, clearStorage, fastForward, loadFromStorage, saveToStorage } from './sim/save';
-import { skillName } from './sim/trails';
+import { skillLook, skillName } from './sim/trails';
 import { mindLed, noteModel } from './sim/run';
 import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, atCrossroads, researchable, lessonCost, applyChoice, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
 import { TOOLS, MANNA } from './sim/catalog';
-import { bless, steer } from './sim/realm';
+import { SITES, bless, localDaughter, settlementById, siteOf, steer } from './sim/realm';
+import { SPECIALITIES } from './sim/history';
+import { enterTown, leaveTown } from './sim/towns';
+import { formatPop, rankDef } from './sim/ranks';
+import { of } from './sim/people';
+import { capitalize } from './ui/person';
 import type { GameEvent, GameState, Settler } from './sim/types';
 import { PACE } from './sim/seasons';
 import { pick } from './sim/world';
@@ -58,7 +64,10 @@ const renderer = ((): Renderer => {
 startSize((scale, ample) => renderer.scaleTo(scale, ample));
 startIcons();
 startTips();
+/** What just happened in the village on screen, for the eye and the ear. */
 const events: GameEvent[] = [];
+/** What just happened at home while the creator is in a daughter village: it is lived, not seen. */
+const afar: GameEvent[] = [];
 /** Every sound of the game. Silent and harmless where the browser has no audio. */
 const sound = new Sound();
 // Browsers only let sound start from a gesture; any later one also wakes it up again after the tab slept.
@@ -81,10 +90,15 @@ function freshWorld(): GameState {
 // The disk may hold a more recent game than this browser, and settings it has never seen.
 await bootSaves();
 const saved = loadFromStorage();
-let state = saved ?? freshWorld();
+/** The home of the people: the world that is saved, that goes on whoever is looked at, and that the mind leads. */
+let home = saved ?? freshWorld();
+/** The world on screen: the home village, or the daughter village the creator is visiting (see towns.ts). */
+let state = home;
+/** When the creator left the home village for the one on screen. */
+let awaySince = 0;
 /** The hour of the village when it was last left, for whoever wants to know what they missed. */
-let leftAt: number | null = saved ? state.time : null;
-catchUp(state, Date.now());
+let leftAt: number | null = saved ? home.time : null;
+catchUp(home, Date.now());
 let speed = 1;
 renderer.centerOn(state.camp.x, state.camp.y);
 
@@ -109,7 +123,7 @@ function showAround(): void {
 }
 /** What the home screen offers to continue, or null for a world that has not begun. */
 const resume = (): string | null =>
-  saved || state.time > 0 ? `${state.people ? `${state.people.name} · ` : ''}Jour ${dayNumber(state)} · ${state.settlers.length} habitants` : null;
+  saved || home.time > 0 ? `${home.people ? `${home.people.name} · ` : ''}Jour ${dayNumber(home)} · ${home.settlers.length} habitants` : null;
 
 function chooseMind(choice: string): void {
   mind.choose(choice);
@@ -155,8 +169,8 @@ function meetThem(): void {
 function rebirth(): void {
   clearStorage();
   newWorld();
-  state = freshWorld();
-  stage = mindStage(state);
+  home = state = freshWorld();
+  stage = mindStage(home);
   mind.setStage(stage);
   renderer.centerOn(state.camp.x, state.camp.y);
   hud.closePerson();
@@ -167,7 +181,7 @@ function rebirth(): void {
 
 /** Nobody is left: the card of the end, their own last words when they have a mind, and a way to begin again. */
 function mourn(): void {
-  const world = state;
+  const world = home;
   const fallen = world.doom.fallen;
   if (!fallen) return;
   const lessons = memory().lessons.filter((l) => l.people === fallen.name).map((l) => l.text);
@@ -194,39 +208,48 @@ const reflected = new WeakSet<GameState>();
 function remember(): void {
   let dirty = false;
   let fell = false;
-  for (const e of events) {
+  for (const e of home === state ? events : afar) {
     if (e.type === 'death') {
       memory().toll[e.cause] = (memory().toll[e.cause] ?? 0) + 1;
       dirty = true;
     } else if (e.type === 'fallen') fell = true;
   }
-  if (state.doom.news.length) dirty = absorb(memory(), state.doom.news.splice(0)) || dirty;
+  if (home.doom.news.length) dirty = absorb(memory(), home.doom.news.splice(0)) || dirty;
   if (dirty) saveLore(memory());
   if (fell) {
-    saveToStorage(state);
+    settle(home);
+    saveToStorage(home);
     mourn();
   }
 }
 
 const hud = new Hud({
-  teach: (id) => report(teach(state, id, events), skillName(state, id), lessonCost(state)),
-  gift: (id) => report(giveTool(state, id, events), TOOLS[id].name, TOOLS[id].inspirationCost),
+  teach: (id) => {
+    const done = teach(state, id, events);
+    report(done, skillName(state, id), lessonCost(state));
+    if (done.ok) spread(`${skillLook(state, id).emoji} ${skillName(state, id)}`);
+  },
+  gift: (id) => {
+    const done = giveTool(state, id, events);
+    report(done, TOOLS[id].name, TOOLS[id].inspirationCost);
+    if (done.ok) spread(`${TOOLS[id].emoji} ${TOOLS[id].name}`);
+  },
   manna: () => report(manna(state, events), 'Manne', MANNA.inspirationCost),
   speed: (multiplier) => (speed = multiplier),
   start: (choice, fresh) => {
     chooseMind(choice);
     if (fresh) rebirth();
-    else if (state.doom.fallen) mourn();
+    else if (home.doom.fallen) mourn();
     // A world that has not begun yet opens on a short introduction, and a tour for whoever wants one.
     const tour = takeTourWish();
-    if (tour || state.time > 0) {
+    if (tour || home.time > 0) {
       started = true;
-      presence.back(state.time);
+      presence.back(home.time);
       const since = leftAt;
       leftAt = null;
       if (tour) showAround();
       // The village first, for a breath; then what it did without its creator.
-      else if (!fresh && since !== null && !state.doom.fallen && newsstand.missed(since)) window.setTimeout(() => newsstand.open(), 900);
+      else if (!fresh && since !== null && !home.doom.fallen && newsstand.missed(since)) window.setTimeout(() => newsstand.open(), 900);
     } else
       openIntro((tour) => {
         meetThem();
@@ -234,7 +257,7 @@ const hud = new Hud({
       });
   },
   home: () => {
-    saveToStorage(state);
+    saveToStorage(home);
     started = false;
     hud.showHome(resume());
   },
@@ -249,8 +272,8 @@ const hud = new Hud({
     saveBook(mind.book);
   },
   // From the world map: the creator's hand over the pioneers. The realm says in the journal what came of it.
-  steer: (kind) => sound.ui(steer(state, kind, true) ? 'click' : 'deny'),
-  bless: () => sound.ui(bless(state, events).ok ? 'click' : 'deny'),
+  steer: (kind) => sound.ui(steer(home, kind, true) ? 'click' : 'deny'),
+  bless: () => sound.ui(bless(home, home === state ? events : afar).ok ? 'click' : 'deny'),
   look: (id) => {
     const settler = state.settlers.find((s) => s.id === id);
     if (!settler) return;
@@ -264,6 +287,7 @@ const hud = new Hud({
     newsstand.open(since);
   },
   visit: (x, y) => renderer.centerOn(x, y),
+  enter: (id) => travel(id),
   ui: (kind) => sound.ui(kind),
 }, sound);
 
@@ -276,6 +300,58 @@ function meet(id: number): void {
   if (who) renderer.aim({ zoom: Math.max(2.2, eye.zoom), ...vantage(state, who.x, who.y, eye.yaw) });
   hud.showPerson(id);
   hud.showFollowed(id);
+}
+
+/** What is taught in a daughter village is known at home the same evening: the journal there says where it came from. */
+function spread(what: string): void {
+  if (state !== home) pushLog(home, 'learn', `Une nouvelle arrive ${of(state.people?.name ?? 'loin')} : ${what}. Ici aussi, on essaie dès ce soir.`);
+}
+
+/** Puts a world on screen: the home village or one of its daughters. The one that was there is left as it is. */
+function settle(next: GameState): void {
+  if (next === state) return;
+  if (state === home) awaySince = home.time;
+  else leaveTown(home, state);
+  state = next;
+  // Nothing sad happens at home while the creator is elsewhere: they wait, as they do for whoever closes the game.
+  home.away = state !== home;
+  events.length = afar.length = 0;
+  hud.closePerson();
+  hud.hush();
+  chatter.clear();
+  speaking.clear();
+  firstMet = null;
+  renderer.following = null;
+  renderer.thinking = null;
+  renderer.centerOn(state.camp.x, state.camp.y);
+  renderer.aim({ zoom: innerWidth > 760 ? 1.5 : 1.2 });
+  renderer.arrive();
+  hud.update(state, mind, speed, awaySince);
+}
+
+const passage = new Passage();
+/** Goes to a village, through the clouds: a daughter by its settlement, the first one again with 0. */
+function travel(id: number, then?: () => void): void {
+  if (passage.on || !started) return;
+  const d = id ? settlementById(home, id) : null;
+  if (id ? !d || state.town?.id === id : state === home) return then?.();
+  stroll.stop();
+  sound.ui('open');
+  const about = d
+    ? { emoji: SITES[d.local ? 'island' : siteOf(home, d.site).kind].emoji, name: d.name, about: `${capitalize(rankDef(d.rank).a)} de ${formatPop(Math.floor(d.pop))} habitants · ${SPECIALITIES[d.speciality].label}` }
+    : { emoji: '🏡', name: home.people?.name ?? 'Ton village', about: 'Le premier village' };
+  passage.through(about, () => {
+    if (state !== home) leaveTown(home, state);
+    const next = d ? enterTown(home, d.id) : home;
+    if (!next) return sound.ui('deny');
+    // Since when nobody has looked here: the last visit, or the day one left home.
+    const since = d ? (next.town?.left ?? 0) : awaySince;
+    settle(next);
+    const missed = since ? newsstand.missed(since) : null;
+    if (missed) hud.welcomeBack(missed);
+    saveToStorage(home);
+    then?.();
+  });
 }
 
 /** What happened while nobody was looking, on one page. */
@@ -361,16 +437,16 @@ async function commune(text: string, asIdea: boolean): Promise<void> {
 let finding = false;
 async function findIdentity(): Promise<void> {
   if (finding || mind.status === 'searching' || mind.warming) return;
-  const world = state;
+  const world = home;
   finding = true;
   try {
     if (needsBelief(world)) {
       const belief = await mind.belief(world);
-      if (world !== state || !needsBelief(world)) return;
+      if (world !== home || !needsBelief(world)) return;
       if (!belief || !foundBelief(world, { ...belief, by: 'llm' })) beliefFallback(world);
     } else if (needsName(world)) {
       const name = await mind.peopleName(world);
-      if (world !== state || !needsName(world)) return;
+      if (world !== home || !needsName(world)) return;
       if (!name || !namePeople(world, name, 'llm')) nameFallback(world);
     }
   } finally {
@@ -382,17 +458,17 @@ async function findIdentity(): Promise<void> {
 let pondering = false;
 let ponderedAt = 0;
 async function chooseSubject(): Promise<void> {
-  state.led = started && !!mind.model && !mind.capped && !document.hidden;
+  home.led = started && !!mind.model && !mind.capped && !document.hidden;
   // One question per need, and never two in a row: a mind that gave no usable answer is not asked again at once.
-  if (pondering || !state.led || mind.busy || !atCrossroads(state) || performance.now() - ponderedAt < 20_000) return;
-  const options = researchable(state);
+  if (pondering || !home.led || mind.busy || !atCrossroads(home) || performance.now() - ponderedAt < 20_000) return;
+  const options = researchable(home);
   pondering = true;
   ponderedAt = performance.now();
-  const world = state;
+  const world = home;
   try {
     const asked = mind.model && !mind.capped;
     const pick = await mind.path(world, options, lessonsFor(memory()));
-    if (world !== state || !atCrossroads(world) || (!pick && !asked)) return;
+    if (world !== home || !atCrossroads(world) || (!pick && !asked)) return;
     // What it decided is applied as it is; what it got wrong stays its own, and it is told why.
     applyChoice(world, pick);
   } finally {
@@ -404,12 +480,12 @@ async function chooseSubject(): Promise<void> {
 let choosing = false;
 async function chooseDirection(): Promise<void> {
   // With a mind of their own, `chooseSubject` settles every crossroads; this is the game standing in.
-  if (choosing || pondering || state.led || !needsDirection(state)) return;
+  if (choosing || pondering || home.led || !needsDirection(home)) return;
   choosing = true;
-  const world = state;
+  const world = home;
   try {
     const idea = await mind.direction(world);
-    if (world !== state || !needsDirection(world)) return;
+    if (world !== home || !needsDirection(world)) return;
     if ((!idea || !proposeQuest(world, idea)) && !mindLed(world)) proposeFallback(world);
   } finally {
     choosing = false;
@@ -476,15 +552,15 @@ setInterval(() => {
   void mind.refresh();
 }, 3000);
 mind.onModel = (model, previous) => {
-  if (previous) pushLog(state, 'story', `L’esprit de ton peuple grandit : il pense désormais avec ${model}.`);
+  if (previous) pushLog(home, 'story', `L’esprit de ton peuple grandit : il pense désormais avec ${model}.`);
 };
-setInterval(() => started && saveToStorage(state), 10_000);
-addEventListener('pagehide', () => saveToStorage(state));
-startSaves({ state: () => state, started: () => started });
+setInterval(() => started && saveToStorage(home), 10_000);
+addEventListener('pagehide', () => saveToStorage(home));
+startSaves({ state: () => home, started: () => started });
 initMenu({ now: () => renderer.graphics, choose: (q) => renderer.setQuality(q) });
 initUpdate({
   save: () => {
-    saveToStorage(state);
+    saveToStorage(home);
     return flushSaves();
   },
 });
@@ -495,7 +571,7 @@ document.getElementById('home-lore')?.addEventListener('click', () =>
       lore = emptyLore();
       saveLore(lore);
     },
-    state.settlers.length ? state : undefined,
+    home.settlers.length ? home : undefined,
   ),
 );
 const greet = (id: number): void => {
@@ -503,10 +579,11 @@ const greet = (id: number): void => {
   meet(id);
 };
 initExplain(document.getElementById('journal') as HTMLElement, () => state, greet);
-initKnowledge(() => state, greet);
-initCivPanel({ state: () => state, encourage: (axis) => report(encourage(state, axis), `Encourager ${AXIS_DEFS[axis].name}`, ENCOURAGE_COST) });
+// Those the tree of knowledge speaks of live in the first village.
+initKnowledge(() => home, (id) => (state === home ? greet(id) : travel(0, () => greet(id))));
+initCivPanel({ state: () => home, encourage: (axis) => report(encourage(home, axis), `Encourager ${AXIS_DEFS[axis].name}`, ENCOURAGE_COST) });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) saveToStorage(state);
+  if (document.hidden) saveToStorage(home);
 });
 addEventListener('resize', () => renderer.resize());
 addEventListener('keydown', (e) => {
@@ -544,6 +621,8 @@ function landmarkTip(x: number, y: number): string | null {
   return !mark ? null : 'building' in mark ? monumentTip(mark.building) : colonyTip(state);
 }
 
+/** When the hamlet across the island was last pressed. */
+let colonyAt = -1e4;
 const hands = new Hands(canvas, renderer, {
   hover(at) {
     if (!at || stroll.on) {
@@ -571,8 +650,15 @@ const hands = new Hands(canvas, renderer, {
     } else if (renderer.shrineAt(state, x, y)) hud.openShrine();
     else {
       hud.closePerson();
-      // A building of their own, or the daughter village: its name and its story.
-      hud.showTip(landmarkTip(x, y), x, y);
+      // A building of their own, or the daughter village: its name and its story. Pressed twice, the village is entered.
+      const mark = renderer.landmarkAt(state, x, y);
+      const twice = !!mark && 'colony' in mark && performance.now() - colonyAt < 600;
+      colonyAt = mark && 'colony' in mark ? performance.now() : 0;
+      if (twice) {
+        hud.showTip(null);
+        const hamlet = localDaughter(state);
+        if (hamlet) travel(hamlet.id);
+      } else hud.showTip(landmarkTip(x, y), x, y);
     }
   },
 });
@@ -582,7 +668,7 @@ const hands = new Hands(canvas, renderer, {
 let last = performance.now();
 let acc = 0;
 let hudTimer = 0;
-let stage = mindStage(state);
+let stage = mindStage(home);
 mind.setStage(stage);
 let wasCapped = false;
 
@@ -594,7 +680,8 @@ function frame(now: number): void {
   if (elapsed > 0.5) {
     // The tab was in the background: the village lived on meanwhile.
     if (speed > 0 && started && minded()) {
-      fastForward(state, elapsed * speed * PACE);
+      fastForward(home, elapsed * speed * PACE);
+      if (state !== home) fastForward(state, elapsed * speed * PACE);
       // What was waiting to be said has aged with the village.
       chatter.tick(elapsed);
     }
@@ -605,15 +692,19 @@ function frame(now: number): void {
   if (alive) acc += elapsed * speed;
   let guard = 0;
   while (acc >= STEP && guard++ < 20) {
+    if (state !== home) step(home, TICK, afar);
     step(state, TICK, events);
     acc -= STEP;
     // Their record: which model thought for them, and for how long.
-    if (state.led && mind.model) noteModel(state, mind.model, TICK);
+    if (home.led && mind.model) noteModel(home, mind.model, TICK);
   }
   if (acc >= STEP) acc = 0;
   const playing = alive && speed > 0;
   sound.update(state, elapsed, playing);
   remember();
+  afar.length = 0;
+  // The home village has grown up to the hamlet one was visiting: they are one now, and one is in it.
+  if (state !== home && !settlementById(home, state.town!.id)) travel(0);
   if (events.length) {
     renderer.emit(events);
     sound.emit(events);
@@ -628,9 +719,9 @@ function frame(now: number): void {
     if (chatter.due) void murmur();
     // The chronicle is rewritten rarely, several entries at once, and never behind a hidden tab.
     scribe.tick(elapsed);
-    if (scribe.due && !document.hidden) void scribe.write(state, mind);
+    if (scribe.due && !document.hidden) void scribe.write(home, mind);
     namer.tick(elapsed);
-    if (namer.due && !document.hidden) void namer.name(state, mind);
+    if (namer.due && !document.hidden) void namer.name(home, mind);
   }
   if (started) voices();
   if (started) hands.tick(elapsed);
@@ -652,8 +743,8 @@ function frame(now: number): void {
   hudTimer -= elapsed;
   if (hudTimer <= 0) {
     hudTimer = 0.2;
-    const now = mindStage(state);
-    if (now > stage) pushLog(state, 'story', `Ton peuple entre dans un nouvel âge : ${MIND_STAGES[now]}.`);
+    const now = mindStage(home);
+    if (now > stage) pushLog(home, 'story', `Ton peuple entre dans un nouvel âge : ${MIND_STAGES[now]}.`);
     stage = now;
     mind.setStage(stage);
     void chooseSubject();
@@ -661,11 +752,11 @@ function frame(now: number): void {
     if (alive) void findIdentity();
     if (mind.capped && !wasCapped) pushLog(state, 'system', 'Limite du jour atteinte : le monde attend jusqu’à demain.');
     wasCapped = mind.capped;
-    hud.update(state, mind, speed);
+    hud.update(state, mind, speed, awaySince);
   }
   requestAnimationFrame(frame);
 }
-mind.onChange = () => hud.update(state, mind, speed);
+mind.onChange = () => hud.update(state, mind, speed, awaySince);
 hud.update(state, mind, speed);
 hud.showHome(resume());
 requestAnimationFrame(frame);
@@ -677,6 +768,10 @@ if (import.meta.env.DEV) {
       get state() {
         return state;
       },
+      get home() {
+        return home;
+      },
+      travel,
       mind,
       renderer,
       hud,
@@ -685,7 +780,10 @@ if (import.meta.env.DEV) {
       chatter,
       scribe,
       namer,
-      skip: (seconds: number) => fastForward(state, seconds),
+      skip: (seconds: number) => {
+        fastForward(home, seconds);
+        if (state !== home) fastForward(state, seconds);
+      },
     },
   });
 }

@@ -178,14 +178,18 @@ export class Scene {
     });
     // Banks of cloud over what nobody has seen, and a ring of them around the edge of the world.
     this.banks = [];
-    const reach = 5;
+    // A daughter village on the great land has country all around it, not the sea: the clouds go on much further, but over its own shore.
+    const { town } = state;
+    const inland = !!town && town.kind !== 'island';
+    const reach = inland ? 14 : 5;
     for (let y = -reach; y < state.h + reach; y++) {
       for (let x = -reach; x < state.w + reach; x++) {
         const inside = x >= 0 && y >= 0 && x < state.w && y < state.h;
         const h = hash(x + 11, y + 5);
         if (!inside) {
           const out = Math.max(-x, -y, x - state.w + 1, y - state.h + 1);
-          if (h < out / (reach + 1.5)) continue;
+          if (h < (inland ? (out - 9) / 6.5 : out / (reach + 1.5))) continue;
+          if (town?.kind === 'coast' && state.tiles[clamp(y, 0, state.h - 1) * state.w + clamp(x, 0, state.w - 1)].terrain === 'water') continue;
         }
         const k = hash(x + 70, y + 31);
         // They roll in long swells rather than lie flat.
@@ -340,7 +344,7 @@ export class Scene {
     this.graves(state);
     this.beasts(state);
     this.air(state, camera);
-    for (const q of state.realm.quarters) this.name(q.x, q.y, q.name, 1.7);
+    if (!state.town) for (const q of state.realm.quarters) this.name(q.x, q.y, q.name, 1.7);
     this.folk.end();
   }
 

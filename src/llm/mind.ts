@@ -11,6 +11,7 @@ import { DAY_LENGTH, HAPPENINGS, SEASONS, seasonOf, yearNumber } from '../sim/se
 import { RANKS, formatPop, missingNeeds, needLabel, population, rankDef, LAST_RANK } from '../sim/ranks';
 import { SITES, SITE_KINDS, homeParty, localDaughter, realmLines, steerInstinct, steerable, worldLine, type PendingPlace } from '../sim/realm';
 import { ADULT_AGE, dayNumber, isNight, knows, nameRank, voiceLevel, type MindChoice, type MindStage, type TrailIdea, type VoiceLevel } from '../sim/sim';
+import { townLine } from '../sim/towns';
 import { MAX_OPEN_TRAILS, TRAILS_PER_CROSSROADS, skillName } from '../sim/trails';
 import type { Annal, Direction, DirectionKind, GameState, Invention, MonumentShape, Settler, SiteKind, Speciality, Trail } from '../sim/types';
 import { emptyBook, overLimit, record, type Talk, type UsageBook } from './usage';
@@ -268,7 +269,8 @@ export function situation(state: GameState, effort: Effort): string {
   if (state.expedition) {
     lines.push(`Des pionniers se préparent à partir fonder un nouveau village${state.expedition.name ? ` : ${state.expedition.name}` : ''}${state.realm.wish ? `, ${SITES[state.realm.wish].toward} comme le créateur l'a montré` : ''}.`);
   }
-  lines.push(...realmLines(state));
+  if (state.town) lines.push(townLine(state));
+  else lines.push(...realmLines(state));
   lines.push(`Leurs soucis : ${worries}`, `Leur façon de parler : ${speechStyle(state, effort)}`);
   return lines.join('\n');
 }

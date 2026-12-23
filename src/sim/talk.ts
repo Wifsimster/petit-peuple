@@ -3,6 +3,7 @@ import { childrenOf, of } from './people';
 import { DAY_LENGTH, seasonOf, yearNumber } from './seasons';
 import { ADULT_AGE, knows, voiceLevel } from './sim';
 import { THINGS } from './things';
+import { homeName } from './towns';
 import { skillName } from './trails';
 import type { GameState, SeasonId, Settler, ThingId } from './types';
 import { pick, rand } from './world';
@@ -153,7 +154,7 @@ const TOPICS: readonly Topic[] = [
       ['Je te cherchais.', 'Me voilà. C’était pourtant une bonne cachette !'],
       ['Tu crois que la mer s’arrête quelque part ?', 'Elle doit bien se reposer, elle aussi.'],
       ['Écoute…', 'Je n’entends rien.', 'Justement. C’est beau, non ?'],
-      ['Montre tes mains.', 'Pourquoi ?', 'On dirait une carte de l’île.'],
+      ['Montre tes mains.', 'Pourquoi ?', 'On dirait une carte du pays.'],
       ['J’ai trouvé un caillou qui te ressemble.', 'Il est beau, au moins ?', 'Il est têtu.'],
       ['Tu te souviens de notre première rencontre ?', 'Tu avais de la terre jusqu’aux oreilles.'],
       ['On devrait installer un banc, ici.', 'On est très bien par terre.', 'Avec un banc, on resterait plus longtemps.'],
@@ -199,7 +200,7 @@ const TOPICS: readonly Topic[] = [
   { when: (c) => knows(c.state, 'writing'), lines: [['Tu as écrit quoi, là ?', '« Ne pas toucher. »', 'Je ne sais pas lire. J’ai touché.']] },
   { when: (c) => c.state.buildings.some((b) => b.progress < 1), lines: [['Ça avance, là-bas !', 'Encore quelques jours, et on aura les pieds au sec.'], ['Il est droit, ce mur ?', 'Il est droit si tu penches la tête.']] },
   { when: (c) => (c.a.partner !== null && c.a.partner !== c.b.id), lines: [['Vous deux, vous faites plaisir à voir.', 'Répète-le plus fort, qu’on t’entende d’ici !']] },
-  { when: (c) => longing(c, 'explorer'), lines: [['Un jour, j’irai voir ce qu’il y a derrière.', 'Et tu reviendras ?', 'Pour te raconter, oui.'], ['De là-haut, on voit toute l’île.', 'Et nous, on nous voit ?', 'Tout petits. Mais on nous voit.']] },
+  { when: (c) => longing(c, 'explorer'), lines: [['Un jour, j’irai voir ce qu’il y a derrière.', 'Et tu reviendras ?', 'Pour te raconter, oui.'], ['De là-haut, on voit tout le pays.', 'Et nous, on nous voit ?', 'Tout petits. Mais on nous voit.']] },
   { when: (c) => longing(c, 'singer'), lines: [['La la laaa… ♪', 'Encore ! Je connais le refrain.'], ['J’ai un air dans la tête depuis ce matin.', 'Donne-le-moi, je le garderai un peu. ♪']] },
   { when: (c) => longing(c, 'gardener'), lines: [['J’ai parlé aux pousses, ce matin.', 'Et elles t’ont répondu ?', 'Elles ont grandi. C’est une réponse.']] },
   { when: (c) => longing(c, 'builder'), lines: [['Un jour, je bâtirai plus haut que les arbres.', 'Et si tu tombes ?', 'Tu seras dessous, voilà tout.']] },
@@ -245,7 +246,7 @@ const BY_MOOD: Record<Exclude<Mood, 'chat' | 'quarrel'>, ByVoice> = {
     [
       ['Tu… enfin… tu as bien travaillé.', 'Tu voulais dire autre chose ?', 'Oui.'],
       ['Je passais par là.', 'C’est la troisième fois, aujourd’hui.', 'C’est un très joli « là ».'],
-      ['Tes yeux ont la couleur de l’île.', 'Laquelle ? Elle change tout le temps.', 'Justement.'],
+      ['Tes yeux ont la couleur de l’eau.', 'Laquelle ? Elle change tout le temps.', 'Justement.'],
       ['Je n’arrive pas à dormir.', 'Moi non plus.', 'On n’a qu’à ne pas dormir ensemble.'],
     ],
   ],
@@ -254,7 +255,7 @@ const BY_MOOD: Record<Exclude<Mood, 'chat' | 'quarrel'>, ByVoice> = {
     [['Bien, ici. Toi, moi.', 'Bien. ♥']],
     [
       ['Tu te vois vieillir ici ?', 'Avec toi ? Je me vois même râler ici.'],
-      ['Regarde, la mer change de couleur.', 'Pose ta tête là. Elle changera encore.'],
+      ['Regarde, le ciel change de couleur.', 'Pose ta tête là. Il changera encore.'],
       ['Tu es bien, là ?', 'Maintenant ? Oui. Demande-moi encore demain.'],
       ['On n’a rien dit depuis une heure.', 'C’est ce qu’on fait de mieux.'],
     ],
@@ -333,7 +334,7 @@ const TALES: ByVoice = [
     ['Grande bête ! Grandes dents !', 'Moi, courir ! Vite !', 'Bête… mangé ma chaussure !'],
   ],
   [
-    ['On raconte qu’une baleine dort sous l’île.', 'Quand elle se retourne, la terre tremble.', 'Alors, ce soir, parlons doucement…'],
+    ['On raconte qu’une baleine dort sous nos pieds.', 'Quand elle se retourne, la terre tremble.', 'Alors, ce soir, parlons doucement…'],
     ['Autrefois, la lune et la mer étaient mariées.', 'La lune est partie trop haut.', 'Depuis, la mer essaie de la rejoindre, deux fois par jour.'],
     ['C’est l’histoire d’un renard qui voulait une ombre plus grande.', 'Il a attendu le soir, et il l’a eue.', 'Puis la nuit la lui a reprise. Il en rit encore.'],
     ['Savez-vous pourquoi les arbres ne parlent plus ?', 'Parce qu’on ne les a pas laissés finir leur phrase.', 'Demain, posez la main sur l’écorce, et attendez.'],
@@ -346,7 +347,7 @@ const TALES: ByVoice = [
     ['Écoutez… Vous entendez ce craquement ?', 'C’est le bois qui se souvient du temps où il était un arbre.', 'Il raconte des histoires de nids. Moi, je ne fais que traduire.'],
     ['Au fond de la forêt vit une bête que personne n’a vue.', 'Elle laisse des traces en forme de cœur.', 'Certains disent que c’est un cerf qui marche sur deux pattes. Moi, je préfère ne pas savoir.'],
     ['Un pêcheur a pris un jour un poisson qui parlait.', 'Le poisson a promis trois vœux. Le pêcheur a demandé du sel.', 'Il était très bon, à ce qu’il paraît.'],
-    ['Avant nous, l’île appartenait aux oiseaux.', 'Ils tenaient conseil sur le grand rocher, tous les matins.', 'C’est toujours le cas : ils discutent encore pour savoir s’ils nous gardent.'],
+    ['Avant nous, tout ici appartenait aux oiseaux.', 'Ils tenaient conseil sur le grand rocher, tous les matins.', 'C’est toujours le cas : ils discutent encore pour savoir s’ils nous gardent.'],
     ['On dit que chaque flocon porte le prénom de quelqu’un.', 'Le premier qui se pose sur ta main, c’est le tien.', 'S’il fond, c’est qu’il est arrivé.'],
   ],
 ];
@@ -391,7 +392,8 @@ function history(state: GameState, teller: Settler): Tale[] {
   const years = yearNumber(state) - 1;
   if (years > 0) add('leurs premiers jours', `Voilà ${years > 1 ? `${years} ans` : 'un an'} que tout a commencé.`, 'On ne savait rien. Absolument rien.', 'Regardez-nous, maintenant.');
   const far = state.realm.settlements[state.realm.settlements.length - 1];
-  if (far) add(`le départ pour ${far.name}`, 'Ceux qui sont partis voient les mêmes étoiles que nous.', `À ${far.name}, ce soir, quelqu’un raconte peut-être notre histoire.`);
+  if (state.town) add(`le départ ${of(homeName(state))}`, 'On est partis un matin, sans oser se retourner.', 'Ceux qui sont restés voient les mêmes étoiles que nous.', `À ${homeName(state)}, ce soir, quelqu’un parle peut-être de nous.`);
+  else if (far) add(`le départ pour ${far.name}`, 'Ceux qui sont partis voient les mêmes étoiles que nous.', `À ${far.name}, ce soir, quelqu’un raconte peut-être notre histoire.`);
   const last = state.known[state.known.length - 1];
   if (last && state.known.length > 6) add('tout ce qu’ils ont appris', 'Quand j’y pense… on ne savait même pas cueillir une baie.', `Et maintenant : ${skillName(state, last).toLowerCase()} !`, 'Je me demande ce que les petits sauront, un jour.');
   return out;

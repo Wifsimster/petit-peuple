@@ -39,7 +39,7 @@ import {
   tickHistory,
   tradeAmount,
 } from '../src/sim/history';
-import { needMet } from '../src/sim/ranks';
+import { needMet, population } from '../src/sim/ranks';
 import { HAMLET_RADIUS, localDaughter } from '../src/sim/realm';
 import { deserialize, serialize } from '../src/sim/save';
 import { DAY_LENGTH, SEASON_LENGTH } from '../src/sim/seasons';
@@ -595,7 +595,8 @@ describe('a daughter village', () => {
     // Neighbours for days: they are one village now.
     colony.closeSince = state.time - MERGE_AFTER;
     const plots = hamletPlots(state, colony);
-    const crowd = state.crowd;
+    const everyone = population(state);
+    const faces = state.settlers.length;
     const buildings = state.buildings.length;
     const events: GameEvent[] = [];
     tickHistory(state, events);
@@ -603,7 +604,9 @@ describe('a daughter village', () => {
     expect(state.realm.settlements).toEqual([]);
     expect(state.realm.quarters).toEqual([{ name: 'Port-Lilas', x: at.x, y: at.y, joined: state.time }]);
     expect(events).toContainEqual({ type: 'merge', name: 'Port-Lilas' });
-    expect(state.crowd).toBe(crowd + 12);
+    // All twelve are of the village now, and those who had left it to found the hamlet have kept their faces.
+    expect(population(state)).toBe(everyone + 12);
+    expect(state.settlers.length).toBe(faces + 4);
     // Its roofs and fields are real buildings of the village from now on.
     expect(state.buildings.length).toBe(buildings + plots.homes.length + plots.fields.length);
     for (const p of plots.homes) {

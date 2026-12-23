@@ -47,7 +47,7 @@ Chacun a son visage, son caractère, son métier et son rêve. Les nouveaux venu
 
 ## Du campement à la métropole
 
-Neuf rangs à gravir, des pionniers qui partent fonder des villages, et un monde immense caché sous les nuages.
+Neuf rangs à gravir, des pionniers qui partent fonder des villages où tu peux entrer à ton tour, et un monde immense caché sous les nuages.
 
 ![Le même peuple à quatre âges : un campement, un hameau, un village, une métropole](docs/grandir.webp)
 
@@ -61,8 +61,10 @@ Neuf rangs à gravir, des pionniers qui partent fonder des villages, et un monde
 | **Toute une vie sur une fiche** : les siens, son histoire, son caractère | **Flâner** (touche F) : le regard va tout seul de l'un à l'autre |
 | ![La gazette du village](docs/gazette.webp) | ![L'arbre de savoirs et ses branches inventées](docs/arbre-savoirs.webp) |
 | **La gazette** (touche G) : ce qui s'est passé pendant ton absence | **Un arbre de savoirs vivant**, avec les branches qu'ils inventent |
-| ![La carte du monde](docs/carte.webp) | ![Le sanctuaire](docs/sanctuaire.webp) |
-| **La carte du monde** : chaque village, chaque voyageur en route | **Le sanctuaire** : leur parler, à l'écrit ou à la voix |
+| ![La carte du monde](docs/carte.webp) | ![Un village-fille au bord de la mer](docs/entrer.webp) |
+| **La carte du monde** : chaque village, chaque voyageur en route | **Entre dans n'importe quel village** : il vit comme le premier |
+| ![Le sanctuaire](docs/sanctuaire.webp) | ![La mémoire des mondes](docs/memoire.webp) |
+| **Le sanctuaire** : leur parler, à l'écrit ou à la voix | **La mémoire des mondes** : une page par peuple disparu |
 
 ## Et aussi
 
