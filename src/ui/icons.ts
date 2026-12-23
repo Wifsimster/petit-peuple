@@ -1,10 +1,13 @@
 import type { Affine } from '../render/engine/math';
-import { compose, placed, rotX, translation } from '../render/engine/math';
+import { compose, placed, rotX, rotZ, translation } from '../render/engine/math';
 import { ink, type Look } from '../render/engine/gl';
 import { HAIR, HATS, pose, SKIN, someone, TUNIC } from '../render/folk';
 import { Studio, type Shelf, type Shot } from '../render/studio';
 import { ADULT_AGE } from '../sim/sim';
-import type { Ancestor, Settler } from '../sim/types';
+import type { Ancestor, Settler, WorkshopKind } from '../sim/types';
+import { TOOLS, type ToolId } from '../sim/tools';
+import { WORKSHOPS, WORKSHOP_KINDS, isWorkshop } from '../sim/workshops';
+import { isGear, WAY } from '../render/assets/gear';
 import { DRAWN, SIGNS } from './drawn';
 
 /**
@@ -32,15 +35,30 @@ interface Photo {
   pose: (shelf: Shelf) => void;
   shot?: Shot;
 }
+const bare = (emoji: string): string => emoji.replace(/\uFE0F/g, '');
+
+/** A tool of theirs, seen from the side that tells what it is. */
+function ofTool(id: ToolId): Photo {
+  if (!isGear(id)) return id === 'basket' ? { pose: one('tool:basket') } : { pose: tilted(`tool:${id}`), shot: TOOL };
+  const name = `gear:${id}`;
+  if (WAY[id] === 'swing') return { pose: tilted(name), shot: TOOL };
+  if (WAY[id] === 'pole') return { pose: one(name, undefined, rotZ(-0.7)), shot: { yaw: 0.3, pitch: 0.1 } };
+  return { pose: one(name), shot: { yaw: 0.5, pitch: id === 'yoke' || id === 'scale' || id === 'plumb' || id === 'net' ? 0.2 : 0.45 } };
+}
+/** A place of the village, as it stands there. */
+const ofPlace = (kind: WorkshopKind): Photo => ({ pose: one(`place:${kind}`, kind === 'orchard' ? { a: ink('#8fbf4c'), b: ink('#e0364a') } : { a: ROOF[WORKSHOP_KINDS.indexOf(kind) % 4], b: PLASTER }), shot: { pitch: 0.42 } });
+const PLACES: Record<string, Photo> = Object.fromEntries(WORKSHOP_KINDS.map((kind) => [bare(WORKSHOPS[kind].emoji), ofPlace(kind)]));
+/** A few of their emoji already say something else in the game, and keep the drawing they had. */
+const HANDS: Record<string, Photo> = Object.fromEntries((Object.keys(TOOLS) as ToolId[]).filter((id) => !(bare(TOOLS[id].emoji) in DRAWN)).map((id) => [bare(TOOLS[id].emoji), ofTool(id)]));
+
 export const PHOTOS: Record<string, Photo> = {
+  ...PLACES,
+  ...HANDS,
   // What they gather and make.
   '🍓': { pose: one('carried:food') },
   '🪵': { pose: one('woodpile0', undefined, at(0, 0, 0, 0.5)) },
   '🪨': { pose: one('rock0') },
-  '🧺': { pose: one('tool:basket') },
   '🍯': { pose: one('hives') },
-  '🪓': { pose: tilted('tool:axe'), shot: TOOL },
-  '⛏': { pose: tilted('tool:pick'), shot: TOOL },
   '🔨': { pose: tilted('tool:hammer'), shot: TOOL },
   '🛠': { pose: all(one('tool:hammer', undefined, compose(translation(0, 0, 0.13), rotX(-0.7))), one('tool:axe', undefined, compose(translation(0.06, 0, -0.13), rotX(0.7)))), shot: TOOL },
   '⚒': { pose: one('forge', { a: ROOF[1] }) },
@@ -77,7 +95,6 @@ export const PHOTOS: Record<string, Photo> = {
   '🧓': { pose: (s) => pose(s, [someone(6, 0, 0, 7, { elder: true, tool: 'cane' })]), shot: { ...FACE, above: 0.42 } },
 };
 
-const bare = (emoji: string): string => emoji.replace(/\uFE0F/g, '');
 const KNOWN = new Set([PHOTOS, DRAWN, SIGNS].flatMap((set) => Object.keys(set)).map(bare));
 /** Every emoji the interface has a picture for. */
 export const PICTURED: readonly string[] = [...KNOWN];
@@ -188,6 +205,29 @@ export function startIcons(): void {
       else c.addedNodes.forEach((n) => n.isConnected && sweep(n));
     }
   }).observe(document.body, { childList: true, characterData: true, subtree: true });
+}
+
+// --------------------------------------------------------------- plates
+
+const plates = new Map<string, string | null>();
+/** The larger picture of a place or a tool if it was already taken; null when this machine cannot take any. */
+export const platedAlready = (id: string): string | null | undefined => plates.get(id);
+
+/** Address of a larger picture of a place or a tool, for the book that lists them; taken the first time it is asked for. */
+export function plateOf(id: WorkshopKind | ToolId): string | null {
+  const had = plates.get(id);
+  if (had !== undefined) return had;
+  let url: string | null = null;
+  try {
+    const studio = Studio.shared;
+    const place = isWorkshop(id);
+    const { pose, shot } = place ? ofPlace(id) : ofTool(id);
+    url = Studio.address(studio.shoot(pose, { width: 480, height: 360, fill: place ? 0.92 : 0.8, ...(place ? { ground: 0.28 } : {}), ...shot }));
+  } catch {
+    // No second canvas on this machine: the words will do.
+  }
+  plates.set(id, url);
+  return url;
 }
 
 // ------------------------------------------------------------ portraits

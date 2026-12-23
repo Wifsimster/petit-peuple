@@ -5,7 +5,7 @@ import { ADULT_AGE, knows, voiceLevel } from './sim';
 import { THINGS } from './things';
 import { homeName } from './towns';
 import { skillName } from './trails';
-import type { GameState, SeasonId, Settler, ThingId } from './types';
+import type { GameState, SeasonId, Settler, ThingId, WorkshopKind } from './types';
 import { pick, rand } from './world';
 
 /**
@@ -25,7 +25,7 @@ type ByVoice = readonly [readonly Script[], readonly Script[], readonly Script[]
 
 // ---------------------------------------------------------------- studying
 
-export type Place = 'fire' | 'tree' | 'rock' | 'bush' | 'shore' | 'field' | 'home' | 'shrine' | 'store' | 'camp';
+export type Place = 'fire' | 'tree' | 'rock' | 'bush' | 'shore' | 'field' | 'home' | 'shrine' | 'store' | 'camp' | WorkshopKind;
 
 export interface Study {
   /** Where one goes to think about it. */

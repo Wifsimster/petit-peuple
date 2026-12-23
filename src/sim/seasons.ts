@@ -11,6 +11,8 @@ import type { GameState, HappeningKind, SeasonId } from './types';
 
 /** Seconds of the village's own time, long enough for a morning's work, a shared meal, an afternoon of one's own and an evening by the fire. */
 export const DAY_LENGTH = 360;
+/** Six days (an hour and a half at ×1) of childhood, a little less with good teachers: long enough to be known as a child. */
+export const ADULT_AGE = 6 * DAY_LENGTH;
 /**
  * Seconds of the village that go by in one real second, at ×1. People half a
  * tile tall who cover two tiles in a second run rather than walk, and thirty of

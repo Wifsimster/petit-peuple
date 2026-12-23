@@ -75,6 +75,7 @@ import {
   voiceLevel,
 } from '../src/sim/sim';
 import type { GameEvent, GameState, Settler } from '../src/sim/types';
+import { WORKSHOPS, isWorkshop } from '../src/sim/workshops';
 import { tileAt, walkable } from '../src/sim/world';
 
 const DT = 1 / 30;
@@ -406,7 +407,7 @@ describe('a long game with a generous creator', () => {
 
   it('builds a village and grows', () => {
     const kinds = new Set(state.buildings.filter((b) => b.progress >= 1).map((b) => b.kind));
-    expect([...kinds].sort()).toEqual(['campfire', 'farm', 'granary', 'house', 'monument', 'shrine']);
+    expect([...kinds].filter((k) => !isWorkshop(k)).sort()).toEqual(['campfire', 'farm', 'granary', 'house', 'monument', 'shrine']);
     expect(state.settlers.length).toBeGreaterThan(8);
     expect(housing(state)).toBeGreaterThanOrEqual(state.settlers.length);
     expect(seen.has('birth') && seen.has('built') && seen.has('heart')).toBe(true);
@@ -975,7 +976,7 @@ describe('winter and what was put aside', () => {
       s.known = s.known.filter((k) => !(KEEPING as readonly string[]).includes(k));
       if (s.research.id && (KEEPING as readonly string[]).includes(s.research.id)) s.research = { id: null, progress: 0 };
       s.buildings = s.buildings.filter((b) => {
-        if (b.kind !== 'granary') return true;
+        if (b.kind !== 'granary' && !(isWorkshop(b.kind) && WORKSHOPS[b.kind].requires.some((r) => (KEEPING as readonly string[]).includes(r)))) return true;
         s.tiles[b.y * s.w + b.x]!.building = null;
         return false;
       });
@@ -1130,7 +1131,7 @@ describe('gentle events', () => {
       expect(startHappening(state, 'storm', [])).toBe(true);
       const hit = state.buildings.filter((b) => b.damaged);
       expect(hit).toHaveLength(1);
-      expect(['hut', 'house', 'granary', 'farm']).toContain(hit[0]!.kind);
+      expect(['campfire', 'shrine', 'monument']).not.toContain(hit[0]!.kind);
       expect(hit[0]!.progress).toBeGreaterThan(0.2);
     }
     const state = village();

@@ -25,19 +25,22 @@ import { skillLook, skillName } from './sim/trails';
 import { mindLed, noteModel } from './sim/run';
 import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, needsName, pushChat, ADULT_AGE, MIND_STAGES, createGame, dayNumber, needsDirection, atCrossroads, researchable, lessonCost, applyChoice, proposeFallback, proposeQuest, giveTool, manna, mindStage, pet, pushLog, say, step, teach, type ActionResult } from './sim/sim';
 import { TOOLS, MANNA } from './sim/catalog';
+import { WISH_COST, wishFor } from './sim/keepers';
+import { WORKSHOPS, isWorkshop } from './sim/workshops';
 import { SITES, bless, localDaughter, settlementById, siteOf, steer } from './sim/realm';
 import { SPECIALITIES } from './sim/history';
 import { enterTown, leaveTown } from './sim/towns';
 import { formatPop, rankDef } from './sim/ranks';
 import { of } from './sim/people';
 import { capitalize } from './ui/person';
-import type { GameEvent, GameState, Settler } from './sim/types';
+import type { GameEvent, GameState, Settler, WorkshopKind } from './sim/types';
 import { PACE } from './sim/seasons';
 import { pick } from './sim/world';
 import { Hands } from './ui/hands';
 import { initShortcuts, walking, wantsPause } from './ui/keys';
 import { Absence, Newsstand } from './ui/gazette';
 import { Hud, colonyTip, monumentTip } from './ui/hud';
+import { placeTip } from './ui/works';
 import { startIcons } from './ui/icons';
 import { startSize } from './ui/size';
 import { Stroll } from './ui/stroll';
@@ -234,6 +237,14 @@ const hud = new Hud({
     report(done, TOOLS[id].name, TOOLS[id].inspirationCost);
     if (done.ok) spread(`${TOOLS[id].emoji} ${TOOLS[id].name}`);
   },
+  wish: (kind) => {
+    const done = wishFor(state, kind);
+    if (done.ok || done.reason === 'inspiration') report(done, WORKSHOPS[kind].name, WISH_COST);
+    else {
+      if (done.reason === 'room') pushLog(state, 'system', `Il n’y a plus de place au bord de l’eau pour ${WORKSHOPS[kind].the}.`);
+      sound.ui('deny');
+    }
+  },
   manna: () => report(manna(state, events), 'Manne', MANNA.inspirationCost),
   speed: (multiplier) => (speed = multiplier),
   start: (choice, fresh) => {
@@ -286,7 +297,12 @@ const hud = new Hud({
     sound.ui('open');
     newsstand.open(since);
   },
-  visit: (x, y) => renderer.centerOn(x, y),
+  visit: (x, y, close) => {
+    renderer.following = null;
+    renderer.centerOn(x, y, close);
+    // Near enough to see who is at it, and from where nothing stands in the way.
+    if (close) renderer.aim({ zoom: Math.max(2, renderer.eye.zoom), ...vantage(state, x, y, renderer.eye.yaw) });
+  },
   enter: (id) => travel(id),
   ui: (kind) => sound.ui(kind),
 }, sound);
@@ -604,7 +620,7 @@ const back = (run: () => void) => (): void => {
 const press = (id: string): (() => void) => back(() => document.getElementById(id)?.click());
 initShortcuts({
   1: pace(1), 2: pace(2), 3: pace(4),
-  m: press('to-map'), c: press('to-civ'), j: press('to-journal'), p: press('to-folk'), t: back(() => hud.togglePanel()),
+  m: press('to-map'), b: press('to-works'), c: press('to-civ'), j: press('to-journal'), p: press('to-folk'), t: back(() => hud.togglePanel()),
   g: back(() => {
     if (!started) return;
     sound.ui('open');
@@ -618,11 +634,15 @@ initShortcuts({
 /** The card for whatever landmark is under the pointer, or null. */
 function landmarkTip(x: number, y: number): string | null {
   const mark = renderer.landmarkAt(state, x, y);
-  return !mark ? null : 'building' in mark ? monumentTip(mark.building) : colonyTip(state);
+  return !mark ? null : 'building' in mark ? (monumentTip(mark.building) ?? placeTip(state, mark.building)) : colonyTip(state);
 }
 
 /** When the hamlet across the island was last pressed. */
 let colonyAt = -1e4;
+/** The place whose card a finger last brought up, and when. */
+let touched: WorkshopKind | null = null;
+let touchedAt = -1e4;
+const canHover = matchMedia('(hover: hover)');
 const hands = new Hands(canvas, renderer, {
   hover(at) {
     if (!at || stroll.on) {
@@ -658,7 +678,17 @@ const hands = new Hands(canvas, renderer, {
         hud.showTip(null);
         const hamlet = localDaughter(state);
         if (hamlet) travel(hamlet.id);
-      } else hud.showTip(landmarkTip(x, y), x, y);
+        return;
+      }
+      // A place of every day opens its page: at once for a pointer, which has read its card already, at the second touch for a finger.
+      const place = mark && 'building' in mark && isWorkshop(mark.building.kind) ? mark.building.kind : null;
+      if (place && (canHover.matches || (place === touched && performance.now() - touchedAt < 6000))) {
+        hud.showTip(null);
+        hud.openWorks(place);
+        return;
+      }
+      [touched, touchedAt] = [place, performance.now()];
+      hud.showTip(landmarkTip(x, y), x, y);
     }
   },
 });

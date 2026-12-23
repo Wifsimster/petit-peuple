@@ -34,7 +34,7 @@ export interface Shot {
 }
 
 /** How much one would like to see each thing they do. */
-const ACTS: Record<Act, number> = { gift: 9, care: 8, chat: 4, walk: 7, visit: 6, craft: 5.5, study: 5, play: 6, watch: 5, muse: 2.5, tend: 3.5, vigil: 3 };
+const ACTS: Record<Act, number> = { gift: 9, care: 8, chat: 4, walk: 7, visit: 6, craft: 5.5, make: 8, study: 5, play: 6, watch: 5, muse: 2.5, tend: 3.5, vigil: 3 };
 const TALKS: Record<string, number> = { quarrel: 10, makeup: 10, tender: 8, couple: 5.5, think: 5 };
 
 /** How many are around the fire. */

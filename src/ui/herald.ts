@@ -1,4 +1,4 @@
-import { EFFECT_LABELS } from '../sim/catalog';
+import { EFFECT_LABELS, TOOLS, type ToolId } from '../sim/catalog';
 import { CALAMITIES, CAUSES } from '../sim/doom';
 import { formatPop, population, rankDef } from '../sim/ranks';
 import { MONUMENTS } from '../sim/history';
@@ -7,7 +7,8 @@ import { HAPPENINGS } from '../sim/seasons';
 import { wayIn } from '../sim/towns';
 import { skillLook } from '../sim/trails';
 import { headline, type Gazette } from '../sim/gazette';
-import type { GameEvent, GameState } from '../sim/types';
+import type { GameEvent, GameState, WorkshopKind } from '../sim/types';
+import { WORKSHOPS, isWorkshop } from '../sim/workshops';
 import { likenessOf, portraitOf, type Likeness } from './icons';
 import './herald.css';
 
@@ -27,8 +28,8 @@ export interface News {
   weight: number;
   /** Whom it is about, two at most: their portraits stand in the picture's place, which is pinned to them. */
   faces?: Likeness[];
-  /** What a click opens: the card of a discovery, by its name, someone's card, the gazette since a given moment, or the world map. */
-  opens?: { topic: string } | { person: number } | { since: number } | 'map';
+  /** What a click opens: the card of a discovery, by its name, someone's card, the gazette since a given moment, the page of a place or a tool, or the world map. */
+  opens?: { topic: string } | { person: number } | { since: number } | { work: WorkshopKind | ToolId } | 'map';
   /** Milliseconds it stays, when it is not for its tone to say. */
   stay?: number;
 }
@@ -63,6 +64,15 @@ export function newsOf(state: GameState, events: readonly GameEvent[]): News[] {
             ? [pictureFor(made), 'Leur propre invention']
             : ['🎒', 'Des pionniers se préparent à le fonder'];
       out.push({ emoji, title: e.name, text: `${said}${made ? ` : ${EFFECT_LABELS[made.effect]}` : ''}.`, tone: 'find', weight: 1, ...(made ? { opens: { topic: e.name } } : {}) });
+    } else if (e.type === 'made') {
+      const { emoji, name, one } = TOOLS[e.tool];
+      const maker = state.settlers.filter((s) => s.name === e.by).slice(-1);
+      out.push({ emoji, title: `Nouvel outil : ${name}`, text: `${e.by} vient de faire ${one} : le village n’en avait jamais vu.`, tone: 'find', weight: 1, faces: maker, opens: { work: e.tool } });
+    } else if (e.type === 'built' && isWorkshop(e.kind)) {
+      const { emoji, name, keeps } = WORKSHOPS[e.kind];
+      const kind = e.kind;
+      const keeper = state.settlers.filter((s) => s.id === state.buildings.find((b) => b.kind === kind)?.keeper);
+      out.push({ emoji, title: `${capital(name)} : c’est prêt !`, text: keeper[0] ? `${keeper[0].name} s’en occupe : ${keeps.charAt(0).toLowerCase()}${keeps.slice(1)}.` : 'Tout le village vient voir.', tone: 'find', weight: 2, faces: keeper, opens: { work: kind } });
     } else if (e.type === 'birth') {
       out.push({ emoji: '👶', title: `${e.name} est né·e`, text: 'Ce soir, on danse autour du feu.', tone: 'joy', weight: 3, ...about(state, e.name) });
     } else if (e.type === 'arrival') {

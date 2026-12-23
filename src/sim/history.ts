@@ -22,7 +22,7 @@ import {
 } from './realm';
 import { comeHome, emigrant } from './towns';
 import { DAY_LENGTH, SEASONS, SEASON_IDS, seasonIndex, seasonOf, yearNumber } from './seasons';
-import { ADULT_AGE, addIdeas, dayNumber, dayPhase, isNight, knows, pushChat, pushLog, say, stockCap, store } from './sim';
+import { ADULT_AGE, BUILDINGS, addIdeas, dayNumber, dayPhase, isNight, knows, pushChat, pushLog, say, stockCap, store } from './sim';
 import type {
   Annal,
   AnnalKind,
@@ -137,14 +137,13 @@ const touchesWater = (state: GameState, x: number, y: number): boolean =>
  * anywhere: a pier goes on the nearest free shore. Null lets the village pick
  * a site as for any other building.
  */
-export function monumentSite(state: GameState, shape: MonumentShape): { x: number; y: number } | null {
-  if (shape !== 'pier') return null;
-  const path = findPath(
-    state,
-    state.camp.x,
-    state.camp.y,
-    (x, y, tile) => !tile.node && tile.building === null && touchesWater(state, x, y) && !(x === state.camp.x && y === state.camp.y),
-  );
+export const monumentSite = (state: GameState, shape: MonumentShape): { x: number; y: number } | null => (shape === 'pier' ? shoreSite(state) : null);
+
+/** The nearest free ground at the water's edge, away from what already stands there as long as there is shore enough. */
+export function shoreSite(state: GameState): { x: number; y: number } | null {
+  const free = (x: number, y: number, tile: Tile): boolean => !tile.node && tile.building === null && touchesWater(state, x, y) && !(x === state.camp.x && y === state.camp.y);
+  const roomy = (x: number, y: number): boolean => !state.buildings.some((b) => Math.max(Math.abs(b.x - x), Math.abs(b.y - y)) < 2);
+  const path = findPath(state, state.camp.x, state.camp.y, (x, y, tile) => free(x, y, tile) && roomy(x, y)) ?? findPath(state, state.camp.x, state.camp.y, free);
   if (!path || !path.length) return null;
   const last = path[path.length - 1] as number;
   return { x: last % state.w, y: Math.floor(last / state.w) };
@@ -897,18 +896,18 @@ export function hamletPlots(state: GameState, colony: Colony): HamletPlots {
   return { homes: homes.slice(0, 2 + Math.floor(pop / 3.5)).map(place), fields: fields.slice(0, 1 + Math.floor(pop / 4)).map(place) };
 }
 
-/** The home village stands at the hamlet's door when one of its buildings is this close to the hamlet's hearth, in tiles. */
+/** The home village stands at the hamlet's door when one of its roofs is this close to the hamlet's hearth, in tiles. */
 export const MERGE_REACH = HAMLET_RADIUS + 4;
 /** A hamlet is left to itself for a while before anything of the kind is thought of. */
 export const MERGE_MIN_AGE = 8 * DAY_LENGTH;
 /** How long they must have been neighbours before they are one village. */
 export const MERGE_AFTER = 3 * DAY_LENGTH;
 
-/** True when the home village has grown up to the hamlet: a finished building of its own within reach of the hamlet's hearth. */
+/** True when the home village has grown up to the hamlet: somewhere people of its own live, within reach of the hamlet's hearth. A field, a well or a pier is only a neighbour's. */
 export function hamletNeighbours(state: GameState, colony: Colony): boolean {
   const at = colony.local;
   if (!at) return false;
-  return state.buildings.some((b) => b.progress >= 1 && b.monument?.shape !== 'pier' && Math.max(Math.abs(b.x - at.x), Math.abs(b.y - at.y)) <= MERGE_REACH);
+  return state.buildings.some((b) => b.progress >= 1 && BUILDINGS[b.kind].housing > 0 && Math.max(Math.abs(b.x - at.x), Math.abs(b.y - at.y)) <= MERGE_REACH);
 }
 
 /** The hamlet and the village become one: its roofs and fields are now buildings of the village, its people are of the village. */

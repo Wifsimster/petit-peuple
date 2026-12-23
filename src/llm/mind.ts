@@ -12,6 +12,7 @@ import { RANKS, formatPop, missingNeeds, needLabel, population, rankDef, LAST_RA
 import { SITES, SITE_KINDS, homeParty, localDaughter, realmLines, steerInstinct, steerable, worldLine, type PendingPlace } from '../sim/realm';
 import { ADULT_AGE, dayNumber, isNight, knows, nameRank, voiceLevel, type MindChoice, type MindStage, type TrailIdea, type VoiceLevel } from '../sim/sim';
 import { townLine } from '../sim/towns';
+import { PLACE_WORDS, WORKSHOPS, WORKSHOP_KINDS, isWorkshop, keptBy } from '../sim/workshops';
 import { MAX_OPEN_TRAILS, TRAILS_PER_CROSSROADS, skillName } from '../sim/trails';
 import type { Annal, Direction, DirectionKind, GameState, Invention, MonumentShape, Settler, SiteKind, Speciality, Trail } from '../sim/types';
 import { emptyBook, overLimit, record, type Talk, type UsageBook } from './usage';
@@ -26,6 +27,9 @@ export function normalize(text: string): string {
     .replace(/[̀-ͯ]/g, '')
     .replace(/[’']/g, ' ');
 }
+
+/** Asking for something to be raised. */
+const BUILDING = /\b(bati|constru|edifi|erige|install|amenag|creuse|plante|fabrique|faites? (un|une|des|le|la)\b|fais (un|une|des|le|la)\b|il (vous|te) faut|voulez vous|et si vous)/;
 
 /**
  * Understanding without an LLM: plain keyword matching. The game is not
@@ -56,6 +60,13 @@ export function instinct(text: string, state?: GameState): Intent {
   for (const id of TOOL_IDS) {
     const def = TOOLS[id];
     consider({ type: 'tool', id }, [...def.keywords, normalize(def.name)], 0.5 + rank(def.requires, !!state?.tools.includes(id)));
+  }
+  // A place has to be asked for: « le four est froid » is no reason to build another one.
+  if (BUILDING.test(t)) {
+    for (const id of WORKSHOP_KINDS) {
+      const def = WORKSHOPS[id];
+      consider({ type: 'place', id }, [...PLACE_WORDS[id], normalize(def.name)], 0.6 + rank(def.requires, !!state?.buildings.some((b) => b.kind === id)));
+    }
   }
   consider({ type: 'manna' }, MANNA.keywords, 0.5 + (state ? 2000 : 0));
   return { target: best, reply: '' };
@@ -140,7 +151,9 @@ export function pickModel(models: readonly ModelInfo[], stage: MindStage, avoid:
 
 const CATALOGUE = [
   ...SKILL_IDS.map((id) => `- ${id} : ${SKILLS[id].name} — ${SKILLS[id].desc}`),
-  ...TOOL_IDS.map((id) => `- ${id} : ${TOOLS[id].name} (outil offert) — ${TOOLS[id].desc}`),
+  // Many of them, and named after what they are: the name is enough, or every request would carry pages.
+  `- Outils à leur offrir (identifiant = nom) : ${TOOL_IDS.map((id) => `${id} = ${TOOLS[id].name.toLowerCase()}`).join(' ; ')}.`,
+  `- Endroits dont leur souffler l'idée, qu'ils bâtiront eux-mêmes (identifiant = nom) : ${WORKSHOP_KINDS.map((id) => `${id} = ${WORKSHOPS[id].name}`).join(' ; ')}.`,
   '- manna : Manne (miracle) — Faire tomber de la nourriture du ciel quand ils ont faim.',
 ].join('\n');
 
@@ -252,6 +265,10 @@ export function situation(state: GameState, effort: Effort): string {
       }`,
     );
   }
+  // The places of every day and the tools, by name only: enough to speak of them, not enough to fill the page.
+  const places = state.buildings.flatMap((b) => (isWorkshop(b.kind) && b.progress >= 1 ? [`${WORKSHOPS[b.kind].name}${b.keeperName ? ` (${b.keeperName})` : ''}`] : []));
+  if (places.length) lines.push(`Les endroits du village, et qui s'en occupe : ${places.slice(-14).join(', ')}.`);
+  if (state.tools.length) lines.push(`Leurs outils : ${state.tools.slice(-12).map((id) => TOOLS[id].name.toLowerCase()).join(', ')}.`);
   const built = monuments(state);
   if (built.length || state.works.length) {
     const standing = built.filter((b) => b.progress >= 1).slice(-5).map((b) => `${b.monument?.name} (${MONUMENTS[b.monument?.shape ?? 'statue'].label.toLowerCase()})`);
@@ -297,6 +314,7 @@ export function portrait(state: GameState, s: Settler): string {
     .filter((r) => r.kind in TOLD)
     .slice(0, 4)
     .map((r) => `${TOLD[r.kind]} ${r.other.name}`);
+  const keeps = keptBy(state, s);
   return [
     `Le colon qui parle : ${s.name}, ${s.age < ADULT_AGE ? 'encore enfant' : s.elder ? 'parmi les anciens du village : cheveux blancs, ne porte plus de lourdes charges, raconte volontiers le passé aux petits' : 'adulte'}.`,
     `Son caractère : ${trait.label.toLowerCase()}. ${trait.desc}`,
@@ -304,6 +322,7 @@ export function portrait(state: GameState, s: Settler): string {
     `Son métier : ${s.craft ? `${CRAFTS[s.craft].title.toLowerCase()}. ${CRAFTS[s.craft].desc}` : s.age < ADULT_AGE ? 'aucun, joue et regarde les grands.' : 'aucun encore, touche à tout.'}`,
     `Sa famille : ${family.length ? family.join(' ; ') : 'pas d’autre famille que le village'}.`,
     friends.length ? `Avec les autres : ${friends.join(' ; ')}.` : '',
+    keeps.length ? `Ce dont le village lui laisse le soin : ${keeps.map((k) => `${WORKSHOPS[k].the} (${WORKSHOPS[k].keeps.toLowerCase()})`).join(' ; ')}.` : '',
     `Ses souvenirs : ${s.memory.length ? s.memory.join(' ; ') : 'rien de marquant encore'}.`,
   ]
     .filter(Boolean)
@@ -586,6 +605,7 @@ export function parseIntent(raw: string): Intent | null {
   let target: Target = null;
   if (isSkill(key)) target = { type: 'skill', id: key };
   else if (isTool(key)) target = { type: 'tool', id: key };
+  else if (isWorkshop(key)) target = { type: 'place', id: key };
   else if (key === 'manna') target = { type: 'manna' };
   else if (key && key !== 'null' && key !== 'none') return null; // an invented identifier
   return { target, reply: text };

@@ -31,6 +31,7 @@ import {
   teach,
 } from '../src/sim/sim';
 import type { GameEvent, GameState } from '../src/sim/types';
+import { placeOf } from '../src/sim/workshops';
 
 /** The step of the real game (src/main.ts). */
 export const DT = 1 / 30;
@@ -97,7 +98,7 @@ function answerNeeds(state: GameState, hands: Hands): boolean {
   return waiting;
 }
 
-/** Everything as soon as it can be paid: the great steps first (and saved for), then tools, then the rest in order. */
+/** Everything as soon as it can be paid: the great steps first (and saved for), then the rest in order, then the tools nobody can make yet. */
 function attentive(state: GameState, hands: Hands, second: number): void {
   if (second % 2 === 0) {
     if (hasPrayer(state, 'starving') && second % 20 === 0) hands.manna();
@@ -109,11 +110,13 @@ function attentive(state: GameState, hands: Hands, second: number): void {
     // What they are asking for comes before the rest of the catalogue.
     if (!saving) saving = answerNeeds(state, hands);
     if (!saving) {
-      for (const id of TOOL_IDS) if (!hasTool(state, id) && missingFor(state, TOOLS[id].requires).length === 0) hands.tool(id);
       for (const id of SKILL_IDS) {
         if (GREAT_STEPS.has(id) || !available(state, id)) continue;
-        if (!hands.teach(id)) break;
+        if (!hands.teach(id)) saving = true;
+        if (saving) break;
       }
+      // What they have the place for, they will make themselves.
+      if (!saving) for (const id of TOOL_IDS) if (!hasTool(state, id) && missingFor(state, TOOLS[id].requires).length === 0 && !placeOf(state, TOOLS[id].at)) hands.tool(id);
     }
   }
   if (second % 60 === 30) hands.pet();

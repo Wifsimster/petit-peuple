@@ -3,6 +3,7 @@ import { DREAMS } from '../sim/people';
 import { DAY_LENGTH } from '../sim/seasons';
 import { THINGS } from '../sim/things';
 import type { Moment } from '../sim/types';
+import { WORKSHOPS } from '../sim/workshops';
 import { escapeHtml } from './chat';
 
 /**
@@ -25,6 +26,8 @@ const dayOf = (time: number): number => Math.floor(time / DAY_LENGTH) + 1;
 /** What someone holds in the sentence, or got from the creator: the picture is the thing itself. */
 const OBJECTS: ReadonlyArray<[string, string]> = [...Object.values(THINGS), ...Object.values(TOOLS)].map((d): [string, string] => [d.name, d.emoji]).sort((a, b) => b[0].length - a[0].length);
 const objectIn = (text: string): string | undefined => OBJECTS.find(([name]) => text.includes(name))?.[1];
+const toolIn = (text: string): string | undefined => Object.values(TOOLS).find((d) => text.startsWith(`A fabriqué ${d.one}`))?.emoji;
+const placeIn = (text: string): string | undefined => Object.values(WORKSHOPS).find((d) => text.startsWith(`S’occupe d’un nouvel endroit : ${d.the}`))?.emoji;
 
 /** From the most precise to the vaguest: the first that fits gives its picture. */
 const SIGNS: ReadonlyArray<[RegExp, string | ((text: string) => string | undefined)]> = [
@@ -34,6 +37,8 @@ const SIGNS: ReadonlyArray<[RegExp, string | ((text: string) => string | undefin
   [/^A fait la paix/, '🤗'],
   [/^Pense à .+ toute la journée$/, '♥'],
   [/^Partage sa vie avec/, '❤'],
+  [/^A fabriqué /, toolIn],
+  [/^S’occupe d’un nouvel endroit/, placeIn],
   [/^(?:A fait|A offert) | lui a offert |^Cadeau du créateur/, objectIn],
   [/ veillé sur sa fièvre$|grande fièvre$/, '🤒'],
   [/^A attrapé un gros rhume$/, '🤧'],

@@ -1,4 +1,5 @@
 import { dawnDaily } from './daily';
+import { gains } from './workshops';
 import { dawnDoom } from './doom';
 import { childrenOf, keeper, milestone, of, parentsOf, partnerOf, remember, siblingsOf, stoneOf } from './people';
 import { DAY_LENGTH, HAPPENINGS, HAPPENING_KINDS, SEASONS, seasonOf } from './seasons';
@@ -321,9 +322,10 @@ function tickColds(state: GameState): void {
   const fire = !!litFire(state);
   const beds = housing(state);
   const meal = fire && knows(state, 'cooking') && state.stock.food >= 1;
+  const care = gains(state).health ?? 0;
   state.settlers.forEach((s, i) => {
     if (s.sick <= 0) return;
-    const ease = 1 + (fire ? 0.5 : 0) + (meal ? 0.5 : 0) + (i < beds ? 0.5 : 0);
+    const ease = (1 + (fire ? 0.5 : 0) + (meal ? 0.5 : 0) + (i < beds ? 0.5 : 0)) * (1 + care);
     s.sick = Math.max(0, s.sick - ease);
     if (s.sick <= 0) say(s, voiced(state, [['Aaah ! *respire à fond*'], ['Mieux ! Guéri !'], ['Ça y est, je respire ! Merci d’avoir veillé sur moi.']]), 4);
     else if (!s.say && rand(state) < 0.05) say(s, voiced(state, [['Atchoum !', 'Snif…'], ['Atchoum ! Nez…', 'Snif… froid…'], ['Atchoum !', 'Snif… j’ai le nez tout bouché.', 'Une bonne soupe, et ça ira…']]), 3);

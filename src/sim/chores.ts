@@ -1,14 +1,18 @@
-import type { SkillId } from './catalog';
+import { TOOLS, TOOL_IDS, type SkillId } from './catalog';
 import { climate, seasonOf } from './seasons';
 import { knows, litFire } from './sim';
 import type { Place } from './talk';
-import type { Building, ChoreId, GameState, Settler, WorkKind } from './types';
+import type { BasicChoreId, Building, ChoreId, GameState, Settler, WorkKind } from './types';
+import { WORKSHOPS, WORKSHOP_KINDS, isWorkshop, placeOf } from './workshops';
 
 /**
  * The small work of every day, once there is enough of everything: water to
  * draw, embers to feed, a roof to mend. It feeds nobody, but a village where
  * nobody does it does not look lived in; and by dint of seeing the same person
  * at the same task, one ends up knowing them.
+ *
+ * Every place of the village brings a task of its own, and so does every tool:
+ * the more there is around them, the less two days look alike.
  */
 
 export interface ChoreDef {
@@ -29,7 +33,7 @@ export interface ChoreDef {
 const mild = (state: GameState): boolean => seasonOf(state) !== 'winter';
 const sown = (b: Building): boolean => b.kind === 'farm' && b.progress >= 1 && b.growth < 1;
 
-export const CHORES: Record<ChoreId, ChoreDef> = {
+const BASICS: Record<BasicChoreId, ChoreDef> = {
   water: { emoji: '💧', doing: 'puise de l’eau', going: 'va puiser de l’eau', place: 'shore', requires: [], time: 14, craft: 'fish' },
   sweep: { emoji: '🌿', doing: 'balaie la place avec une branche', going: 'va chercher une branche pour balayer', place: 'camp', requires: ['gather_wood'], time: 18 },
   herbs: { emoji: '🌿', doing: 'cueille des herbes et les renifle une à une', going: 'part cueillir des herbes', place: 'bush', requires: ['forage'], time: 20, craft: 'forage', when: mild },
@@ -52,7 +56,29 @@ export const CHORES: Record<ChoreId, ChoreDef> = {
   lesson: { emoji: '🎓', doing: 'fait la leçon aux petits', going: 'appelle les petits pour la leçon', place: 'camp', requires: ['school'], time: 30 },
 };
 
+export const CHORES = {
+  ...BASICS,
+  ...Object.fromEntries(
+    WORKSHOP_KINDS.map((kind): [ChoreId, ChoreDef] => {
+      const { emoji, doing, going, span, craft } = WORKSHOPS[kind];
+      return [kind, { emoji, doing, going, place: kind, requires: [], time: span, ...(craft ? { craft } : {}), when: (state) => !!placeOf(state, kind) }];
+    }),
+  ),
+  ...Object.fromEntries(
+    TOOL_IDS.map((id): [ChoreId, ChoreDef] => {
+      const { emoji, use } = TOOLS[id];
+      const { doing, going, place, span, craft, summery } = use;
+      const there = isWorkshop(place) ? place : null;
+      return [`use:${id}`, { emoji, doing, going, place, requires: [], time: span, ...(craft ? { craft } : {}), when: (state) => state.tools.includes(id) && (!summery || mild(state)) && (!there || !!placeOf(state, there)) }];
+    }),
+  ),
+} as Record<ChoreId, ChoreDef>;
+
 export const CHORE_IDS = Object.keys(CHORES) as ChoreId[];
+
+/** How much likelier the keeper of a place is to be found there than anywhere else, and anyone else to drop by. */
+const KEEPING = 9;
+const DROPPING_BY = 0.3;
 
 /** What there is to see to today, and how much each one feels like doing it. */
 export function choresFor(state: GameState, s: Settler): Array<[ChoreId, number]> {
@@ -60,7 +86,11 @@ export function choresFor(state: GameState, s: Settler): Array<[ChoreId, number]
   return CHORE_IDS.filter((id) => {
     const def = CHORES[id];
     return !taken.has(id) && def.requires.every((r) => knows(state, r)) && (!def.when || def.when(state));
-  }).map((id) => [id, CHORES[id].craft && CHORES[id].craft === s.craft ? 4 : 1]);
+  }).map((id) => {
+    const liking = CHORES[id].craft && CHORES[id].craft === s.craft ? 4 : 1;
+    if (isWorkshop(id)) return [id, placeOf(state, id)?.keeper === s.id ? KEEPING : DROPPING_BY * liking];
+    return [id, id.startsWith('use:') ? liking / 2 : liking];
+  });
 }
 
 /** What it was good for: little, but not nothing. */

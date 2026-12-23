@@ -1,9 +1,11 @@
 import type { MeshData } from '../engine/mesh';
+import { gear, GEAR_IDS } from './gear';
 import * as homes from './homes';
 import * as monuments from './monuments';
 import * as nature from './nature';
 import * as people from './people';
 import * as props from './props';
+import { place, PLACE_KINDS } from './workshops';
 
 /** Every model of the world under a short name. A model is only built when something first wears it. */
 
@@ -59,6 +61,9 @@ export const MODELS: Record<string, () => MeshData> = {
   statue: monuments.statue,
   garden: monuments.garden,
   pier: monuments.pier,
+
+  ...each('place', PLACE_KINDS, place),
+  ...each('gear', GEAR_IDS, gear),
 
   palisade: props.palisade,
   palisadeGate: props.palisadeGate,

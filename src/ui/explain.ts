@@ -4,9 +4,10 @@ import { MONUMENTS } from '../sim/history';
 import { knowledgeTree } from '../sim/knowledge';
 import { pictureFor } from '../sim/pictures';
 import { knows } from '../sim/sim';
-import { SOURCES } from '../sim/sources';
+import { PLACE_SOURCES, SOURCES, TOOL_SOURCES } from '../sim/sources';
 import { trailParents } from '../sim/trails';
 import type { GameState, Invention } from '../sim/types';
+import { WORKSHOPS, WORKSHOP_KINDS, gainText, inside, placeOf } from '../sim/workshops';
 import { leaveBeside, wayOut } from './dialog';
 import './explain.css';
 
@@ -28,6 +29,8 @@ export interface Topic {
 }
 
 const BY: Record<Invention['by'], string> = { llm: 'Imaginé par ton peuple.', game: 'Trouvé par ton peuple.', creator: 'Né d’une idée que tu leur as soufflée.' };
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** What our own history did under the same name, when it did: a game without an LLM borrows from it. */
 function record(name: string): AxisStage | undefined {
@@ -99,7 +102,36 @@ function candidates(state: GameState): Array<[string, () => Topic]> {
   }
   for (const id of TOOL_IDS) {
     const t = TOOLS[id];
-    out.push([t.name, () => ({ emoji: t.emoji, title: t.name, kind: 'Outil offert', lines: [t.desc, 'Un cadeau du créateur : ils ne le fabriquent pas eux-mêmes, tu le leur donnes contre de l’inspiration.'] })]);
+    out.push([
+      t.name,
+      () => {
+        const maker = state.makers[id];
+        const gain = gainText(t.gain);
+        return {
+          emoji: t.emoji,
+          title: t.name,
+          kind: 'Outil',
+          lines: [t.desc, gain && `Ce que cela change : ${gain}.`, maker ? `Le premier est né des mains de ${maker.by}.` : state.tools.includes(id) ? 'Un cadeau du créateur. Depuis, ils en font d’autres.' : `Il se fabrique ${inside(WORKSHOPS[t.at].the)}, ou s’offre contre de l’inspiration.`],
+          fact: { when: 'Dans notre histoire', text: t.fact, source: TOOL_SOURCES[id] },
+        };
+      },
+    ]);
+  }
+  for (const kind of WORKSHOP_KINDS) {
+    const p = WORKSHOPS[kind];
+    out.push([
+      p.the,
+      () => {
+        const b = placeOf(state, kind);
+        return {
+          emoji: p.emoji,
+          title: capital(p.name),
+          kind: 'Endroit du village',
+          lines: [p.desc, `Ce que cela change : ${gainText(p.gain)}.`, b?.keeperName ? `${b.keeperName} s’en occupe. ${p.keeps}.` : ''],
+          fact: { when: 'Dans notre histoire', text: p.fact, source: PLACE_SOURCES[kind] },
+        };
+      },
+    ]);
   }
   out.push(['manne', () => ({ emoji: '🍞', title: 'Manne', kind: 'Miracle', lines: [`${MANNA.food} rations tombent du ciel, pour les jours où les paniers sont vides.`, `Elle te coûte ${MANNA.inspirationCost} ✨ d’inspiration.`] })]);
   for (const i of state.inventions) out.push([i.name, () => own(i, pictureFor(i), 'Invention de ton peuple')]);

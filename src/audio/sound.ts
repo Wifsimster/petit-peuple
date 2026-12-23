@@ -38,6 +38,7 @@ const MIN_GAP: Record<GameEvent['type'], number> = {
   learn: 0.9,
   invent: 1.2,
   built: 0.35,
+  made: 1.0,
   birth: 1.0,
   arrival: 1.0,
   union: 1.5,
@@ -742,6 +743,12 @@ export class Sound {
           this.tone(g, bus, t + delay, { freq, peak: 0.13, attack: 0.002, decay: 0.11, bend: 1.7, bendTime: 0.025 });
           this.thud(g, bus, t + delay, 1100 + i * 200, 0.07, 0.05);
         });
+        return true;
+      case 'made':
+        // Something new in someone's hands: a knock, then three wooden notes going up.
+        if (!this.room(5)) return false;
+        this.thud(g, bus, t, 1300, 0.06, 0.05);
+        [67, 72, 76].forEach((note, i) => this.mallet(g, bus, t + 0.12 + i * 0.1, midi(note), 0.07, i === 2 ? 0.8 : 0.3, 0.7));
         return true;
       case 'birth':
         // A tender ascending arpeggio, slow and soft-edged, left to bloom in the room.

@@ -216,7 +216,7 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
 | En haut à gauche | Dans un village-fille, la **flèche** du retour ; la **plaque** du village (nom, rang, habitants ; un clic montre le prochain palier) et les **réserves** : la barre dit si elles sont pleines, la flèche ce qui monte ou descend sur une journée |
 | En haut à droite | La saison et le jour, la vitesse, 🔭 **Flâner**, le menu |
 | À droite | L'**inspiration**, puis tout ce qu'elle achète. « Dans l'histoire » déplie le récit et la source d'un savoir. La croix range le volet : il devient le bouton **Enseigner** du quai |
-| En bas à droite | Le **quai** : Habitants, Savoirs, Civilisation, Sanctuaire, Carte |
+| En bas à droite | Le **quai** : Habitants, Savoirs, Bâtiments, Civilisation, Sanctuaire, Carte |
 | À gauche | Leurs prières (à côté d'une liste ou d'une fiche, une seule, les autres d'un clic), la liste des **habitants** ou la fiche de l'un d'eux, les deux dernières grandes nouvelles du **journal** (elles s'effacent une fois lues ; un visage mène à la personne, un ⓘ à la fiche de la découverte) et le champ pour leur parler |
 | Au centre, un instant | Les **grands moments** : savoir acquis, rang franchi, village fondé, malheur. Une naissance, une arrivée, une union, un deuil montrent le visage de qui les vit. Un clic en dit plus, ou mène à la personne |
 
@@ -224,7 +224,7 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
 | --- | --- |
 | `Espace` | Pause, ou reprise |
 | `1` `2` `3` | Vitesse ×1, ×2, ×4 |
-| `P` `S` `C` `M` | Habitants, Savoirs, Civilisation, Carte (la même touche referme) |
+| `P` `S` `B` `C` `M` | Habitants, Savoirs, Bâtiments et outils, Civilisation, Carte (la même touche referme) |
 | `T` | Range le volet de droite, ou le ramène |
 | `F` | Flâner : le regard va tout seul de l'un à l'autre ; `→` passe à la suite, `F` ou `Échap` quitte |
 | `J` | Tout le journal, jour après jour |
@@ -454,7 +454,8 @@ sont les uns pour les autres (`src/sim/daily.ts`).
   dessus, selon ce qu'ils savent faire. Le premier de chaque sorte est un événement ; beaucoup sont
   offerts, et chacun garde le nom de la personne qui l'a donné.
 - **Ils ont leurs petites tâches** (`chores.ts`) : une vingtaine, comme puiser l'eau, raviver les braises,
-  reboucher un toit, démêler les lignes, faire la leçon. Chaque métier a les siennes.
+  reboucher un toit, démêler les lignes, faire la leçon. Chaque métier a les siennes, et chaque lieu, chaque
+  outil en ajoute une : voir « Des lieux et des outils ».
 - **Ils se parlent** (`talk.ts`) : leurs mots viennent de leur vraie journée, de leur rêve, de ce qu'ils
   cherchent. Les histoires de la veillée racontent ce qui s'est vraiment passé au village.
 - **Ils se lient** (`bonds.ts`) : personne ne reçoit d'ami. Un lien grandit avec les heures passées
@@ -477,6 +478,121 @@ sans dépasser trois bulles. Mesuré à ×1 dans un village de trente-six : six 
 soixante-sept.
 
 ![La veillée](veillee.webp)
+
+## Des lieux et des outils
+
+![Le mur des bâtiments et la fiche du four à pain](batiments.webp)
+
+Un village n'est pas que des toits et des champs : il a un four, un puits, un coin pour les petits, des bains.
+**33 lieux** (`src/sim/workshops.ts`) et **34 outils** (`src/sim/tools.ts`), chacun avec son modèle, sa
+scène du quotidien, ses gens et un fait daté, vérifié à sa source.
+
+- **Ils les bâtissent à leur idée**, un seul de chaque et un à la fois, quand ils en savent assez et sont assez
+  nombreux. Un toit, un champ et un lit d'avance passent toujours avant. Entre deux lieux, les bâtisseurs
+  soufflent un jour ou deux.
+- **Chaque lieu a quelqu'un** (`src/sim/keepers.ts`) : le four n'est pas « un four », c'est celui de Zoé. On le
+  confie à qui a le métier et le moins à faire déjà ; quand cette personne n'est plus là, une autre prend la
+  suite, et le journal dit après qui.
+- **Les outils naissent dans un lieu**, des mains de quelqu'un qu'on connaît, un par jour au plus. Tout le
+  monde s'en sert ensuite : on voit la faucille aux champs, le filet au bord de l'eau, le tambour à la veillée.
+- **Tu peux souffler l'idée d'un lieu** (12 ✨) : il passe avant les autres, et la moitié des bras suffit. Une
+  idée à la fois. Tu peux aussi offrir un outil avant qu'ils n'y pensent. Dire « construisez un four » au
+  sanctuaire ou dans le champ du bas fait la même chose.
+- **Ce qu'ils apportent reste petit, exprès** : quelques pour cent (sauf les trois premiers outils du jeu, le
+  panier, la hache et la houe). Mesuré sur six mondes, le peuple grandit au
+  même rythme qu'avant : 34 habitants entre 11 et 13 h du village, avec ou sans eux.
+- **Les villages-filles** ont les leurs, selon leur taille. Un hameau va chez les voisins.
+
+Le mur (touche `B`, `src/ui/works.ts`) montre ce qui est là, ce qui est à leur portée et ce qui viendra plus
+tard ; de ce que personne n'imagine encore, on ne voit que des ombres. Survoler un lieu dans le village dit qui
+s'en occupe et ce qui s'y passe ; un clic ouvre sa fiche.
+
+![Les trente-trois lieux](lieux.webp)
+
+![Les trente-quatre outils](outils.webp)
+
+<details>
+<summary>Les 33 lieux : à partir de combien d'habitants, après quels savoirs, ce qu'ils apportent, ce qu'on y fait</summary>
+
+| Lieu | Habitants | Après | Apporte | On y fait |
+| --- | --- | --- | --- | --- |
+| 🔪 Aire de taille | 2 | Pierre taillée, Ramassage des pierres | Pierre +5 % | grattoirs, haches affûtées, pics en bois de cerf, lampes à graisse, herminettes, forets à archet, houes |
+| 🎏 Séchoir | 3 | Ramassage du bois, Maîtrise du feu | Cueillette +5 % | paniers tressés, cordes tressées |
+| 🏚 Bûcher | 4 | Ramassage du bois, Huttes | Bois +5 % · Nuits plus douces | bâtons à fouir, coins et maillets, traîneaux |
+| 🪦 Jardin des ancêtres | 4 | Rites et sépultures | Humeur +2 | – |
+| 🪜 Tour de guet | 6 | Huttes, Ramassage des pierres | Humeur +1 | – |
+| 🦬 Atelier des peaux | 6 | Couture | Nuits plus douces · Humeur +1 | aiguilles à chas, hottes |
+| 🍵 Case aux remèdes | 7 | Cueillette, Huttes, Protolangage | Guérisons +25 % | pilons et mortiers |
+| 🥓 Fumoir | 8 | Pêche au harpon, Cuisson, Huttes | Pêche +5 % · Réserves +5 | hameçons |
+| 🎠 Coin des petits | 8 | Huttes, Ramassage du bois | Humeur +2 | – |
+| 🎪 Aire de danse | 9 | Art pariétal, Rites et sépultures | Humeur +2 | tambours |
+| 🥖 Four à pain | 9 | Agriculture, Cuisson | Repas +6 % | – |
+| ⚱ Atelier du potier | 9 | Poterie | Réserves +10 | marmites, tours de potier |
+| 🛶 Chantier des barques | 10 | Pêche au harpon, Pierre taillée, Hache polie | Pêche +8 % | filets, nasses, pagaies |
+| 🐑 Enclos | 10 | Élevage | Moissons +5 % | – |
+| 🥣 Maison des meules | 11 | Agriculture, Huttes | Moissons +5 % | faucilles, fourches et vans |
+| 🪑 Maison commune | 12 | Huttes, Récits et veillées | Humeur +2 · Idées +3 % | – |
+| 🍎 Verger | 12 | Agriculture | Cueillette +8 % | – |
+| 🪣 Puits | 12 | Agriculture, Ramassage des pierres | Pousse des champs +5 % · Guérisons +10 % | palanches, chadoufs |
+| 🧂 Saline | 13 | Poterie, Cuisson | Réserves +10 · Repas +3 % | – |
+| 🧶 Atelier de tissage | 13 | Couture, Agriculture | Humeur +1 · Nuits plus douces | fuseaux |
+| 🧱 Briqueterie | 14 | Brique crue | Chantiers +8 % | moules à briques, fils à plomb |
+| 🍺 Brasserie | 15 | Poterie, Agriculture | Humeur +2 | – |
+| 🐝 Rucher | 15 | Élevage, Poterie | Cueillette +5 % · Humeur +1 | – |
+| 🌞 Cercle du soleil | 16 | Sanctuaire de pierre, Agriculture | Pousse des champs +5 % · Inspiration +3 % | bâtons d’ombre |
+| 🧼 Lavoir | 17 | Couture, Brique crue | Guérisons +10 % · Humeur +1 | – |
+| 🍷 Pressoir | 18 | Poterie, Agriculture, Grenier | Humeur +2 | – |
+| 🐂 Étable à bœufs | 18 | Élevage, Roue | Pousse des champs +5 % · Moissons +3 % | – |
+| 🧰 Atelier du charron | 19 | Roue | Bois +5 % · Pierre +5 % | – |
+| 🔔 Fonderie | 20 | Poterie, Brique crue, Jetons de compte | Travail +5 % | soufflets, lames de bronze |
+| 🗄 Salle des archives | 22 | Écriture | Idées +5 % | calames |
+| 🏫 Petite école | 22 | Maison des tablettes | Idées +5 % | – |
+| 🛏 Maison des hôtes | 24 | Roue, Jetons de compte, Huttes | Humeur +1 · Idées +3 % | balances |
+| 🛁 Bains | 26 | Brique crue, Temple | Guérisons +15 % · Humeur +2 | – |
+
+</details>
+
+<details>
+<summary>Ce qu'apporte chacun des 34 outils</summary>
+
+| Outil | Apporte |
+| --- | --- |
+| Paniers tressés | Cueillette ×2 |
+| Bâtons à fouir | Cueillette +8 % |
+| Cordes tressées | Chantiers +4 % |
+| Grattoirs | Travail +3 % |
+| Haches affûtées | cinq bûches par arbre au lieu de trois |
+| Pics en bois de cerf | Pierre +8 % |
+| Coins et maillets | Bois +6 % |
+| Traîneaux | Bois +4 % · Pierre +5 % |
+| Lampes à graisse | Humeur +1 |
+| Pilons et mortiers | Repas +4 % |
+| Aiguilles à chas | Nuits plus douces |
+| Hottes | Retours chargés +8 % |
+| Herminettes | Chantiers +5 % |
+| Forets à archet | Humeur +1 |
+| Hameçons | Pêche +6 % |
+| Filets | Pêche +8 % |
+| Nasses | Pêche +5 % |
+| Pagaies | Pêche +4 % |
+| Tambours | Humeur +1 |
+| Houes | Moissons et pousse des champs ×1,5 |
+| Faucilles | Moissons +8 % |
+| Fourches et vans | Moissons +5 % |
+| Marmites | Repas +5 % |
+| Palanches | Pousse des champs +3 % |
+| Fuseaux | Humeur +1 |
+| Chadoufs | Pousse des champs +8 % |
+| Moules à briques | Chantiers +6 % |
+| Fils à plomb | Chantiers +4 % |
+| Bâtons d’ombre | Pousse des champs +3 % · Idées +2 % |
+| Tours de potier | Réserves +10 |
+| Balances | Réserves +10 |
+| Soufflets | Travail +3 % |
+| Lames de bronze | Travail +5 % · Bois +4 % |
+| Calames | Idées +4 % |
+
+</details>
 
 ## Un monde qui résiste, doucement
 
@@ -806,7 +922,7 @@ fragile. Les filles grandissent, gravissent les mêmes rangs un pas derrière le
   un vrai petit village (un toit pour trois ou quatre têtes, un champ pour quatre, un feu, des
   habitants qui vont et viennent, 16 âmes au plus), sur un terrain de trois cases autour de son
   feu que le village lui laisse.
-- Quand le village a grandi jusqu'à sa porte (un bâtiment à sept cases ou moins de son feu), que
+- Quand le village a grandi jusqu'à sa porte (une maison à sept cases ou moins de son feu), que
   le hameau a au moins huit jours et que ce voisinage dure trois jours, les deux **fusionnent** :
   le hameau devient un quartier, ses toits et ses champs sont désormais ceux du village, ses
   habitants aussi, et son nom reste sur le lieu. Il compte toujours parmi les villages-filles
@@ -870,7 +986,8 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | --- | --- |
 | `src/sim/` | Simulation pure et déterministe (aucun DOM) : monde, colons (`people.ts`), saisons et aléas (`seasons.ts`, `life.ts`), histoire du peuple (`history.ts`), sauvegarde. Tout l'état est un objet JSON. |
 | `src/sim/daily.ts` | Leurs journées : à quoi chacun passe son temps, veillée, fêtes. S'appuie sur les liens (`bonds.ts`), les objets (`things.ts`), les petites tâches (`chores.ts`) et leurs paroles (`talk.ts`). |
-| `src/sim/catalog.ts` | Savoirs et outils, en données, avec dates, faits et coûts. |
+| `src/sim/catalog.ts` | Savoirs, en données, avec dates, faits et coûts. |
+| `src/sim/workshops.ts`, `src/sim/tools.ts`, `src/sim/keepers.ts` | Les lieux du village, les outils, et les gens qui tiennent les uns et fabriquent les autres. |
 | `src/sim/ranks.ts`, `src/sim/realm.ts` | Rangs et population au-delà des colons visibles ; carte du monde, villages-filles, pionniers, commerce. |
 | `src/sim/towns.ts` | Les villages-filles où l'on entre : leur terre, leur passé rejoué, ce qu'ils partagent avec le premier village, ce qu'un fichier en garde. |
 | `src/llm/` | Détection, client, esprit (`Mind`), répliques par lots (`chatter.ts`), chronique (`scribe.ts`), consommation (`usage.ts`). |
@@ -881,7 +998,7 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
-| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`) et son carnet (`diary.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), mémoire des mondes (`lore.ts`), carte du monde (`atlas.ts`, et ce qu'elle dit dans `places.ts`), passage d'un village à l'autre (`passage.ts`), fenêtres et questions (`dialog.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
+| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`) et son carnet (`diary.ts`), bâtiments et outils (`works.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), mémoire des mondes (`lore.ts`), carte du monde (`atlas.ts`, et ce qu'elle dit dans `places.ts`), passage d'un village à l'autre (`passage.ts`), fenêtres et questions (`dialog.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
 | `scripts/rem.ts` | Convertit les pixels des feuilles de style en `rem`, pour que toute l'interface change de taille d'un coup. |
 
@@ -890,7 +1007,7 @@ polices et le grain du papier sont des fichiers.
 
 ## Sources
 
-Chaque fiche du jeu renvoie à sa source (`src/sim/sources.ts`). Parmi les principales :
+Chaque fiche du jeu, savoir, lieu ou outil, renvoie à sa source (`src/sim/sources.ts`). Parmi les principales :
 
 - [Qafzeh: Oldest Intentional Burial](https://humanorigins.si.edu/evidence/behavior/qafzeh-oldest-intentional-burial) (Smithsonian) ;
 - [Morgan et al., 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4338549), *Nature Communications*, sur l'enseignement de la taille de la pierre ;

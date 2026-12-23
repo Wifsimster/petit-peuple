@@ -22,6 +22,9 @@ import {
 } from './sim';
 import { DANCING, LISTENING, OWN_STUDY, STUDIES, dialogue, eveningTale, musing, type Mood, type Place, type Study } from './talk';
 import { THINGS, keep, makeable } from './things';
+import { TOOLS } from './catalog';
+import { appoint, backfillKeepers, toolFor, toolMade } from './keepers';
+import { WORKSHOPS, isWorkshop, placeOf } from './workshops';
 import { wayIn } from './towns';
 import { skillLook } from './trails';
 import type { Act, GameEvent, GameState, Settler, Task, ThingId, WorkKind } from './types';
@@ -91,6 +94,12 @@ function beside(state: GameState, s: Settler, at: { x: number; y: number }): num
 
 /** The nearest place of a kind, within reach. */
 function placeFor(state: GameState, s: Settler, place: Place): { path: number[]; x: number; y: number } | null {
+  // There is only one of each of those, and everybody knows the way.
+  if (isWorkshop(place)) {
+    const b = placeOf(state, place);
+    const path = b && pathTo(state, s.x, s.y, b.x, b.y);
+    return b && path ? { path, x: b.x, y: b.y } : null;
+  }
   const kind = (id: number | null): string | undefined => (id === null ? undefined : state.buildings.find((b) => b.id === id && b.progress >= 1)?.kind);
   const path = findPath(state, s.x, s.y, (x, y, tile) => {
     if (!state.seen[idx(state, x, y)]) return false;
@@ -305,7 +314,16 @@ export function tend(state: GameState, s: Settler): boolean {
   return !!at && begin(s, 'tend', at.path, at, CHORES[chore].time * (0.85 + rand(state) * 0.4), { chore });
 }
 
-const STARTS: Record<Exclude<Act, 'gift' | 'vigil' | 'tend'>, (state: GameState, s: Settler) => boolean> = {
+/** An idea has been going round their head for days: today they sit down and make the thing. */
+function goMake(state: GameState, s: Settler): boolean {
+  const tool = toolFor(state, s);
+  const at = tool && placeFor(state, s, TOOLS[tool].at);
+  return !!tool && !!at && begin(s, 'make', at.path, at, MAKING * (0.85 + rand(state) * 0.4), { tool });
+}
+/** Seconds of patient work the first of its kind takes. */
+const MAKING = 60;
+
+const STARTS: Record<Exclude<Act, 'gift' | 'vigil' | 'tend' | 'make'>, (state: GameState, s: Settler) => boolean> = {
   chat: goChat,
   study: goStudy,
   craft: goCraft,
@@ -353,7 +371,7 @@ function wishes(state: GameState, s: Settler): Array<[Pastime, number]> {
  */
 export function spendTime(state: GameState, s: Settler, need: number): boolean {
   if (rand(state) >= FREE[momentOf(state)] * (1 - 0.9 * Math.min(1, Math.max(0, need)))) return false;
-  return pastime(state, s);
+  return goMake(state, s) || pastime(state, s);
 }
 
 /** Something to do that is not work, whatever the moment. */
@@ -618,6 +636,13 @@ function arrive(state: GameState, s: Settler, task: Life): void {
       task.phase = 'do';
       return;
     }
+    case 'tend': {
+      // Alone with their work, they talk to it.
+      const kind = task.chore;
+      if (kind && isWorkshop(kind) && !s.say && rand(state) < 0.35) say(s, voiced(state, [['Mmh…', 'Hop !', '*siffle tout bas*'], ['Bien… bien.', 'Encore un.', 'Voilà !'], WORKSHOPS[kind].says]), 4.5);
+      task.phase = 'do';
+      return;
+    }
     default:
       task.phase = 'do';
   }
@@ -632,6 +657,9 @@ function leave(state: GameState, s: Settler, task: Life, events: GameEvent[]): v
       break;
     case 'craft':
       return finish(state, s, task, events);
+    case 'make':
+      if (task.tool) toolMade(state, s, task.tool, events);
+      break;
     case 'gift':
       if (o) offer(state, s, o, task, events);
       break;
@@ -820,6 +848,7 @@ export function tickDaily(state: GameState, events: GameEvent[]): void {
 /** At first light: bonds that are not kept alive fade a little. */
 export function dawnDaily(state: GameState): void {
   tickBonds(state);
+  appoint(state);
   if (state.feast && state.feast.day < dayNumber(state)) state.feast = null;
 }
 
@@ -847,16 +876,18 @@ export function backfillDaily(state: GameState): void {
   state.feast = feast && typeof feast.why === 'string' && Number.isFinite(feast.day) ? { why: feast.why, day: feast.day, begun: feast.begun === true } : null;
   if (!Number.isFinite(state.lastTeller)) state.lastTeller = 0;
   if (!Number.isFinite(state.nextQuarrel)) state.nextQuarrel = state.time + QUARREL_GAP;
+  backfillKeepers(state);
   for (const s of state.settlers) if (s.task.kind === 'life' && !sound(s.task)) rest(state, s, 0.5);
 }
 
 const EVENINGS: ReadonlyArray<NonNullable<GameState['vigil']>['kind']> = ['tale', 'song', 'dance', 'talk', 'hush'];
-const ACTS: readonly Act[] = ['chat', 'study', 'craft', 'gift', 'care', 'walk', 'visit', 'muse', 'play', 'watch', 'vigil', 'tend'];
+const ACTS: readonly Act[] = ['chat', 'study', 'craft', 'gift', 'care', 'walk', 'visit', 'muse', 'play', 'watch', 'vigil', 'tend', 'make'];
 
 /** A scene read from a file that can be picked up where it was: whoever is missing from it is noticed as it goes. */
 function sound(t: Life): boolean {
   if (!ACTS.includes(t.act) || (t.phase !== 'go' && t.phase !== 'do') || ![t.timer, t.x, t.y].every(Number.isFinite)) return false;
   if ((t.act === 'craft' || t.act === 'gift') && !(t.thing && t.thing in THINGS)) return false;
+  if (t.act === 'make' && !(t.tool && t.tool in TOOLS)) return false;
   return t.act !== 'tend' || (!!t.chore && t.chore in CHORES);
 }
 
@@ -929,6 +960,10 @@ function pursuit(state: GameState, s: Settler, t: Life): Activity {
     case 'tend': {
       const def = CHORES[t.chore ?? 'water'];
       return is(def.emoji, go ? def.going : def.doing);
+    }
+    case 'make': {
+      const def = TOOLS[t.tool ?? 'basket'];
+      return is(def.emoji, go ? `a une idée en tête et file vers ${WORKSHOPS[def.at].the}` : def.making);
     }
     case 'gift':
       return is(THINGS[t.thing as ThingId].emoji, `${go ? 'apporte' : 'offre'} ${THINGS[t.thing as ThingId].name} à ${o}`);

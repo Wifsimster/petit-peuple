@@ -1,5 +1,7 @@
 import type { GameState } from '../sim/types';
+import { isWorkshop } from '../sim/workshops';
 import { tileAt } from '../sim/world';
+import { PLACE_TOP } from './assets/workshops';
 
 /**
  * Where to stand to see someone: from low down, a house or a tree on the near
@@ -28,7 +30,8 @@ const RISES = [0, 0.18, 0.36] as const;
 function around(state: GameState, x: number, y: number): Screen[] {
   const out: Screen[] = [];
   for (const b of state.buildings) {
-    if (!FLAT.has(b.kind) && Math.hypot(b.x - x, b.y - y) < FAR) out.push({ dx: b.x - x, dy: b.y - y, ...HOUSE });
+    if (FLAT.has(b.kind) || Math.hypot(b.x - x, b.y - y) >= FAR) continue;
+    out.push({ dx: b.x - x, dy: b.y - y, wide: HOUSE.wide, tall: isWorkshop(b.kind) ? PLACE_TOP[b.kind] : HOUSE.tall });
   }
   for (let ty = Math.ceil(y - FAR); ty <= y + FAR; ty++) {
     for (let tx = Math.ceil(x - FAR); tx <= x + FAR; tx++) {

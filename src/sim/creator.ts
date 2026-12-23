@@ -2,14 +2,16 @@ import { MANNA, TOOLS, type SkillId, type ToolId } from './catalog';
 import { CRAFTS, TRAITS, countAnswer, keeper, milestone, quote, remember } from './people';
 import { cheer, lessonCost, giveTool, manna, pushChat, pushLog, sanctuary, say, teach, voiced, whisper, whisperCost, type ActionResult } from './sim';
 import { BLESS_COST, SITES, bless, steer, steerable } from './realm';
-import type { GameEvent, GameState, Invention, Settler, SiteKind } from './types';
+import type { GameEvent, GameState, Invention, Settler, SiteKind, WorkshopKind } from './types';
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+import { WISH_COST, wishFor } from './keepers';
 import { pick, rand } from './world';
 import { skillName } from './trails';
+import { WORKSHOPS, lacking } from './workshops';
 
 /** What the creator means, once a mind (LLM or instinct) has read their words. */
-export type Target = { type: 'skill'; id: SkillId } | { type: 'tool'; id: ToolId } | { type: 'manna' } | null;
+export type Target = { type: 'skill'; id: SkillId } | { type: 'tool'; id: ToolId } | { type: 'place'; id: WorkshopKind } | { type: 'manna' } | null;
 
 export interface Intent {
   target: Target;
@@ -24,7 +26,7 @@ export interface Communion extends Intent {
   pioneers?: SiteKind | 'bless' | null;
 }
 
-export type Outcome = 'taught' | 'given' | 'miracle' | 'known' | 'locked' | 'poor' | 'chat' | 'sown' | 'busy' | 'steered' | 'blessed';
+export type Outcome = 'taught' | 'given' | 'miracle' | 'known' | 'locked' | 'poor' | 'chat' | 'sown' | 'busy' | 'wished' | 'steered' | 'blessed';
 
 /** Settlers awake enough to answer. */
 export function awake(state: GameState): Settler[] {
@@ -91,7 +93,32 @@ export function applyIntent(state: GameState, intent: Intent, events: GameEvent[
   let result: ActionResult;
   let label: string;
   let cost: number;
-  if (target.type === 'skill') {
+  if (target.type === 'place') {
+    const { name, the } = WORKSHOPS[target.id];
+    const wish = wishFor(state, target.id, intent.reply, speaker.id);
+    if (wish.ok) {
+      if (intent.reply) pushLog(state, 'settler', `${speaker.name} : ${intent.reply}`);
+      return 'wished';
+    }
+    if (wish.reason === 'busy') {
+      answer(voiced(state, [['Mmh ! Mmh ! *montre le chantier*'], ['Déjà un ! Après !'], [`${capital(the)} ? Bonne idée ! Mais on en a déjà une à finir.`]]));
+      return 'busy';
+    }
+    if (wish.reason === 'room') {
+      answer(voiced(state, [['Hou… *montre l’eau*'], ['Pas de place. Eau !'], ['On voudrait bien, mais il n’y a plus de place au bord de l’eau.']]));
+      return 'locked';
+    }
+    // Of what a place asks for, only what one knows can be told: the rest is said by the panel.
+    const { skills, people } = lacking(state, target.id);
+    if (wish.reason === 'locked' && !skills.length) {
+      answer(voiced(state, [['Hou ? *se gratte la tête*'], ['Pas compris…'], ['Pas maintenant… mais on y pensera.']]));
+      pushLog(state, 'system', `« ${capital(name)} » : ce n’est pas encore le moment${people ? `, il leur faudrait être ${people} de plus` : ''}.`);
+      return 'locked';
+    }
+    label = capital(name);
+    cost = WISH_COST;
+    result = wish.reason === 'locked' ? { ok: false, reason: 'locked', missing: skills } : wish;
+  } else if (target.type === 'skill') {
     label = skillName(state, target.id);
     cost = lessonCost(state);
     result = teach(state, target.id, events, intent.reply || undefined, heard.speakerId);
@@ -116,7 +143,7 @@ export function applyIntent(state: GameState, intent: Intent, events: GameEvent[
     return target.type === 'skill' ? 'taught' : target.type === 'tool' ? 'given' : 'miracle';
   }
   if (result.reason === 'known') {
-    answer(voiced(state, [['Hin hin ! *montre fièrement*'], ['Déjà ! Sait !'], [target.type === 'tool' ? 'On en a déjà, merci !' : 'Ça, on sait déjà le faire !']]));
+    answer(voiced(state, [['Hin hin ! *montre fièrement*'], ['Déjà ! Sait !'], [target.type === 'place' ? 'Il y en a déjà au village, viens voir !' : target.type === 'tool' ? 'On en a déjà, merci !' : 'Ça, on sait déjà le faire !']]));
     return 'known';
   }
   if (result.reason === 'locked') {

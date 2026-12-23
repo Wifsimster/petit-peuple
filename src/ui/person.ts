@@ -6,6 +6,7 @@ import { DAY_LENGTH } from '../sim/seasons';
 import { ADULT_AGE } from '../sim/sim';
 import { THINGS } from '../sim/things';
 import type { Ancestor, GameState, Settler } from '../sim/types';
+import { WORKSHOPS, keptBy } from '../sim/workshops';
 import { escapeHtml } from './chat';
 import { linesOf, withNames, type Line } from './diary';
 import { likenessOf, portraitOf, type Likeness } from './icons';
@@ -165,7 +166,14 @@ function kinSide(state: GameState, s: Settler): string {
   ].join('');
 }
 
-function selfSide(s: Settler): string {
+/** The places of the village that are theirs to look after: each leads to its page. */
+function keptHtml(state: GameState, s: Settler): string {
+  return keptBy(state, s)
+    .map((kind) => `<button type="button" class="row keeps" data-work="${kind}" title="Voir cet endroit">${`<span class="glyph">${WORKSHOPS[kind].emoji}</span>`}<div><strong>${escapeHtml(capitalize(WORKSHOPS[kind].name))}</strong><p>${escapeHtml(WORKSHOPS[kind].keeps)}.</p></div></button>`)
+    .join('');
+}
+
+function selfSide(state: GameState, s: Settler): string {
   const child = s.age < ADULT_AGE;
   const trait = TRAITS[s.trait];
   const craft = s.craft ? CRAFTS[s.craft] : null;
@@ -176,6 +184,7 @@ function selfSide(s: Settler): string {
     craft
       ? row(craft.emoji, craft.title, craft.desc, 'Un peu plus d’aisance dans cet ouvrage, qui l’attire avant les autres.')
       : row(child ? '🧸' : '🌱', child ? 'Pas encore de métier' : 'Touche-à-tout', child ? 'Joue, et regarde faire les grands.' : 'Son métier viendra de ce que ses mains feront le plus.'),
+    keptHtml(state, s),
     s.elder ? row('🧓', 'Parmi les anciens du village', 'Cheveux blancs et longue mémoire : laisse les lourdes charges aux plus jeunes, et raconte le passé aux petits.', `Ses idées comptent pour ${ELDER_WISDOM}, et les enfants grandissent plus vite à ses côtés.`) : '',
     s.things.length ? `<h3>Dans ses poches</h3>${pocketsHtml(s)}` : '',
   ].join('');
@@ -184,5 +193,5 @@ function selfSide(s: Settler): string {
 /** One side of the card: it changes a few times a day. A failing health is said on all three. */
 export function personBody(state: GameState, s: Settler, side: Side): string {
   const ill = s.health > 70 ? '' : row(s.health > 35 ? '🧡' : '💔', `Santé : ${Math.max(0, Math.round(s.health))} %`, s.health > 35 ? 'De santé fragile : la faim, le froid ou la maladie font leur œuvre.' : 'En danger de mort : il lui faut manger et se réchauffer.');
-  return ill + (side === 'kin' ? kinSide(state, s) : side === 'life' ? storyHtml(state, s) : selfSide(s));
+  return ill + (side === 'kin' ? kinSide(state, s) : side === 'life' ? storyHtml(state, s) : selfSide(state, s));
 }

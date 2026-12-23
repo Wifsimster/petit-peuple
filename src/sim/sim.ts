@@ -21,6 +21,7 @@ import type {
   Trail,
   TraitId,
   WorkKind,
+  WorkshopKind,
 } from './types';
 import { celebrate, comeOfAge, finder, live, mealtime, pastime, spendTime, tend, tickDaily, turnIn } from './daily';
 import {
@@ -43,19 +44,19 @@ import {
   traitFactor,
   workFactor,
 } from './people';
-import { MONUMENT_WEIGHT, achieve, announce, chronicle, fallbackIdeas, historyWeight, inaugurate, monumentCost, monumentSite, nameTaken, planDirection, provision, tickHistory } from './history';
+import { MONUMENT_WEIGHT, achieve, announce, chronicle, fallbackIdeas, historyWeight, inaugurate, monumentCost, monumentSite, nameTaken, planDirection, provision, shoreSite, tickHistory } from './history';
 import { RANK_PEOPLE_NAMES, VILLAGE, extraBeds, popCap, population, rankPrayer, tickRanks } from './ranks';
 import { HAMLET_RADIUS, localDaughter, makeRealm, pioneerPrayers } from './realm';
 import { hamletWants, newcomer, tickTown, visibleMost } from './towns';
 import { doomPrayers, emptyDoom, tickDoom, waryChoice, type Toll } from './doom';
 import { CUDDLE_CURE, ELDER_EARSHOT, ELDER_TEACHING, ELDER_WISDOM, MANNA_CURE, eldersHelp, firstHappening, happeningPrayer, tickLife } from './life';
 import { lasting } from './gazette';
-import { DAY_LENGTH, NIGHT_START, SEASONS, SEASON_LENGTH, climate, seasonProgress, type Climate } from './seasons';
+import { appoint, openPlace } from './keepers';
+import { WORKSHOPS, WORKSHOP_KINDS, gains, isWorkshop, nextPlace, type Gain } from './workshops';
+import { ADULT_AGE, DAY_LENGTH, NIGHT_START, SEASONS, SEASON_LENGTH, climate, seasonProgress, type Climate } from './seasons';
 import { WORLD_H, WORLD_W, findPath, generateWorld, idx, isShore, pathTo, pick, rand, randInt, tileAt, walkable } from './world';
 
-export { DAY_LENGTH, NIGHT_START };
-/** Six days (36 minutes) of childhood, a little less with good teachers: long enough to be known as a child. */
-export const ADULT_AGE = 6 * DAY_LENGTH;
+export { ADULT_AGE, DAY_LENGTH, NIGHT_START };
 export const MAX_POP = 40;
 export const MAX_INSPIRATION = 200;
 
@@ -88,6 +89,7 @@ export const BUILDINGS: Record<
   shrine: { name: 'sanctuaire', wood: 8, stone: 10, time: 150, housing: 0 },
   // A building of their own. Its price in wood and stone depends on its shape (see `monumentCost`); this is only its build time.
   monument: { name: 'monument', wood: 20, stone: 20, time: 280, housing: 0 },
+  ...(Object.fromEntries(WORKSHOP_KINDS.map((k) => [k, { name: WORKSHOPS[k].name, wood: WORKSHOPS[k].wood, stone: WORKSHOPS[k].stone, time: WORKSHOPS[k].time, housing: 0 }])) as Record<WorkshopKind, { name: string; wood: number; stone: number; time: number; housing: number }>),
 };
 
 // ---------------------------------------------------------------- queries
@@ -116,7 +118,7 @@ export function stockCap(state: GameState): number {
   if (knows(state, 'pottery')) cap += 30;
   if (knows(state, 'tokens')) cap += 40;
   if (knows(state, 'temple')) cap += 40;
-  return cap;
+  return cap + (gains(state).store ?? 0);
 }
 
 export function housing(state: GameState, includePlanned = false): number {
@@ -145,6 +147,7 @@ export function inspirationRate(state: GameState): number {
   if (keeper(state)) faith *= 1.05;
   // Those who believe feel their ancestors watching over them: a lasting memory, kept small.
   if (state.belief) faith *= 1 + 0.02 * Math.min(5, state.ancestors.length);
+  faith *= 1 + (gains(state).faith ?? 0);
   return (0.03 + 0.0018 * state.settlers.length) * (0.5 + averageMood(state) / 100) * faith;
 }
 
@@ -159,7 +162,7 @@ export function ideaMultiplier(state: GameState): number {
   if (knows(state, 'phonetic')) m *= 1.25;
   if (knows(state, 'school')) m *= 1.5;
   if (knows(state, 'alphabet')) m *= 1.5;
-  return m;
+  return m * (1 + (gains(state).ideas ?? 0));
 }
 
 export const MIND_STAGES = ['Paléolithique ancien', 'Paléolithique', 'Néolithique', 'Âge des villages'] as const;
@@ -671,6 +674,7 @@ export function createGame(seed: number, lore: Toll = {}): GameState {
     bonds: [],
     minds: {},
     firsts: {},
+    makers: {},
     script: [],
     vigil: null,
     feast: null,
@@ -947,6 +951,10 @@ function learn(state: GameState, id: SkillId, events: GameEvent[], byCreator: bo
 const FARM_HARVESTS = 3;
 /** Ideas that come to anyone, just by living: most of them come from those who sit down and think (see `daily.ts`). */
 const IDLE_IDEAS = 0.012;
+/** However many pleasant places a village has, they lift its mood no further than this. */
+const PLEASANT = 10;
+/** Furs, dry wood, well-sewn clothes: two such things keep as warm as a fire does. */
+const SNUG = 2;
 
 export function step(state: GameState, dt: number, events: GameEvent[]): void {
   // Nobody is left: time itself has stopped.
@@ -963,8 +971,11 @@ export function step(state: GameState, dt: number, events: GameEvent[]): void {
   if (fire) comfort += 5;
   if (knows(state, 'storytelling')) comfort += 5;
   if (state.belief) comfort += 5;
+  const gain = gains(state);
+  comfort += Math.min(PLEASANT, gain.mood ?? 0);
   const frame: Frame = {
     env,
+    gain,
     elders: state.settlers.filter((s) => s.elder),
     night: isNight(state),
     fire: !!fire,
@@ -977,7 +988,7 @@ export function step(state: GameState, dt: number, events: GameEvent[]): void {
   for (let i = 0; i < state.settlers.length; i++) updateSettler(state, state.settlers[i] as Settler, i, dt, events, frame);
   for (const b of state.buildings) {
     if (b.kind === 'farm' && b.progress >= 1 && b.growth < 1) {
-      b.growth = Math.min(1, b.growth + ((FARM_HARVESTS * dt) / DAY_LENGTH) * (hasTool(state, 'hoe') ? 1.5 : 1) * env.farm);
+      b.growth = Math.min(1, b.growth + ((FARM_HARVESTS * dt) / DAY_LENGTH) * (hasTool(state, 'hoe') ? 1.5 : 1) * (1 + (gain.growth ?? 0)) * env.farm);
       if (b.growth >= 1) b.sheaves = SHEAVES;
     }
   }
@@ -1020,7 +1031,7 @@ function slowTick(state: GameState, events: GameEvent[]): void {
   }
   const fire = litFire(state);
   const beds = housing(state);
-  const sewn = knows(state, 'sewing') ? 1 : 0;
+  const sewn = (knows(state, 'sewing') ? 1 : 0) + ((gains(state).warm ?? 0) >= SNUG ? 1 : 0);
   state.settlers.forEach((s, i) => {
     // Fire, a roof and sewn clothes each keep warm. One is enough for a mild night, winter asks for two, a hard frost for one more.
     s.cold = night && (fire ? 1 : 0) + (i < beds ? 1 : 0) + sewn < env.warmth;
@@ -1198,6 +1209,16 @@ function fieldToMove(state: GameState): Building | null {
   return swallowedField(state, villageRadius(state));
 }
 
+/** Whether the last thing they raised for something else than shelter and food was a place of every day. */
+function lastWasPlace(state: GameState): boolean {
+  for (let i = state.buildings.length - 1; i >= 0; i--) {
+    const { kind } = state.buildings[i] as Building;
+    if (kind === 'monument') return false;
+    if (isWorkshop(kind)) return true;
+  }
+  return false;
+}
+
 /** What the village wants to build next, most urgent first; `rebuild` and `move` redo what already stands. */
 function nextWanted(state: GameState): BuildingKind | 'rebuild' | 'move' | null {
   if (state.town?.plan) return hamletWants(state)?.kind ?? null;
@@ -1211,9 +1232,12 @@ function nextWanted(state: GameState): BuildingKind | 'rebuild' | 'move' | null 
   if (knows(state, 'storage') && countBuildings(state, 'granary') < 1 + Math.floor(pop / 10)) return 'granary';
   // The old huts are redone in brick once nobody lacks a roof, a field or a granary.
   if (hutToRebuild(state)) return 'rebuild';
-  // What they decided to build for themselves comes next.
-  if (state.works.length) return 'monument';
-  // A place of higher rank keeps building roofs: each one then stands for many more people than it shows.
+  // A bed to spare first: without one nobody can join them. Then the places of every day and what they decided to build for themselves take turns.
+  const cramped = knows(state, 'shelter') && planned < Math.min(MAX_POP, pop + 1);
+  const place = cramped ? null : nextPlace(state, (kind) => !WORKSHOPS[kind].shore || !!shoreSite(state));
+  if (state.works.length && (!place || lastWasPlace(state))) return 'monument';
+  if (place) return place;
+  // A settlement of higher rank keeps building roofs: each one then stands for many more people than it shows.
   const extra = extraBeds(state.rank);
   if (knows(state, 'shelter') && planned < Math.min(MAX_POP, pop + 2) + extra) return dwelling;
   if (fieldToMove(state)) return 'move';
@@ -1247,15 +1271,19 @@ export function planBuildings(state: GameState): void {
   }
   // Fields are laid out beyond the houses, so they move further out as the village grows.
   const radius = villageRadius(state);
+  const shore = isWorkshop(kind) && !!WORKSHOPS[kind].shore;
   const site =
     hamletWants(state)?.at ??
-    (kind === 'campfire'
+    (shore
+      ? shoreSite(state)
+      : kind === 'campfire'
       ? findSite(state, 1, false)
       : kind === 'farm'
         ? findSite(state, radius + 2, true)
         : ((work && monumentSite(state, work.shape)) ?? findSite(state, work ? 3 : 2, true)));
   // A village that has grown around an old field builds on it; the field is sown again further out.
-  const field = kind === 'campfire' || kind === 'farm' || work || state.town?.plan ? null : swallowedField(state, Math.min(radius, site ? campRing(state, site) - 1 : radius));
+  const field = kind === 'campfire' || kind === 'farm' || work || shore || state.town?.plan ? null : swallowedField(state, Math.min(radius, site ? campRing(state, site) - 1 : radius));
+  if (kind === state.wish && (field || site)) delete state.wish;
   if (field) {
     state.stock.wood -= cost.wood;
     state.stock.stone -= cost.stone;
@@ -1470,6 +1498,8 @@ export function computePrayers(state: GameState): Prayer[] {
 /** What a step knows before looking at anyone in particular. */
 interface Frame {
   env: Climate;
+  /** What their places and tools make easier. */
+  gain: Gain;
   elders: readonly Settler[];
   night: boolean;
   fire: boolean;
@@ -1489,6 +1519,10 @@ export function completeBuilding(state: GameState, b: Building): void {
   if (b.kind === 'hut' && knows(state, 'masonry')) b.kind = 'house';
   if (b.kind === 'campfire') b.fuel = 60;
   delete b.renewal;
+  if (isWorkshop(b.kind)) {
+    b.since ??= state.time;
+    appoint(state);
+  }
   if (b.replaces === undefined) return;
   // The new field is ready: the old one, in the middle of the houses, is given back to the grass.
   const old = state.buildings.find((x) => x.id === b.replaces);
@@ -1574,7 +1608,7 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
         s.carrying = { res: task.res, n };
         s.path = pathTo(state, s.x, s.y, state.camp.x, state.camp.y) ?? [];
         task.phase = 'return';
-      } else if (walk(state, s, dt)) {
+      } else if (walk(state, s, dt * (1 + (frame.gain.walk ?? 0)))) {
         if (s.carrying) {
           const res = s.carrying.res;
           store(state, res, s.carrying.n);
@@ -1597,7 +1631,7 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
         if (walk(state, s, dt)) task.phase = 'work';
         break;
       }
-      b.progress += (dt / BUILDINGS[b.kind].time) * workSpeed(state) * workFactor(s, 'build') * (s.elder ? ELDER_PACE : 1);
+      b.progress += (dt / BUILDINGS[b.kind].time) * workSpeed(state, frame.gain) * (1 + (frame.gain.build ?? 0)) * workFactor(s, 'build') * (s.elder ? ELDER_PACE : 1);
       // A building is long: every few seconds on the site count as one piece of work, like a trip to the bushes.
       practise(state, s, 'build', dt / BUILD_SHIFT);
       if (b.progress >= 1) {
@@ -1612,6 +1646,8 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
           pushLog(state, 'build', `Reconstruction terminée : à la place de l’ancien, un nouveau bâtiment (${BUILDINGS[b.kind].name}).`, { what: 'build', who: [s.id] });
         } else if (b.monument) {
           inaugurate(state, b, s);
+        } else if (isWorkshop(b.kind)) {
+          openPlace(state, b, s);
         } else {
           pushLog(state, 'build', `Un nouveau bâtiment : ${BUILDINGS[b.kind].name}.`, { what: 'build', who: [s.id] });
         }
@@ -1657,7 +1693,7 @@ function updateSettler(state: GameState, s: Settler, index: number, dt: number, 
 
 /** What a trip teaches whoever makes it. */
 const TRIP_IDEAS = 0.5;
-const mealSize = (state: GameState): number => (knows(state, 'cooking') && litFire(state) ? 55 : 35);
+const mealSize = (state: GameState): number => (knows(state, 'cooking') && litFire(state) ? 55 : 35) * (1 + (gains(state).meal ?? 0));
 /** Room for another serving, without wasting most of it. */
 const peckish = (state: GameState, s: Settler): boolean => s.hunger <= 100 - mealSize(state) * 0.75;
 
@@ -1705,13 +1741,13 @@ export function walk(state: GameState, s: Settler, dt: number): boolean {
 /** Trips it takes to bring in a field. */
 export const SHEAVES = 3;
 
-const workSpeed = (state: GameState): number =>
-  (knows(state, 'stone_tools') ? 1.5 : 1) * (1 + 0.1 * inventionCount(state, 'work'));
+const workSpeed = (state: GameState, gain: Gain): number =>
+  (knows(state, 'stone_tools') ? 1.5 : 1) * (1 + 0.1 * inventionCount(state, 'work')) * (1 + (gain.work ?? 0));
 
 function workTime(state: GameState, source: GatherSource): number {
   const base: Record<GatherSource, number> = { bush: 15, tree: 15, rock: 18, farm: 16, fish: 28 };
   const t = source === 'tree' && knows(state, 'chop') ? 24 : base[source];
-  return t / workSpeed(state);
+  return t / workSpeed(state, gains(state));
 }
 
 function sourceReady(state: GameState, source: GatherSource, x: number, y: number): boolean {
@@ -1732,6 +1768,9 @@ function sourceReady(state: GameState, source: GatherSource, x: number, y: numbe
     }
   }
 }
+
+/** What makes each kind of trip bring back a little more. */
+const YIELD = { bush: 'forage', tree: 'wood', rock: 'stone', fish: 'fish', farm: 'harvest' } as const satisfies Record<GatherSource, keyof Gain>;
 
 /** Takes the goods out of the world and returns how many units the settler carries. */
 function harvest(state: GameState, source: GatherSource, x: number, y: number): number {
@@ -1775,6 +1814,12 @@ function harvest(state: GameState, source: GatherSource, x: number, y: number): 
   const food = source === 'bush' || source === 'farm' || source === 'fish';
   n *= 1 + 0.1 * inventionCount(state, food ? 'food' : 'carry');
   if (knows(state, 'wheel')) n *= 2;
+  const more = gains(state)[YIELD[source]];
+  if (more) {
+    // A little more on average: most trips bring back what they always did, some of them one more.
+    n *= 1 + more;
+    if (n >= 1) return Math.floor(n + rand(state));
+  }
   // Less than one unit: some trips bring one back, the others nothing. On average, nothing is lost.
   if (n < 1) return rand(state) < n ? 1 : 0;
   return Math.round(n);

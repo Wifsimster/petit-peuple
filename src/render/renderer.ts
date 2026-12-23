@@ -2,7 +2,9 @@ import { localDaughter } from '../sim/realm';
 import { ADULT_AGE, dayPhase } from '../sim/sim';
 import { SEASON_IDS, seasonOf } from '../sim/seasons';
 import type { Building, Colony, GameEvent, GameState, Settler } from '../sim/types';
+import { isWorkshop } from '../sim/workshops';
 import { MODELS } from './assets';
+import { PLACE_TOP } from './assets/workshops';
 import type { Sheet } from './bubbles';
 import { Camera, ZOOM_CLOSE, ZOOM_MIN } from './camera';
 import type { GL } from './engine/gl';
@@ -245,9 +247,12 @@ export class Renderer {
     return state.buildings.some((b) => b.kind === 'shrine' && b.progress >= 1 && this.hits(px, py, b.x, b.y, 0.6, 0.95));
   }
 
-  /** What stands under the pointer besides the sanctuary: a building of their own, or the daughter village. */
+  /** What stands under the pointer besides the sanctuary: a building of their own, a place of every day, or the daughter village. */
   landmarkAt(state: GameState, px: number, py: number): { building: Building } | { colony: Colony } | null {
-    for (const b of state.buildings) if (b.monument && this.hits(px, py, b.x, b.y, 0.62, HEIGHTS[b.monument.shape] ?? 1)) return { building: b };
+    for (const b of state.buildings) {
+      const tall = b.monument ? (HEIGHTS[b.monument.shape] ?? 1) : isWorkshop(b.kind) ? PLACE_TOP[b.kind] : 0;
+      if (tall && this.hits(px, py, b.x, b.y, 0.62, tall)) return { building: b };
+    }
     const c = localDaughter(state);
     const at = c?.local;
     if (c && at) {

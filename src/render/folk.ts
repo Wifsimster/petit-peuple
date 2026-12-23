@@ -1,7 +1,9 @@
 import { ADULT_AGE, BUILDINGS } from '../sim/sim';
-import type { Building, ChoreId, GameState, Settler, Task, ThingId, Tile, WorkKind } from '../sim/types';
+import type { Building, GameState, Settler, Task, ThingId, Tile, WorkKind, WorkshopKind } from '../sim/types';
+import { WAY, type GearId } from './assets/gear';
 import type { Hat, Held, Tool } from './assets/people';
 import { HAND, HIP, NECK, SHOULDER } from './assets/people';
+import { AT_PLACE, doingOf, making, type Doing, type Gesture, type Pose } from './doings';
 import { ink, type Look } from './engine/gl';
 import { clamp, compose, ease, hash, lerp, placed, rotX, rotY, rotZ, smoothstep, translation, type Affine } from './engine/math';
 import type { Land } from './land';
@@ -28,45 +30,11 @@ const BLOW = 0.95;
 /** What each trade wears on its head. */
 export const HATS: Partial<Record<WorkKind, Hat>> = { forage: 'wreath', wood: 'felt', stone: 'helmet', farm: 'straw', fish: 'bucket', build: 'helmet', shrine: 'hood' };
 
-export type Pose = 'stand' | 'walk' | 'swing' | 'reach' | 'fish' | 'sit' | 'lie' | 'ground' | 'kneel';
-/** What the arms and the head say while the legs stand, sit or kneel. */
-export type Gesture = 'eat' | 'think' | 'craft' | 'offer' | 'angry' | 'hug' | 'tell' | 'sing' | 'dance' | 'clap' | 'sway' | 'glee' | 'sweep' | 'stomp' | 'touch';
-
 /** What a thing looks like in someone's hands. */
 const IN_HAND: Record<ThingId, Held> = {
   shells: 'shells', crown: 'flowers', doll: 'doll', whistle: 'stick', flute: 'stick', blade: 'blade', basket: 'weave', soup: 'bowl', coat: 'cloth', boots: 'cloth',
   painted: 'slab', notches: 'stick', jar: 'jar', honey: 'jar', bread: 'bowl', cart: 'cart', letter: 'slab',
 };
-interface Doing {
-  pose: Pose;
-  gesture?: Gesture;
-  tool?: Tool;
-  held?: Held;
-}
-/** How each small task of the day is gone about. */
-const CHORE: Record<ChoreId, Doing> = {
-  water: { pose: 'kneel', gesture: 'touch', tool: 'pail' },
-  sweep: { pose: 'stand', gesture: 'sweep', tool: 'broom' },
-  herbs: { pose: 'reach', tool: 'basket' },
-  embers: { pose: 'kneel', gesture: 'touch' },
-  bark: { pose: 'reach' },
-  flakes: { pose: 'ground', gesture: 'craft', held: 'blade' },
-  roof: { pose: 'swing', tool: 'hammer' },
-  drying: { pose: 'reach', tool: 'basket' },
-  lines: { pose: 'ground', gesture: 'craft', held: 'stick' },
-  hides: { pose: 'kneel', gesture: 'craft', held: 'cloth' },
-  clay: { pose: 'stand', gesture: 'stomp' },
-  sorting: { pose: 'kneel', gesture: 'touch', tool: 'basket' },
-  counting: { pose: 'stand', gesture: 'think', held: 'stick' },
-  weeding: { pose: 'kneel', gesture: 'touch' },
-  grain: { pose: 'kneel', gesture: 'craft', held: 'bowl' },
-  beasts: { pose: 'reach' },
-  flowers: { pose: 'stand', gesture: 'offer', held: 'flowers' },
-  paving: { pose: 'swing', tool: 'pick' },
-  accounts: { pose: 'ground', gesture: 'craft', held: 'slab' },
-  lesson: { pose: 'stand', gesture: 'tell' },
-};
-
 type Life = Extract<Task, { kind: 'life' }>;
 interface Spot extends Doing {
   x: number;
@@ -96,6 +64,8 @@ export interface Person {
   stride: number;
   pace: number;
   tool: Tool | null;
+  /** One of the tools they make, when that is what they are at. */
+  gear: GearId | null;
   hat: Hat | null;
   scarf: boolean;
   carrying: 'food' | 'wood' | 'stone' | null;
@@ -245,6 +215,31 @@ export class Folk {
     return Math.hypot(sx, sy) < 0.4 ? null : Math.atan2(sx, sy);
   }
 
+  /** The finished building someone stands at the door of, or in the middle of. */
+  private static at(state: GameState, byId: ReadonlyMap<number, Building>, x: number, y: number): Building | undefined {
+    const id = state.tiles[Math.round(y) * state.w + Math.round(x)]?.building;
+    const b = id == null ? undefined : byId.get(id);
+    return b && b.progress >= 1 ? b : undefined;
+  }
+
+  /** At work in a place of the village: where exactly one stands there, or in front of it. */
+  private posted(state: GameState, byId: ReadonlyMap<number, Building>, s: Settler, doing: Doing, front: (b: Building) => number): Spot {
+    const b = doing.at && Folk.at(state, byId, s.x, s.y);
+    if (!b || !doing.at || AT_PLACE[b.kind as WorkshopKind] !== doing) return { ...this.beside(state, byId, s, front), ...doing };
+    const yaw = front(b);
+    const [x, , z] = doing.at;
+    return { ...doing, x: b.x + Math.cos(yaw) * x + Math.sin(yaw) * z, z: b.y - Math.sin(yaw) * x + Math.cos(yaw) * z, face: yaw + (doing.turn ?? 0) };
+  }
+
+  /** How far above the ground one is there: up the ladder of the tower, or in the vat. */
+  private static raised(state: GameState, byId: ReadonlyMap<number, Building>, x: number, z: number): number {
+    const b = Folk.at(state, byId, x, z);
+    const at = b && AT_PLACE[b.kind as WorkshopKind]?.at;
+    if (!b || !at || at[1] < 0.05) return 0;
+    const d = Math.hypot(x - b.x, z - b.y);
+    return at[1] * (b.kind === 'lookout' ? smoothstep(0.66, 0.26, d) : smoothstep(0.52, 0.34, d));
+  }
+
   /** Beside what stands on the tile where they went: a tree, a door, a row of the field, or the open ground. */
   private beside(state: GameState, byId: ReadonlyMap<number, Building>, s: Settler, front: (b: Building) => number): { x: number; z: number; face: number | null } {
     const side = spread(s.id);
@@ -319,7 +314,9 @@ export class Folk {
       case 'craft':
         return { ...this.beside(state, byId, s, front), pose: 'ground', gesture: 'craft', held: IN_HAND[task.thing ?? 'crown'] };
       case 'tend':
-        return { ...this.beside(state, byId, s, front), ...CHORE[task.chore ?? 'water'] };
+        return this.posted(state, byId, s, doingOf(task.chore ?? 'water'), front);
+      case 'make':
+        return { ...this.beside(state, byId, s, front), ...making(task.tool ?? 'basket') };
       case 'study': {
         // They look, crouch to try something, stand up again and think.
         const trying = (this.t * 0.09 + spread(s.id)) % 1 < 0.45;
@@ -437,7 +434,7 @@ export class Folk {
 
   private toolOf(s: Settler): Tool | null {
     if (s.task.kind === 'build') return 'hammer';
-    if (s.task.kind === 'life' && s.task.chore) return CHORE[s.task.chore].tool ?? null;
+    if (s.task.kind === 'life' && s.task.chore) return doingOf(s.task.chore).tool ?? null;
     if (s.task.kind !== 'gather' || s.task.phase === 'return') return s.elder ? 'cane' : null;
     switch (s.task.source) {
       case 'tree':
@@ -451,6 +448,12 @@ export class Folk {
       default:
         return 'basket';
     }
+  }
+
+  private static gearOf(s: Settler): GearId | null {
+    if (s.task.kind !== 'life') return null;
+    if (s.task.act === 'make') return s.task.phase === 'do' && s.task.tool ? (making(s.task.tool).gear ?? null) : null;
+    return s.task.chore ? (doingOf(s.task.chore).gear ?? null) : null;
   }
 
   /** True when a settler is inside, asleep under a roof. */
@@ -491,13 +494,16 @@ export class Folk {
     }
     for (const { s, spot } of out) {
       const child = s.age < ADULT_AGE;
-      const b = this.body(s.id, spot.x, spot.z, spot.face, dt);
+      // A ladder is climbed one rung at a time.
+      const was = this.bodies.get(s.id);
+      const climbing = was !== undefined && Folk.at(state, byId, was.x, was.z)?.kind === 'lookout' && Math.hypot(spot.x - was.x, spot.z - was.z) < 1.5;
+      const b = this.body(s.id, spot.x, spot.z, spot.face, dt, climbing ? 2.2 : 9);
       const there = Math.hypot(spot.x - b.x, spot.z - b.z) < 0.16;
       const pose: Pose = !there && b.pace > 0.3 ? 'walk' : spot.pose;
       // They grow day after day, until they stop looking up at everyone.
       const grown = clamp(s.age / ADULT_AGE, 0, 1);
       const size = TALL * (child ? lerp(0.5, 0.88, grown) : 0.95 + hash(s.id, 8) * 0.1);
-      const y = Math.max(0.02, this.land.height(b.x, b.z));
+      const y = Math.max(0.02, this.land.height(b.x, b.z)) + Folk.raised(state, byId, b.x, b.z);
       const craft = child ? null : s.craft;
       if ((pose === 'swing' || pose === 'reach') && s.task.kind === 'gather') this.struck.set(s.task.ty * state.w + s.task.tx, pose === 'swing' ? blowAt(this.t, s.id) : 0.2);
       this.drawn.set(s.id, { x: b.x, y, z: b.z, tall: size * (pose === 'lie' ? 0.35 : pose === 'ground' || pose === 'kneel' ? 0.8 : 1), yaw: b.yaw });
@@ -518,6 +524,7 @@ export class Folk {
         stride: b.stride,
         pace: b.pace,
         tool: this.toolOf(s),
+        gear: Folk.gearOf(s),
         hat: craft ? (HATS[craft] ?? null) : winter > 0.5 ? 'cap' : null,
         scarf: s.sick > 0 || winter > 0.55,
         carrying: s.carrying?.res ?? null,
@@ -553,6 +560,7 @@ export class Folk {
       stride: b.stride,
       pace: b.pace,
       tool: null,
+      gear: null,
       hat: options.hat ?? (winter > 0.5 ? 'cap' : null),
       scarf: winter > 0.55,
       carrying: null,
@@ -593,12 +601,14 @@ export class Folk {
     const eating = p.gesture === 'eat' && !p.talking;
     let hop = 0;
     let roll = 0;
-    if (p.pose === 'swing' && p.tool) {
-      const top = p.tool === 'hammer' ? 2.3 : 2.75;
-      const low = p.tool === 'hoe' || p.tool === 'pick' ? 0.65 : 1.05;
+    const one = p.tool === 'hammer' || p.gear === 'wedge' || p.gear === 'adze' || p.gear === 'sickle';
+    if (p.pose === 'swing' && (p.tool || p.gear)) {
+      const digs = p.tool === 'hoe' || p.tool === 'pick' || p.gear === 'digger' || p.gear === 'pick' || p.gear === 'sickle' || p.gear === 'winnow';
+      const top = one ? 2.3 : p.gear === 'winnow' ? 2.2 : 2.75;
+      const low = digs ? 0.65 : 1.05;
       const a = lerp(low, top, up);
-      arms = p.tool === 'hammer' ? [a, 0.7] : [a, a - 0.12];
-      out = p.tool === 'hammer' ? 0.12 : -0.18;
+      arms = one ? [a, 0.7] : [a, a - 0.12];
+      out = one ? 0.12 : -0.18;
       lean = lerp(0.34, -0.08, up);
       legs = [0.22, -0.26];
       look = 0;
@@ -743,10 +753,64 @@ export class Folk {
           out = 0.4;
           arms = [0.4, 0.4];
           break;
+        case 'scan':
+          // A hand above the eyes, and the whole horizon to go through.
+          arms = [2.35, 0.1];
+          out = -0.22;
+          look = Math.sin(t * 0.45 + s) * 0.75;
+          twist = look * 0.25;
+          break;
+        case 'haul': {
+          // Hand over hand, the whole weight leaning back.
+          const pull = Math.sin(t * 3.1 + s);
+          arms = [1.35 + pull * 0.45, 1.35 - pull * 0.45];
+          out = -0.16;
+          lean = -0.06 + pull * 0.05;
+          look = 0;
+          nod += 0.08;
+          break;
+        }
+        case 'grind': {
+          // Away and back, with the shoulders in it.
+          const push = Math.sin(t * 3.6 + s);
+          arms = [1.12 + push * 0.2, 1.12 + push * 0.2];
+          out = -0.12;
+          lean += push * 0.13;
+          look *= 0.2;
+          nod += 0.16;
+          break;
+        }
+        case 'stir':
+          arms = [1.12 + Math.sin(t * 2.7 + s) * 0.18, 1.02 + Math.cos(t * 2.7 + s) * 0.18];
+          out = -0.16;
+          twist = Math.cos(t * 2.7 + s) * 0.18;
+          lean += 0.14;
+          nod += 0.18;
+          look *= 0.2;
+          break;
+        case 'beat':
+          arms = [1.0 + Math.abs(Math.sin(t * 5 + s)) * 0.5, 1.0 + Math.abs(Math.cos(t * 5 + s)) * 0.5];
+          out = -0.06;
+          nod += Math.sin(t * 5 + s) * 0.07;
+          roll = Math.sin(t * 2.5 + s) * 0.04;
+          break;
+        case 'pump': {
+          // Behind the swing: both palms forward, and again when it comes back.
+          const give = Math.max(0, Math.sin(t * 2.2));
+          arms = [1.05 + give * 0.55, 1.05 + give * 0.55];
+          out = -0.05;
+          lean = give * 0.2;
+          look = 0;
+          break;
+        }
         default:
       }
     }
-    if (p.held && (p.pose === 'walk' || p.pose === 'stand') && !p.gesture) arms = [1.2, 1.2];
+    if ((p.held || (p.gear && WAY[p.gear] === 'held')) && (p.pose === 'walk' || p.pose === 'stand') && !p.gesture) arms = [1.2, 1.2];
+    if (p.gear && WAY[p.gear] === 'shoulder' && p.pose !== 'ground' && !p.carrying) {
+      arms = [0.35, 0.35];
+      out = 1.15;
+    }
     if (hop || roll) base = compose(base, compose(translation(0, hop, 0), rotZ(roll)));
     if (p.bundle) arms = [arms[0], 1.7];
     if (p.bowed) nod += 0.38;
@@ -801,6 +865,7 @@ export class Folk {
       stage.batch('bundle').add(compose(trunk, translation(-0.13, 0.24, 0.02)), cloth);
       return;
     }
+    if (p.gear && this.geared(p, p.gear, right, trunk, cloth, raised)) return;
     if (p.held) {
       // Between the two hands, or on the lap of whoever sits.
       const out = p.gesture === 'offer' ? 0.25 : 0.2;
@@ -824,13 +889,39 @@ export class Folk {
       stage.batch(`tool:${p.tool}`).add(compose(trunk, compose(translation(0.13, 0.12, -0.02), rotX(-0.55))), cloth);
     }
   }
+
+  /** One of their own tools, wherever it belongs; false when there is nothing of it to see yet. */
+  private geared(p: Person, id: GearId, right: Affine, trunk: Affine, cloth: Look, raised: number): boolean {
+    const batch = this.stage.batch(`gear:${id}`);
+    const way = WAY[id];
+    const lap = p.pose === 'ground';
+    if (way === 'ground') {
+      // It stays on the spot whatever the body does: too big to come along.
+      if (p.pose === 'walk') return false;
+      const [away, turn] = id === 'shaduf' ? [0.98, Math.PI] : id === 'sledge' ? [0.92, Math.PI] : id === 'bellows' ? [lap ? 0.5 : 0.1, 0] : [lap ? 0.56 : p.pose === 'kneel' ? 0.42 : 0.4, 0];
+      batch.add(compose(placed(p.x, p.y, p.z, p.yaw, p.size), compose(translation(0, 0, away), rotY(turn))), cloth);
+    } else if (way === 'held') {
+      batch.add(compose(trunk, translation(0, lap ? 0.09 : 0.11, p.gesture === 'offer' ? 0.26 : 0.21)), cloth);
+    } else if (lap) {
+      // Half made, across the knees.
+      const long = way === 'shoulder' ? 0.6 : 0.85;
+      batch.add(compose(trunk, compose(translation(way === 'swing' ? 0.17 : 0, way === 'shoulder' ? 0.16 : 0.07, 0.21), compose(rotZ(way === 'shoulder' ? 0 : Math.PI / 2), [long, 0, 0, 0, 0, long, 0, 0, 0, 0, long, 0]))), cloth);
+    } else if (way === 'shoulder') {
+      batch.add(compose(trunk, translation(0, 0.232, -0.045)), cloth);
+    } else if (way === 'pole') {
+      batch.add(compose(right, compose(translation(HAND[0], HAND[1], HAND[2]), rotX(p.gesture === 'sweep' ? raised - 0.35 : raised + 2.6))), cloth);
+    } else if (p.pose === 'swing') {
+      batch.add(compose(right, compose(translation(HAND[0], HAND[1], HAND[2]), rotX(Math.PI / 2 - 0.25))), cloth);
+    } else batch.add(compose(trunk, compose(translation(0.13, 0.12, -0.02), rotX(-0.55))), cloth);
+    return true;
+  }
 }
 
 // --------------------------------------------------------- for a picture
 
 /** Somebody standing there, for a picture. */
 export const someone = (id: number, skin: number, hair: number, tunic: number, more: Partial<Person> = {}): Person => ({
-  id, x: 0, y: 0, z: 0, yaw: 0, size: 1, child: false, grown: 0.45, look: { skin, hair, tunic }, elder: false, pose: 'stand', gesture: null, held: null, stride: 0, pace: 0, tool: null, hat: null, scarf: false,
+  id, x: 0, y: 0, z: 0, yaw: 0, size: 1, child: false, grown: 0.45, look: { skin, hair, tunic }, elder: false, pose: 'stand', gesture: null, held: null, stride: 0, pace: 0, tool: null, gear: null, hat: null, scarf: false,
   carrying: null, bundle: false, talking: false, sad: false, sick: false, cold: false, bowed: false, alpha: 1, ...more,
 });
 /** Poses people as the island does, caught at a moment when their eyes are open. */

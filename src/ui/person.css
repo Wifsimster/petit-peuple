@@ -81,3 +81,7 @@ button.kin:hover { background: var(--paper-3); }
 /* A name in a sentence leads to whoever bears it. */
 .named { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted from-font; text-decoration-color: var(--edge); text-underline-offset: 3px; }
 .named:hover { color: var(--accent-deep); text-decoration-color: currentColor; }
+
+/* A place of the village that is theirs to look after: it opens its page. */
+#person button.keeps { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+#person button.keeps:hover { background: #fff; border-color: var(--gold); }

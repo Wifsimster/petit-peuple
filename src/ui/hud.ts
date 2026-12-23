@@ -8,6 +8,7 @@ import { capitalize, personBody, personHead, type Side } from './person';
 import { Roster } from './roster';
 import { raiseSheet } from './sheet';
 import { Stores } from './stores';
+import { Works } from './works';
 import './hud.css';
 import { CHANNELS, type Channel, type UiSound } from '../audio/sound';
 import { TALKING, type Mind } from '../llm/mind';
@@ -21,6 +22,7 @@ import { syncKnowledgeMap } from './knowledge';
 import { leaveBeside, sure } from './dialog';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, monumentCost, monuments } from '../sim/history';
 import { newsworthy, type Gazette } from '../sim/gazette';
+import { WISH_COST } from '../sim/keepers';
 import { LAST_RANK, RANKS, formatPop, missingNeeds, needLabel, population, rankDef } from '../sim/ranks';
 import { DAY_LENGTH, SEASONS, SEASON_DAYS, SEASON_IDS, seasonOf, seasonProgress, yearNumber } from '../sim/seasons';
 import {
@@ -40,7 +42,8 @@ import {
 } from '../sim/sim';
 import { SITES, localDaughter, realmPopulation, settlementById, siteOf } from '../sim/realm';
 import { SOURCES } from '../sim/sources';
-import type { Building, GameEvent, GameState, LogEntry, SiteKind } from '../sim/types';
+import type { Building, GameEvent, GameState, LogEntry, SiteKind, WorkshopKind } from '../sim/types';
+import { WORKSHOPS, WORKSHOP_KINDS, isWorkshop, placeOf, possible, wished } from '../sim/workshops';
 import { homeName, homeOf } from '../sim/towns';
 import { growthOf } from './places';
 import type { Sheet } from '../render/bubbles';
@@ -70,6 +73,8 @@ interface Offer {
 export interface HudActions {
   teach(id: SkillId): void;
   gift(id: ToolId): void;
+  /** Whispers the idea of a place to the builders. */
+  wish(kind: WorkshopKind): void;
   manna(): void;
   say(text: string): void;
   speed(multiplier: number): void;
@@ -87,8 +92,8 @@ export interface HudActions {
   steer(kind: SiteKind): void;
   /** The creator blesses the pioneers getting ready, on the road, or just settled. */
   bless(): void;
-  /** Goes and sees a place of the village. */
-  visit(x: number, y: number): void;
+  /** Goes and sees a place of the village, from close by if one wants to see who is there. */
+  visit(x: number, y: number, close?: boolean): void;
   /** Walks into a village: one of the daughters, or the first one, which is 0. */
   enter(id: number): void;
   /** Goes and sees someone: the camera, and their card. */
@@ -169,6 +174,8 @@ export class Hud {
   private readonly rankCard = el('rank-card');
   private readonly toMap = el<HTMLButtonElement>('to-map');
   private readonly goBack = el<HTMLButtonElement>('go-back');
+  private readonly toWorks = el<HTMLButtonElement>('to-works');
+  private readonly works: Works;
   private readonly atlas: Atlas;
   private readonly toKnowledge = el<HTMLButtonElement>('to-knowledge');
   /** What the tree's chip last counted, and for which world: only a discovery made while watching makes it glow. */
@@ -224,11 +231,12 @@ export class Hud {
       const who = this.state?.settlers.find((s) => s.name === name);
       return who ? portraitOf(who) : null;
     };
+    this.works = new Works(actions);
     this.atlas = new Atlas(actions);
     this.teachable.addEventListener('click', (e) => {
       const button = (e.target as HTMLElement).closest('button');
       if (!button || button.disabled) return;
-      const { teach, gift, manna, fold } = button.dataset;
+      const { teach, gift, wish, manna, fold, works } = button.dataset;
       if (fold) {
         if (!this.unfolded.delete(fold)) this.unfolded.add(fold);
         actions.ui('click');
@@ -236,6 +244,8 @@ export class Hud {
         this.teachable.querySelector<HTMLElement>(`[data-fold="${fold}"]`)?.focus({ preventScroll: true });
       } else if (teach) actions.teach(teach as SkillId);
       else if (gift) actions.gift(gift as ToolId);
+      else if (wish) actions.wish(wish as WorkshopKind);
+      else if (works) this.works.open(works as WorkshopKind | ToolId);
       else if (manna) actions.manna();
     });
     this.speedBox.addEventListener('click', (e) => {
@@ -289,6 +299,8 @@ export class Hud {
     this.personCard.addEventListener('click', (e) => {
       const other = (e.target as Element).closest<HTMLElement>('[data-person]');
       if (other) this.actions.look(Number(other.dataset.person));
+      const work = (e.target as Element).closest<HTMLElement>('[data-work]')?.dataset.work;
+      if (work) this.works.open(work as WorkshopKind);
     });
     this.toShrine.addEventListener('click', () => this.openShrine());
     el('shrine-close').addEventListener('click', () => this.shrine.close());
@@ -494,6 +506,7 @@ export class Hud {
   private follow(what: NonNullable<News['opens']>): void {
     if (what === 'map') return this.openMap();
     if ('since' in what) return this.actions.gazette(what.since);
+    if ('work' in what) return this.works.open(what.work);
     if ('person' in what) return this.actions.look(what.person);
     if (this.state) explain(this.state, what.topic);
   }
@@ -556,6 +569,11 @@ export class Hud {
 
   private get asIdea(): boolean {
     return this.shrineIdea.getAttribute('aria-pressed') === 'true';
+  }
+
+  /** What they built and what they hold, on the page of one of them. */
+  openWorks(what: WorkshopKind | ToolId): void {
+    if (!this.homeDialog.open) this.works.open(what);
   }
 
   /** True while the player is at the sanctuary: the settlers then speak to them directly. */
@@ -898,6 +916,9 @@ export class Hud {
     if (this.toMap.hidden) this.atlas.close();
     else if (!this.homeDialog.open) this.atlas.warm();
     this.atlas.update(homeOf(state), state.town?.id);
+    // Something to show once they can make or build anything at all.
+    this.toWorks.hidden = !state.known.length;
+    this.works.update(state);
     // What they know is told of the whole people, wherever one is.
     this.updateKnowledge(homeOf(state));
     this.updateShrine(state);
@@ -1009,6 +1030,7 @@ export class Hud {
 
   private teachableHtml(state: GameState): string {
     const lessons: string[] = [];
+    const wishes: string[] = [];
     const gifts: string[] = [];
     const later: string[] = [];
     let hidden = 0;
@@ -1042,17 +1064,28 @@ export class Hud {
       if (missing.every((m) => skillStatus(state, m) === 'available')) later.push(`<li>🔒 <span><b>${def.name}</b> après ${missing.map((m) => SKILLS[m].name.toLowerCase()).join(' et ')}</span></li>`);
       else hidden++;
     }
-    for (const id of TOOL_IDS) {
+    // Of the places and the tools, the next few; all the others wait on their own page.
+    const others = (n: number, what: string, first: string): string => (n > 0 ? `<button type="button" class="others" data-works="${first}">Et ${n} autre${n > 1 ? `s ${what}s` : ` ${what}`} à leur portée</button>` : '');
+    const open = wished(state) || state.town?.plan || state.buildings.some((b) => isWorkshop(b.kind) && b.progress < 1) ? [] : WORKSHOP_KINDS.filter((k) => possible(state, k));
+    for (const id of open.slice(0, PLACES_OFFERED)) {
+      const def = WORKSHOPS[id];
+      wishes.push(this.offerHtml(state, { act: `data-wish="${id}"`, emoji: def.emoji, name: capitalize(def.name), desc: escapeHtml(def.desc), tone: 'wonder', verb: 'Souffler', cost: WISH_COST }));
+    }
+    if (open.length) wishes.push(others(open.length - PLACES_OFFERED, 'endroit', open[PLACES_OFFERED] ?? ''));
+    // First what they have nowhere to make: the rest will come from their own hands.
+    const tools = TOOL_IDS.filter((id) => !hasTool(state, id) && !missingFor(state, TOOLS[id].requires).length).sort((a, b) => Number(!!placeOf(state, TOOLS[a].at)) - Number(!!placeOf(state, TOOLS[b].at)));
+    for (const id of tools.slice(0, TOOLS_OFFERED)) {
       const def = TOOLS[id];
-      if (hasTool(state, id) || missingFor(state, def.requires).length) continue;
       gifts.push(this.offerHtml(state, { act: `data-gift="${id}"`, emoji: def.emoji, name: def.name, desc: escapeHtml(def.desc), tone: 'gift', verb: 'Offrir', cost: def.inspirationCost }));
     }
+    if (tools.length) gifts.push(others(tools.length - TOOLS_OFFERED, 'outil', tools[TOOLS_OFFERED] ?? ''));
     if (knows(state, 'forage')) {
       gifts.push(this.offerHtml(state, { act: 'data-manna="1"', emoji: '🍞', name: 'Manne', desc: `${MANNA.food} rations tombent du ciel, pour les jours de disette.`, tone: 'gift', verb: 'Faire pleuvoir', cost: MANNA.inspirationCost }));
     }
     const more = own ? 'D’autres découvertes leur viendront, à mesure qu’ils les entreverront.' : hidden ? `… et ${hidden} savoir${hidden > 1 ? 's' : ''} encore mystérieux.` : '';
     return [
       lessons.length ? `<h2>À leur enseigner</h2>${lessons.join('')}` : '',
+      wishes.length ? `<h2>À leur faire bâtir</h2>${wishes.join('')}` : '',
       gifts.length ? `<h2>À leur offrir</h2>${gifts.join('')}` : '',
       later.length ? `<h2>Plus tard</h2><ul class="later">${later.join('')}</ul>` : '',
       more ? `<p class="empty">${more}</p>` : '',
@@ -1167,6 +1200,9 @@ const NEWS_SHOWN = 2;
 const NEWS_FADE = 1200;
 /** How long a line stays over the map, in real milliseconds: the time to notice it and to read it twice; longer when it is an answer to the player. */
 const stayOf = (e: Pick<LogEntry, 'kind' | 'text'>): number => (e.kind === 'settler' || e.kind === 'creator' ? 26_000 : 9000) + e.text.length * 110;
+/** Places and tools offered beside the lessons; the others are one click away. */
+const PLACES_OFFERED = 1;
+const TOOLS_OFFERED = 2;
 /** Customs listed above the conversation of the sanctuary; the others are one click away. */
 const CUSTOMS_SHOWN = 5;
 const VOICE_KEY = 'petit-peuple-voice';

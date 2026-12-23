@@ -39,6 +39,16 @@ Chacun a son visage, son caractère, son métier et son rêve. Les nouveaux venu
 
 ![Vingt-sept habitants d'un même village, avec leur nom et leur caractère](docs/visages.webp)
 
+## Un village qui se bâtit
+
+Un four, un puits, un verger, des bains… Ils les bâtissent à leur idée, et chaque lieu est tenu par quelqu'un. Tu peux leur souffler le prochain.
+
+![Les trente-trois lieux du village](docs/lieux.webp)
+
+Leurs outils naissent là, un par un, et on les voit ensuite entre leurs mains.
+
+![Les trente-quatre outils](docs/outils.webp)
+
 ## Un monde qui change
 
 ![Le même village au printemps, en été, en automne et en hiver](docs/saisons.webp)
@@ -69,7 +79,7 @@ Neuf rangs à gravir, des pionniers qui partent fonder des villages où tu peux 
 ## Et aussi
 
 - 🧠 **Un peuple qui pense par lui-même.** Un assistant (LLM) lui prête son esprit : il choisit sa voie, imagine et nomme ses découvertes, ses croyances, ses lois.
-- 🗿 **32 savoirs tirés de l'archéologie**, du Paléolithique à l'âge du bronze. La fiche d'une découverte dit comment notre histoire l'a appelée.
+- 🗿 **32 savoirs, 33 lieux et 34 outils tirés de l'archéologie**, du Paléolithique à l'âge du bronze, chacun avec sa source. La fiche d'une découverte dit comment notre histoire l'a appelée.
 - 🕯️ **Un peuple peut mourir** : faim, froid, épidémie, pillards… Le jeu s'en souvient, et chaque peuple disparu laisse ses leçons au suivant.
 - 🧪 **Une expérience** : la « Mémoire des mondes » compare jusqu'où chaque modèle a mené son peuple.
 - 💾 **Rien ne se perd** : la partie s'enregistre sur ton ordinateur toutes les 5 secondes, avec des sauvegardes automatiques et manuelles (`Ctrl+S`).

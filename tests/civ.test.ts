@@ -117,7 +117,7 @@ describe('explaining a line of the journal', () => {
     const state = literate();
     expect(topicOf(state, 'Ils ont découvert seuls : 🗨️ Protolangage !')?.kind).toBe('Savoir');
     expect(topicOf(state, 'Ils ont découvert seuls : Ramassage des pierres !')?.title).toBe('Ramassage des pierres');
-    expect(topicOf(state, 'Tu leur offres : 🧺 Paniers tressés.')?.kind).toBe('Outil offert');
+    expect(topicOf(state, 'Tu leur offres : 🧺 Paniers tressés.')?.kind).toBe('Outil');
     expect(topicOf(state, 'Une manne tombe du ciel : de quoi manger pour tout le monde.')?.title).toBe('Manne');
     expect(topicOf(state, 'Luce a trouvé sa place : Œil des buissons.')).toBeNull();
     proposeQuest(state, { name: 'Jetons de cuivre', desc: 'De petits disques pour payer.', effect: 'storage', by: 'llm', axis: 'economy' });

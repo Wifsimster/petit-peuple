@@ -7,7 +7,12 @@ import type { Mood } from './talk';
 export type Terrain = 'grass' | 'sand' | 'water';
 export type ResourceKind = 'food' | 'wood' | 'stone';
 export type NodeKind = 'bush' | 'tree' | 'rock';
-export type BuildingKind = 'campfire' | 'hut' | 'house' | 'farm' | 'granary' | 'shrine' | 'monument';
+/** The places of every day, one of each: what they are is told in `workshops.ts`. */
+export type WorkshopKind =
+  | 'knap' | 'rack' | 'woodshed' | 'ancestors' | 'lookout' | 'tannery' | 'healer' | 'smokehouse' | 'playground' | 'dancefloor' | 'oven'
+  | 'potter' | 'boatyard' | 'pen' | 'mill' | 'commons' | 'orchard' | 'well' | 'saltworks' | 'weaver' | 'brickyard' | 'brewery'
+  | 'apiary' | 'suncircle' | 'washhouse' | 'press' | 'stable' | 'cartwright' | 'foundry' | 'archive' | 'schoolhouse' | 'guesthouse' | 'baths';
+export type BuildingKind = 'campfire' | 'hut' | 'house' | 'farm' | 'granary' | 'shrine' | 'monument' | WorkshopKind;
 /**
  * What a building founded by the people themselves may look like: a closed
  * list of drawn shapes. Its name and story are free, its look is one of these.
@@ -54,6 +59,10 @@ export interface Building {
   replaces?: number;
   /** `monument` only: what the people called it, what it is, what it looks like and what it is good for. */
   monument?: Monument;
+  /** A place of every day only: the day it was finished, and who answers for it (their name outlives them). */
+  since?: number;
+  keeper?: number;
+  keeperName?: string;
 }
 
 export type Task =
@@ -87,6 +96,8 @@ export type Task =
       thing?: ThingId;
       /** Tend only: which of the small tasks of the day. */
       chore?: ChoreId;
+      /** Make only: the tool nobody here has ever held. */
+      tool?: ToolId;
       /** Chat and walk only: what kind of conversation it is, and what a quarrel was about. */
       mood?: Mood;
       about?: string;
@@ -95,10 +106,11 @@ export type Task =
     };
 
 /** What they do with their own time. */
-export type Act = 'chat' | 'study' | 'craft' | 'gift' | 'care' | 'walk' | 'visit' | 'muse' | 'play' | 'watch' | 'vigil' | 'tend';
+export type Act = 'chat' | 'study' | 'craft' | 'gift' | 'care' | 'walk' | 'visit' | 'muse' | 'play' | 'watch' | 'vigil' | 'tend' | 'make';
 
-/** The small tasks of a village where nothing presses (see `chores.ts`). */
-export type ChoreId = 'water' | 'sweep' | 'herbs' | 'embers' | 'bark' | 'flakes' | 'roof' | 'drying' | 'lines' | 'hides' | 'clay' | 'sorting' | 'counting' | 'weeding' | 'grain' | 'beasts' | 'flowers' | 'paving' | 'accounts' | 'lesson';
+/** The small tasks of a village where nothing presses (see `chores.ts`): those of old, one for each place, one for each tool. */
+export type ChoreId = BasicChoreId | WorkshopKind | `use:${ToolId}`;
+export type BasicChoreId = 'water' | 'sweep' | 'herbs' | 'embers' | 'bark' | 'flakes' | 'roof' | 'drying' | 'lines' | 'hides' | 'clay' | 'sorting' | 'counting' | 'weeding' | 'grain' | 'beasts' | 'flowers' | 'paving' | 'accounts' | 'lesson';
 
 /** The small things they make with their hands (see `things.ts`). */
 export type ThingId =
@@ -670,6 +682,12 @@ export interface GameState {
   lastTeller: number;
   /** Simulated time before which nobody quarrels again. */
   nextQuarrel: number;
+  /** Who made the first of each tool, for those the creator did not give. */
+  makers: Partial<Record<ToolId, { by: string; time: number }>>;
+  /** Simulated time before which nobody brings another new tool. */
+  nextTool?: number;
+  /** The place whose idea the creator whispered, until its first stone. */
+  wish?: WorkshopKind;
   /** What the settlers are saving up for. */
   plan: { wood: number; stone: number };
   /** What they invented by themselves after the last catalogued knowledge. */
@@ -755,6 +773,8 @@ export type GameEvent =
   | { type: 'learn'; skill: SkillId }
   | { type: 'invent'; name: string }
   | { type: 'built'; kind: BuildingKind }
+  /** Someone made a tool the village had never seen. */
+  | { type: 'made'; tool: ToolId; by: string }
   | { type: 'birth'; name: string }
   /** A stranger asked to stay. */
   | { type: 'arrival'; name: string }

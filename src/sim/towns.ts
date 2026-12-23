@@ -45,7 +45,7 @@ const SETTLING = 120;
 
 /** What the whole people share: read from the home village, and written there. */
 const SHARED = [
-  'known', 'tools', 'research', 'researchWait', 'led', 'trails', 'run', 'ideas', 'inspiration', 'inventions', 'quest', 'questWait',
+  'known', 'tools', 'makers', 'nextTool', 'research', 'researchWait', 'led', 'trails', 'run', 'ideas', 'inspiration', 'inventions', 'quest', 'questWait',
   'customs', 'belief', 'beliefWait', 'chronicle', 'civ', 'era', 'hardWinter', 'realm',
 ] as const satisfies ReadonlyArray<keyof GameState>;
 

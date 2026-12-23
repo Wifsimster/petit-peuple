@@ -1,10 +1,13 @@
 import { caravanAt, hamletPlots } from '../sim/history';
 import { BOROUGH, CITY } from '../sim/ranks';
 import { localDaughter } from '../sim/realm';
-import type { Building, Colony, GameState, Settler, Speciality, Tile } from '../sim/types';
+import { DAY_LENGTH } from '../sim/seasons';
+import type { Building, Colony, GameState, Settler, Speciality, Tile, WorkshopKind } from '../sim/types';
+import { isWorkshop } from '../sim/workshops';
 import { flue } from './assets/homes';
 import { forgeFire, forgeFlue, shrineFire } from './assets/monuments';
 import { lampLight } from './assets/props';
+import { PLACE_LIFE } from './assets/workshops';
 import type { Camera } from './camera';
 import { ink, type Look } from './engine/gl';
 import { clamp, compose, ease, framing, hash, inFrame, lerp, placed, rotX, rotY, rotZ, smoothstep, translation, type Affine, type Framing, type Vec3 } from './engine/math';
@@ -23,6 +26,8 @@ import { frontOf, HAMLET, heading, METROPOLIS, planTown, townKey, type Town, typ
 
 export const ROOFS = ['#6d8fb4', '#d9a04c', '#5f9f8e', '#b8553f'] as const;
 export const ROOF = '#cb6142';
+/** The cloths and roofs of the places of every day: warmer than the houses, so that they stand out from their rows. */
+export const PLACE_ROOFS = ['#d9583b', '#e2a03a', '#4f8fb0', '#5f9f6e', '#a86a9c'] as const;
 export const SHUTTERS = ['#4f8f86', '#c4543a', '#5b7fb0', '#7a9a4e', '#e0b050'] as const;
 const CLOTHS = ['#e4572e', '#3f8fb5', '#e8a93a', '#76b041'] as const;
 const FIRE: Rgb = [1, 0.46, 0.14];
@@ -551,8 +556,9 @@ export class Scene {
 
     const home = this.dwelling(b, state.rank);
     const tier = state.known.includes('temple') ? 2 : state.known.includes('megaliths') ? 1 : 0;
-    const model = b.kind === 'campfire' ? 'campfire' : b.kind === 'granary' ? 'granary' : b.kind === 'shrine' ? `shrine${tier}` : b.kind === 'monument' ? (b.monument?.shape ?? 'statue') : home.model;
-    const awake = b.kind === 'monument' || home.upstairs > 0;
+    const work = isWorkshop(b.kind) ? b.kind : null;
+    const model = work ? `place:${work}` : b.kind === 'campfire' ? 'campfire' : b.kind === 'granary' ? 'granary' : b.kind === 'shrine' ? `shrine${tier}` : b.kind === 'monument' ? (b.monument?.shape ?? 'statue') : home.model;
+    const awake = b.kind === 'monument' || (work ? hash(b.id, Math.floor(state.time / DAY_LENGTH)) < 0.7 : home.upstairs > 0);
     const goal = built && dark > 0.3 && (inside > 0 || awake) ? (inside > 0 || b.kind === 'monument' ? 1 : 0.75) : 0;
     memory.lit = lerp(memory.lit, goal, ease(1.5, this.dt));
     const batch = stage.batch(model);
@@ -563,8 +569,9 @@ export class Scene {
     if (pier) m = placed(x, clamp(y - 0.12, 0, 0.16), z, yaw);
     const rising = !built && !b.damaged;
     const small = b.kind === 'campfire';
+    const [paint, trim] = work === 'orchard' ? this.fruit() : work ? [PLACE_ROOFS[Math.floor(hash(b.id, 21) * PLACE_ROOFS.length)], ROOF] : [home.roof, SHUTTERS[Math.floor(hash(b.y, b.x + 40) * SHUTTERS.length)]];
     if (small && rising) m = placed(x, y, z, yaw, 0.25 + memory.progress * 0.75);
-    batch.add(m, { a: ink(home.roof), b: ink(SHUTTERS[Math.floor(hash(b.y, b.x + 40) * SHUTTERS.length)]), lit: memory.lit, seed, clip: rising && !small ? y + top * (0.04 + 0.97 * memory.progress) : 1e4 });
+    batch.add(m, { a: ink(paint), b: ink(trim), lit: memory.lit, seed, clip: rising && !small ? y + top * (0.04 + 0.97 * memory.progress) : 1e4 });
     if (!built && !small && !pier) {
       const high = clamp(top * 0.92, 0.6, 1.9) / 1.05;
       const wide = b.kind === 'hut' ? 1.06 : 1.24;
@@ -584,7 +591,8 @@ export class Scene {
       this.fire(x - 0.25, y + top * 0.4, z + 0.3, 0.42, seed + 0.4);
       this.smoke(x, y + top, z, 0.4, seed, [0.22, 0.2, 0.2], 1);
     }
-    if (b.kind === 'campfire') {
+    if (work) this.life(work, b, yaw, local, seed);
+    else if (b.kind === 'campfire') {
       if (state.known.includes('cooking')) this.put('cookpot', placed(x, y, z, yaw), { seed });
       if (b.fuel > 0) {
         this.fire(x, y + 0.03, z, 0.34, seed);
@@ -616,6 +624,48 @@ export class Scene {
         this.smoke(p[0], p[1], p[2], 0.15, seed, [0.93, 0.93, 0.95], 0.8);
       }
     }
+  }
+
+  /** The leaves and the fruits of the orchard, as the season has them: pink, then green, then red. */
+  private fruit(): readonly [string, string] {
+    const [spring, , autumn, winter] = this.weather.season;
+    const leaf = mix(mix('#7cbd4c', '#a8d86a', spring), mix('#7cbd4c', '#a89a72', winter), winter);
+    return [mix(leaf, '#9cb04a', autumn), winter > 0.5 ? leaf : mix(mix('#b8d85a', '#ffc4dc', spring), '#e0364a', autumn)];
+  }
+
+  /** What stirs in a place of the village: its fire, its smoke, its beasts. */
+  private life(kind: WorkshopKind, b: Building, yaw: number, local: (p: Vec3) => [number, number, number], seed: number): void {
+    const { t, stage, weather } = this;
+    const { fire, smoke, steam } = PLACE_LIFE[kind] ?? {};
+    if (fire) {
+      const p = local(fire.at);
+      this.fire(p[0], p[1], p[2], fire.size, seed);
+    }
+    if (smoke) {
+      const p = local(smoke);
+      const dark = kind === 'foundry' || kind === 'potter';
+      this.smoke(p[0], p[1], p[2], kind === 'smokehouse' ? 0.26 : 0.17, seed, dark ? [0.5, 0.48, 0.48] : [0.92, 0.92, 0.94], kind === 'smokehouse' ? 1 : 0.8);
+    }
+    if (steam) {
+      const p = local(steam);
+      for (let k = 0; k < (kind === 'baths' ? 4 : 1); k++) this.smoke(p[0] + Math.sin(k * 2.2) * 0.22 * (k ? 1 : 0), p[1], p[2] + Math.cos(k * 2.2) * 0.18 * (k ? 1 : 0), kind === 'baths' ? 0.11 : 0.08, seed + k * 0.23, [0.97, 0.98, 1], 0.6);
+    }
+    if (kind === 'pen') {
+      for (let k = 0; k < 3; k++) {
+        const p = this.stroll(hash(b.id, k + 40), b.x, b.y, 0.26, 8 + k * 2.3);
+        this.put('sheep', compose(placed(p.x, this.height(p.x, p.z) + p.moving * Math.abs(Math.sin(t * 7)) * 0.02, p.z, p.yaw, 0.95), rotX(p.moving ? 0 : 0.09 + Math.sin(t * 1.5 + k) * 0.05)), { seed: k * 0.4 });
+      }
+    } else if (kind === 'apiary') {
+      const busy = (1 - weather.season[3]) * (1 - smoothstep(0.1, 0.4, weather.dark)) * (1 - weather.rain);
+      if (busy > 0.05) {
+        for (let k = 0; k < 14; k++) {
+          const a = t * (0.9 + hash(k, 5) * 0.8) + k * 2.4;
+          const r = 0.16 + hash(k, 9) * 0.42;
+          stage.speck(3, b.x + Math.sin(a) * r, this.height(b.x, b.y) + 0.24 + Math.sin(a * 2.3 + k) * 0.13, b.y + Math.cos(a * 0.8) * r, 0.013, [1, 0.8, 0.2], busy * 0.95);
+        }
+      }
+    } else if (kind === 'lookout' && weather.dark > 0.05) stage.glow(b.x, b.y, 2.4, LANTERN, 0.7 * weather.dark);
+    else if ((kind === 'guesthouse' || kind === 'commons') && weather.dark > 0.05) stage.glow(b.x + Math.sin(yaw) * 0.7, b.y + Math.cos(yaw) * 0.7, 1.9, LANTERN, 0.8 * weather.dark);
   }
 
   private farm(b: Building, y: number, yaw: number, memory: Memory, winter: number): void {

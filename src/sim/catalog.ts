@@ -607,52 +607,7 @@ export function leverOf(id: SkillId): { lever: LeverDef; step: number } {
 export const IDEA_STEPS: readonly number[] = SKILL_IDS.map((id) => SKILLS[id].ideaCost).sort((a, b) => a - b);
 export const LESSON_STEPS: readonly number[] = SKILL_IDS.map((id) => SKILLS[id].inspirationCost).sort((a, b) => a - b);
 
-export const TOOL_IDS = ['basket', 'axe', 'hoe'] as const;
-export type ToolId = (typeof TOOL_IDS)[number];
-
-export interface ToolDef {
-  id: ToolId;
-  name: string;
-  emoji: string;
-  desc: string;
-  requires: SkillId[];
-  inspirationCost: number;
-  keywords: string[];
-  thanks: string;
-}
-
-export const TOOLS: Record<ToolId, ToolDef> = {
-  basket: {
-    id: 'basket',
-    name: 'Paniers tressés',
-    emoji: '🧺',
-    desc: 'Chaque cueillette rapporte deux fois plus de nourriture.',
-    requires: ['forage'],
-    inspirationCost: 12,
-    keywords: ['panier', 'corbeille', 'vannerie', 'sac'],
-    thanks: 'Des paniers ! On peut en porter plein !',
-  },
-  axe: {
-    id: 'axe',
-    name: 'Haches affûtées',
-    emoji: '🪓',
-    desc: 'Chaque arbre abattu donne bien plus de bois.',
-    requires: ['chop'],
-    inspirationCost: 40,
-    keywords: ['hache affutee', 'cognee', 'affut'],
-    thanks: 'Elle coupe toute seule, cette hache !',
-  },
-  hoe: {
-    id: 'hoe',
-    name: 'Houes',
-    emoji: '⛏️',
-    desc: 'Les champs poussent plus vite et donnent davantage.',
-    requires: ['farming'],
-    inspirationCost: 50,
-    keywords: ['houe', 'beche', 'binette', 'pioche'],
-    thanks: 'La terre est toute douce maintenant.',
-  },
-};
+export { TOOL_IDS, TOOLS, type ToolDef, type ToolId } from './tools';
 
 /** A small miracle the creator can always afford to consider. */
 export const MANNA = {
