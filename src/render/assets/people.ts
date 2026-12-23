@@ -4,7 +4,7 @@ import { STRAW, WOOD_DARK, WOOD_PALE } from './homes';
 
 /**
  * The little people, in loose parts moved every frame: legs swing from the
- * hip, arms from the shoulder, the head from the neck. Each part has its
+ * hip, fold at the knee and roll on the foot, arms from the shoulder, the head from the neck. Each part has its
  * joint at the origin; a grown-up is one unit tall before being scaled.
  *
  * Tint 1 is the cloth (or the hair, for hair), tint 2 the skin.
@@ -14,6 +14,11 @@ import { STRAW, WOOD_DARK, WOOD_PALE } from './homes';
 export const HIP = 0.25;
 export const SHOULDER: Vec3 = [0.125, 0.2, 0];
 export const NECK = 0.25;
+/** From the hip down to the knee, and from there to the ankle. */
+export const THIGH = 0.115;
+export const SHIN = 0.085;
+/** The foot, seen from the ankle: how far down and ahead its middle is, and its half-sizes. */
+export const SOLE = { drop: 0.018, ahead: 0.02, thick: 0.034, long: 0.08 } as const;
 /** Middle of the skull above the neck, and its half-sizes. */
 const SKULL: Vec3 = [0, 0.205, 0.004];
 const HEAD: Vec3 = [0.225, 0.208, 0.21];
@@ -67,12 +72,34 @@ export const arm = (): MeshData => {
 };
 /** Where a tool is held, along the arm. */
 export const HAND: Vec3 = [0.012, -0.172, 0.02];
-export const leg = (): MeshData => {
+const TROUSERS = '#7b5c46';
+const BOOT = '#4f3a2c';
+export const thigh = (): MeshData => {
   const b = new Builder(712);
-  b.use('#7b5c46', { vary: 0, snow: 0 }).tube([[0, 0.03, 0], [0, -0.09, 0], [0, -0.165, 0]], [0.062, 0.055, 0.05], 9);
-  b.use('#4f3a2c', { vary: 0.02, snow: 0.2 }).tube([[0, -0.145, 0], [0, -0.215, 0]], [0.057, 0.052], 9);
-  b.move(0, -0.218, 0.02, () => b.ball(0.055, 0.034, 0.08, { detail: 2 }));
+  b.use(TROUSERS, { vary: 0, snow: 0 }).tube([[0, 0.03, 0], [0, -THIGH * 0.5, 0], [0, -THIGH, 0]], [0.062, 0.057, 0.053], 9);
   return b.build(0.2);
+};
+/** From the knee down to the ankle, with the top of the boot. */
+export const shin = (): MeshData => {
+  const b = new Builder(713);
+  b.use(TROUSERS, { vary: 0, snow: 0 }).ball(0.053);
+  b.tube([[0, 0, 0], [0, -0.05, 0]], [0.053, 0.05], 9);
+  b.use(BOOT, { vary: 0.02, snow: 0.2 }).tube([[0, -0.03, 0], [0, -SHIN, 0]], [0.057, 0.052], 9);
+  return b.build(0.2);
+};
+export const foot = (): MeshData => {
+  const b = new Builder(714);
+  b.use(BOOT, { vary: 0.02, snow: 0.2 }).ball(0.05, 0.045, 0.05);
+  b.move(0, -SOLE.drop, SOLE.ahead, () => b.ball(0.055, SOLE.thick, SOLE.long, { detail: 2 }));
+  return b.build(0.2);
+};
+
+/** The hollow a boot leaves, tint 1. */
+export const print = (): MeshData => {
+  const b = new Builder(719);
+  b.use('#ffffff', { tint: 1, vary: 0, snow: 0 }).move(0, 0, 0.026, () => b.ball(0.046, 0.004, 0.05, { detail: 2 }));
+  b.move(0, 0, -0.042, () => b.ball(0.036, 0.004, 0.032, { detail: 2 }));
+  return b.build(0);
 };
 
 export const head = (): MeshData => {

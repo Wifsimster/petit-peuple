@@ -39,6 +39,10 @@ Chacun a son visage, son caractère, son métier et son rêve. Les nouveaux venu
 
 ![Vingt-sept habitants d'un même village, avec leur nom et leur caractère](docs/visages.webp)
 
+On les reconnaît aussi de loin, à leur pas : l'enfant sautille, le grand âge prend sa canne, et la neige garde leurs traces.
+
+![Cinq habitants marchent dans la neige, chacun à sa façon](docs/marche.webp)
+
 ## Un village qui se bâtit
 
 Un four, un puits, un verger, des bains… Ils les bâtissent à leur idée, et chaque lieu est tenu par quelqu'un. Tu peux leur souffler le prochain.

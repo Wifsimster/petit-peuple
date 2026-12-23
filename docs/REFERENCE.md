@@ -326,6 +326,27 @@ Tout ce que l'interface montre vient du monde lui-même.
 - **Polices** : Fredoka pour les titres, Nunito pour le texte, toutes deux sous licence libre (OFL) et
   servies par le jeu (`public/fonts/`), sans appel au réseau.
 
+### Leur démarche
+
+![Cinq habitants marchent dans la neige, chacun à sa façon](marche.webp)
+
+Chaque jambe a une hanche, un genou et une cheville. Le talon se pose, le pied s'aplatit, les orteils partent en
+dernier ; la hauteur du bassin vient du pied qui porte, si bien qu'aucun pied ne s'enfonce ni ne flotte
+(`src/render/gait.ts`, testé dans `tests/gait.test.ts`).
+
+| Qui | Comment il ou elle marche |
+| --- | --- |
+| N'importe qui | un pas, un balancement et des bras à soi, tirés une fois pour toutes |
+| Un enfant | sautille, genoux hauts ; en jouant, court les bras en l'air |
+| Une personne âgée | petits pas, dos penché, canne en main |
+| Quelqu'un de triste ou de malade | tête basse, pas courts, bras qui pendent |
+| Quelqu'un de chargé | penché en arrière, genoux pliés, le pas lourd |
+| Quelqu'un qui va travailler | l'outil sur l'épaule |
+
+À ×2 ils trottent, à ×4 ils courent : les jambes ne font jamais plus de 2,6 tours par seconde, pour rester
+lisibles. D'une posture à l'autre (s'asseoir, s'accroupir, parler), le corps passe en un tiers de seconde.
+La neige garde les empreintes 50 secondes, le sable 16, et qui court soulève un peu de poussière.
+
 ## Des savoirs datés, un chemin libre
 
 Les 32 savoirs du catalogue viennent de l'archéologie : chaque carte porte sa période, sa date, le
@@ -399,9 +420,9 @@ mer et demande à rester (une fois sur quatre, quand les deux sont possibles).
 
 **Les savoirs, mesurés** (`pnpm pacing`, robots sur plusieurs graines, le jeu choisissant à la place du
 LLM dans l'ordre de notre histoire) : un joueur attentif atteint le feu vers 5 min, le langage articulé
-vers 26, les rites vers 1 h, l'agriculture vers 2 h et l'écriture vers 3 h 25 ; un joueur occasionnel, qui
+vers 23, les rites vers 1 h, l'agriculture vers 2 h et l'écriture vers 3 h 25 ; un joueur occasionnel, qui
 ne répond qu'aux prières, voit son peuple écrire seul vers 5 h ; quelqu'un qui n'enseigne que six
-grands pas (cueillette, pierre taillée, feu, agriculture, roue, écriture) vers 4 h 20. Quand tout est
+grands pas (cueillette, pierre taillée, feu, agriculture, roue, écriture) vers 4 h 35. Quand tout est
 appris, ils inventent encore six ou sept choses la première heure, puis une à trois par heure. Avec un
 LLM, le rythme dépend de ses choix : c'est ce que l'expérience mesure. Un vrai joueur sera plus lent que
 le robot.
@@ -995,7 +1016,7 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | `src-tauri/` | L'application à fenêtre (Rust, Tauri) : elle lance le serveur de `server/` avec le Node embarqué, ouvre la fenêtre dessus, et se met à jour (`src/main.rs`). |
 | `src/render/engine/` | Moteur 3D WebGL 2 : maillages en code (`mesh.ts`), nuanceurs (`shaders.ts`), ombres, eau, herbe et post-traitement (`stage.ts`). |
 | `src/render/assets/` | Les modèles : maisons, monuments, nature, objets, colons et bêtes. |
-| `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
+| `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), leur démarche (`gait.ts`) et leurs traces (`tracks.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
 | `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`) et son carnet (`diary.ts`), bâtiments et outils (`works.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), mémoire des mondes (`lore.ts`), carte du monde (`atlas.ts`, et ce qu'elle dit dans `places.ts`), passage d'un village à l'autre (`passage.ts`), fenêtres et questions (`dialog.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |

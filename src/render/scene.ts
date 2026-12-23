@@ -332,6 +332,7 @@ export class Scene {
     const front = (b: Building): number => this.fronts.get(b.id) ?? 0.8;
     this.folk.begin(t);
     this.folk.settlers(state, byId, front, weather.season[3], dt);
+    this.folk.tracks.draw(this.stage, t);
     this.clouds(state);
     this.nature(state);
     const inside = new Map<number, number>();

@@ -29,6 +29,12 @@ export interface Land {
   coast(x: number, z: number): number;
 }
 
+/** How sandy the ground is at a point, from 0 in the grass to 1 on the beach. */
+export function sandy(land: Land, x: number, z: number): number {
+  const at = (v: number): number => Math.min(land.size - 1, Math.max(0, Math.round(((v - land.origin) / land.span) * land.size - 0.5)));
+  return land.shape[(at(z) * land.size + at(x)) * 4 + 1];
+}
+
 /** Smooth random hills: one value per cell of a grid that repeats nowhere on the island. */
 function waves(seed: number): (x: number, z: number) => number {
   const r = dice(seed | 1);

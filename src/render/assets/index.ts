@@ -104,7 +104,10 @@ export const MODELS: Record<string, () => MeshData> = {
 
   ...many('torso', 3, people.torso),
   arm: people.arm,
-  leg: people.leg,
+  thigh: people.thigh,
+  shin: people.shin,
+  foot: people.foot,
+  print: people.print,
   head: people.head,
   eyes: () => people.eyes(true),
   eyesShut: () => people.eyes(false),
