@@ -1,7 +1,7 @@
 import { KEY as SAVE_KEY, serialize } from '../sim/save';
 import { DAY_LENGTH } from '../sim/seasons';
 import type { GameState } from '../sim/types';
-import { headOf, leaveBeside } from '../ui/dialog';
+import { headOf, leaveBeside, sure } from '../ui/dialog';
 import './saves.css';
 
 /**
@@ -383,7 +383,8 @@ function renderList(): void {
           title: 'Supprimer',
           className: 'danger',
           onclick: async () => {
-            if (!confirm(`Supprimer « ${save.name} » ?`)) return;
+            const text = `Jour ${save.meta.day}, ${save.meta.pop} habitant${save.meta.pop > 1 ? 's' : ''}. Cette sauvegarde ne pourra pas être retrouvée.`;
+            if (!(await sure({ emoji: '🗑', title: `Supprimer « ${save.name} » ?`, text, yes: 'Supprimer', no: 'Garder', grave: true }))) return;
             await call(`/${save.id}`, { method: 'DELETE' });
             await refresh();
           },

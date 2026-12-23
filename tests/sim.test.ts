@@ -1394,7 +1394,7 @@ describe('elders and ancestors', () => {
     expect(state.settlers).toHaveLength(pop - 1);
     expect(state.settlers).not.toContain(elder);
     expect(events).toContainEqual({ type: 'farewell', name: elder.name });
-    expect(state.ancestors).toEqual([{ name: elder.name, time: state.time, tunic: elder.look.tunic }]);
+    expect(state.ancestors).toEqual([{ name: elder.name, time: state.time, tunic: elder.look.tunic, id: elder.id, look: elder.look, parents: elder.parents, elder: true }]);
     const line = state.log.at(-1)!.text;
     expect(line).toContain(`${elder.name} a rejoint les ancêtres`);
     expect(line).toContain('paisiblement');

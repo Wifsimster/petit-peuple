@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rem } from '../scripts/rem';
-import { inside, wrap } from '../src/render/bubbles';
+import { inside, room, wrap } from '../src/render/bubbles';
 import { Camera } from '../src/render/camera';
 import { SIZES, ampleness, scaleFor, type Size } from '../src/ui/size';
 
@@ -91,5 +91,22 @@ describe('the words of a bubble', () => {
     expect(inside(960, 200, 1000)).toBe(892);
     // Too far out: it goes no further than its tail can reach.
     expect(inside(0, 200, 1000)).toBe(80);
+  });
+  it('is read between the panels, not behind them', () => {
+    const list = { x0: 12, y0: 80, x1: 340, y1: 640 };
+    const panel = { x0: 1100, y0: 70, x1: 1428, y1: 430 };
+    const both = [list, panel];
+    expect(room(600, 300, 340, 1440, both)).toEqual([340, 1100]);
+    // Under the panel on the right there is nothing in the way.
+    expect(room(600, 500, 540, 1440, both)).toEqual([340, 1440]);
+    // Next to the list, the bubble steps aside; behind it, there is no room at all.
+    expect(inside(380, 200, 1100, 340)).toBe(448);
+    const [left, right] = room(100, 300, 340, 1440, both);
+    expect([left, right]).toEqual([0, 12]);
+    expect(inside(100, 200, right, left) + 100).toBeGreaterThan(right);
+    // Something in the middle, like great news, is passed on either side.
+    const news = { x0: 560, y0: 60, x1: 880, y1: 140 };
+    expect(room(500, 90, 120, 1440, [news])).toEqual([0, 560]);
+    expect(room(900, 90, 120, 1440, [news])).toEqual([880, 1440]);
   });
 });

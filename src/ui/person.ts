@@ -1,20 +1,22 @@
-import { relations, type Relation, type RelationKind } from '../sim/bonds';
+import { relation, relations, type Relation, type RelationKind } from '../sim/bonds';
 import { activity } from '../sim/daily';
 import { ELDER_WISDOM } from '../sim/life';
-import { CRAFTS, DREAMS, TRAITS, of } from '../sim/people';
+import { CRAFTS, DREAMS, TRAITS, childrenOf, of, parentsOf, partnerOf, siblingsOf } from '../sim/people';
 import { DAY_LENGTH } from '../sim/seasons';
 import { ADULT_AGE } from '../sim/sim';
 import { THINGS } from '../sim/things';
-import type { GameState, Moment, Settler } from '../sim/types';
+import type { Ancestor, GameState, Settler } from '../sim/types';
 import { escapeHtml } from './chat';
-import { portraitOf } from './icons';
+import { linesOf, withNames, type Line } from './diary';
+import { likenessOf, portraitOf, type Likeness } from './icons';
 import './person.css';
 
 /**
- * Someone's card: what they are doing at this very moment, who counts for
- * them, what they are like, what they carry around, and the story of their
- * life. The head changes all the time and the rest seldom, so the two are
- * written apart: a line being read does not move because its owner stood up.
+ * Someone's card: what they are doing at this very moment, their family, who
+ * counts for them, what they are like, what they carry around, and the story
+ * of their life, on three sides one turns to. The head changes all the time
+ * and the rest seldom, so the two are written apart: a line being read does
+ * not move because its owner stood up.
  */
 
 export const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -26,7 +28,7 @@ function meter(emoji: string, label: string, value: number): string {
   return `<span title="${label} : ${v} %">${emoji}<span class="bar ${v > 60 ? 'good' : v > 30 ? '' : 'low'}"><i style="width:${v}%"></i></span></span>`;
 }
 
-export function face(s: Settler): string {
+export function face(s: Likeness): string {
   const url = portraitOf(s);
   return `<span class="portrait">${url ? `<img src="${url}" alt="">` : ''}</span>`;
 }
@@ -49,8 +51,9 @@ export function personHead(state: GameState, s: Settler): string {
 }
 
 const TIES: Record<RelationKind, string> = { couple: '❤', love: '♥', parent: '👪', child: '👶', sibling: '👪', close: '🤝', friend: '🤝', feud: '💔', cold: '❄', known: '👋' };
-/** People shown on a card: beyond that, it is the whole village. */
-const SHOWN = 7;
+/** People shown on a card, besides the family: beyond that, it is the whole village. */
+const SHOWN = 10;
+const HOME: readonly RelationKind[] = ['couple', 'parent', 'child', 'sibling'];
 
 function tieHtml(r: Relation): string {
   const last = r.tale[r.tale.length - 1];
@@ -63,32 +66,73 @@ function tieHtml(r: Relation): string {
   ].join('');
 }
 
+export interface Family {
+  parents: Array<Settler | Ancestor>;
+  siblings: Array<Settler | Ancestor>;
+  partner: Settler | Ancestor | null;
+  children: Array<Settler | Ancestor>;
+}
+
+/** The family of someone, with those who are no longer there: nobody stops being a parent. */
+export function familyOf(state: GameState, s: Settler): Family {
+  const gone = state.ancestors.filter((a) => a.id !== undefined);
+  const eldest = (a: Settler | Ancestor, b: Settler | Ancestor): number => (a.id ?? 0) - (b.id ?? 0);
+  return {
+    parents: [...parentsOf(state, s), ...gone.filter((a) => s.parents?.includes(a.id!))].sort(eldest),
+    siblings: [...siblingsOf(state, s), ...gone.filter((a) => a.parents?.some((id) => s.parents?.includes(id)))].sort(eldest),
+    partner: partnerOf(state, s) ?? gone.find((a) => a.id === s.partner) ?? null,
+    children: [...childrenOf(state, s), ...gone.filter((a) => a.parents?.includes(s.id))].sort(eldest),
+  };
+}
+
+const living = (p: Settler | Ancestor): p is Settler => 'task' in p;
+
+/** One face of the family: it leads to whoever is there, and says when the others left. */
+function kinHtml(state: GameState, s: Settler, p: Settler | Ancestor): string {
+  const name = escapeHtml(p.name);
+  if (!living(p)) {
+    const look = likenessOf(p);
+    return `<span class="kin gone" title="${name} a rejoint les ancêtres au jour ${dayOf(p.time)}">${look ? face(look) : '<span class="portrait"></span>'}<b>${name}</b><span class="kin-mark" aria-hidden="true">🕯️</span></span>`;
+  }
+  const r = relation(state, s, p);
+  const last = r?.tale[r.tale.length - 1];
+  const cold = r?.label.endsWith('en froid');
+  return `<button type="button" class="kin" data-person="${p.id}" data-tip="${escapeHtml(capitalize(r?.label ?? ''))}${last ? `. Jour ${dayOf(last.time)} : ${escapeHtml(last.text)}` : ''}." data-tip-name="${name}">${face(p)}<b>${name}</b>${cold ? '<span class="kin-mark" aria-hidden="true">💔</span>' : ''}</button>`;
+}
+
+/** Whoever shares their life first and in full, then everyone of the same blood, face beside face. */
+function familyHtml(state: GameState, s: Settler): string {
+  const { parents, siblings, partner, children } = familyOf(state, s);
+  const line = (label: string, people: Array<Settler | Ancestor>): string => (people.length ? `<div class="kin-line"><span>${label}</span><div>${people.map((p) => kinHtml(state, s, p)).join('')}</div></div>` : '');
+  const shared = partner && living(partner) ? relation(state, s, partner) : null;
+  const html = [
+    shared ? tieHtml(shared) : line('Sa moitié', partner ? [partner] : []),
+    line(parents.length > 1 ? 'Parents' : 'Parent', parents),
+    line('Fratrie', siblings),
+    line(children.length > 1 ? 'Enfants' : 'Enfant', children),
+  ].join('');
+  return html && `<h3>Sa famille</h3><div class="family">${html}</div>`;
+}
+
 const row = (emoji: string, title: string, text: string, bonus = '', hint = ''): string =>
   `<div class="row"${hint ? ` title="${escapeHtml(hint)}"` : ''}><span class="glyph">${emoji}</span><div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(text)}</p>${bonus ? `<p class="bonus">${escapeHtml(bonus)}</p>` : ''}</div></div>`;
 
 /** Ordinary lines of the notebook shown on the card: the last few days. */
-const RECENT = 12;
+const RECENT = 14;
 
-/** Pages of a notebook: one heading a day, whatever happened below it. */
-function pages(moments: readonly Moment[], name: string): string {
-  const out: string[] = [];
-  let day = 0;
-  for (const moment of moments) {
-    const d = dayOf(moment.time);
-    if (d !== day) out.push(`${day ? '</ul>' : ''}<h4>Jour ${d}</h4><ul>`);
-    day = d;
-    out.push(`<li>${escapeHtml(moment.text)}</li>`);
-  }
-  return `<div class="diary ${name}">${out.join('')}</ul></div>`;
-}
-
-/** Their life so far: the great days in the order they were lived, then what the last ones were made of. */
-function storyHtml(s: Settler): string {
-  const great = s.diary.filter((m) => m.big);
-  const days = s.diary.filter((m) => !m.big).reverse().slice(0, RECENT);
+/** Their life: what the last days were made of, then the great ones from the first to the last. */
+function storyHtml(state: GameState, s: Settler): string {
+  const people = new Map(state.settlers.filter((o) => o !== s).map((o) => [o.name, o.id]));
+  const said = (l: Line): string => withNames(l.text, people);
+  const great = linesOf(s.diary.filter((m) => m.big));
+  const life = great.map((l) => `<li><span class="life-art" aria-hidden="true">${l.emoji}</span><p><small>${l.until > l.day ? `Du jour ${l.day} au jour ${l.until}` : `Jour ${l.day}`}</small>${said(l)}</p></li>`);
+  // The last day first; within a day, as it was lived.
+  const days = new Map<number, Line[]>();
+  for (const l of linesOf(s.diary.filter((m) => !m.big)).slice(-RECENT)) days.set(l.day, [...(days.get(l.day) ?? []), l]);
+  const pages = [...days].reverse().map(([day, lines]) => `<h4>Jour ${day}</h4><ul>${lines.map((l) => `<li><span aria-hidden="true">${l.emoji}</span><p>${said(l)}</p></li>`).join('')}</ul>`);
   return [
-    great.length ? `<h3>L’histoire ${escapeHtml(of(s.name))}</h3>${pages(great, 'great')}` : '',
-    `<h3>Ces derniers jours</h3>${days.length ? pages(days, 'days') : '<p class="empty">Une page blanche. Un câlin, peut-être ?</p>'}`,
+    `<h3>Ces derniers jours</h3>${pages.length ? `<div class="diary">${pages.join('')}</div>` : '<p class="empty">Une page blanche. Un câlin, peut-être ?</p>'}`,
+    life.length ? `<h3>Depuis le début</h3><ol class="life">${life.join('')}</ol>` : '',
   ].join('');
 }
 
@@ -106,21 +150,27 @@ function pocketsHtml(s: Settler): string {
     .join('')}</ul>`;
 }
 
-/** Everything else: it changes a few times a day. */
-export function personBody(state: GameState, s: Settler): string {
+/** The three sides of a card: who counts for them, what they live, who they are. */
+export type Side = 'kin' | 'life' | 'self';
+
+function kinSide(state: GameState, s: Settler): string {
+  const family = familyHtml(state, s);
+  const ties = relations(state, s).filter((r) => !HOME.includes(r.kind));
+  const more = ties.length - SHOWN;
+  return [
+    family,
+    `<h3>${family ? 'Avec les autres' : `Qui compte pour ${escapeHtml(s.name)}`}</h3>`,
+    ties.length ? `<div class="ties">${ties.slice(0, SHOWN).map(tieHtml).join('')}</div>` : `<p class="empty">${s.age < ADULT_AGE || family ? 'Tout le monde, ou presque, reste à découvrir.' : 'Ne connaît encore personne : laisse faire les soirées près du feu.'}</p>`,
+    more > 0 ? `<p class="note">Et ${more} autre${more > 1 ? 's' : ''} de ses connaissances.</p>` : '',
+  ].join('');
+}
+
+function selfSide(s: Settler): string {
   const child = s.age < ADULT_AGE;
   const trait = TRAITS[s.trait];
   const craft = s.craft ? CRAFTS[s.craft] : null;
   const dream = DREAMS[s.dream];
-  const ties = relations(state, s);
   return [
-    s.health > 70
-      ? '' // In good health there is nothing to add to the gauge.
-      : row(s.health > 35 ? '🧡' : '💔', `Santé : ${Math.max(0, Math.round(s.health))} %`, s.health > 35 ? 'De santé fragile : la faim, le froid ou la maladie font leur œuvre.' : 'En danger de mort : il lui faut manger et se réchauffer.'),
-    '<h3>Avec les autres</h3>',
-    ties.length ? `<div class="ties">${ties.slice(0, SHOWN).map(tieHtml).join('')}</div>` : `<p class="empty">${child ? 'Ouvre à peine les yeux : tout le monde reste à découvrir.' : 'Ne connaît encore personne : laisse faire les soirées près du feu.'}</p>`,
-    ties.length > SHOWN ? `<p class="note">Et ${ties.length - SHOWN} autre${ties.length - SHOWN > 1 ? 's' : ''} de ses connaissances.</p>` : '',
-    '<h3>Son caractère</h3>',
     row(trait.emoji, trait.label, trait.desc, trait.bonus),
     row(dream.emoji, dream.label, dream.desc, s.fulfilled ? '✨ Ce rêve s’est réalisé.' : `Son rêve : ${dream.goal}`),
     craft
@@ -128,6 +178,11 @@ export function personBody(state: GameState, s: Settler): string {
       : row(child ? '🧸' : '🌱', child ? 'Pas encore de métier' : 'Touche-à-tout', child ? 'Joue, et regarde faire les grands.' : 'Son métier viendra de ce que ses mains feront le plus.'),
     s.elder ? row('🧓', 'Parmi les anciens du village', 'Cheveux blancs et longue mémoire : laisse les lourdes charges aux plus jeunes, et raconte le passé aux petits.', `Ses idées comptent pour ${ELDER_WISDOM}, et les enfants grandissent plus vite à ses côtés.`) : '',
     s.things.length ? `<h3>Dans ses poches</h3>${pocketsHtml(s)}` : '',
-    storyHtml(s),
   ].join('');
+}
+
+/** One side of the card: it changes a few times a day. A failing health is said on all three. */
+export function personBody(state: GameState, s: Settler, side: Side): string {
+  const ill = s.health > 70 ? '' : row(s.health > 35 ? '🧡' : '💔', `Santé : ${Math.max(0, Math.round(s.health))} %`, s.health > 35 ? 'De santé fragile : la faim, le froid ou la maladie font leur œuvre.' : 'En danger de mort : il lui faut manger et se réchauffer.');
+  return ill + (side === 'kin' ? kinSide(state, s) : side === 'life' ? storyHtml(state, s) : selfSide(s));
 }

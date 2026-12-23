@@ -1,8 +1,8 @@
 import { Composer, MessageScroller, chatLine, emptyState, escapeHtml, gallery, journalLine, prayerLine, relay, typing } from './chat';
 import { explain, topics } from './explain';
-import { Herald, newsOf, returnOf } from './herald';
+import { Herald, newsOf, returnOf, type News } from './herald';
 import { pictureOf, portraitOf } from './icons';
-import { capitalize, personBody, personHead } from './person';
+import { capitalize, personBody, personHead, type Side } from './person';
 import { Roster } from './roster';
 import { raiseSheet } from './sheet';
 import { interfaceScale } from './size';
@@ -17,7 +17,7 @@ import { ownTree, skillLook, trailFor } from '../sim/trails';
 import { knowledgeCount, knowledgeTree } from '../sim/knowledge';
 import { pictureFor, questPicture } from '../sim/pictures';
 import { syncKnowledgeMap } from './knowledge';
-import { leaveBeside } from './dialog';
+import { leaveBeside, sure } from './dialog';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, harbour, monumentCost, monuments } from '../sim/history';
 import type { Gazette } from '../sim/gazette';
 import { of } from '../sim/people';
@@ -41,6 +41,7 @@ import {
 import { BLESS_COST, SITES, SITE_KINDS, blessable, isSiteKind, knownShare, knownSites, localDaughter, realmPopulation, settlementById, siteOf, steerable, tellSites } from '../sim/realm';
 import { SOURCES } from '../sim/sources';
 import type { Building, GameEvent, GameState, Party, Scout, Settlement, Site, SiteKind } from '../sim/types';
+import type { Sheet } from '../render/bubbles';
 import { WorldMap, sameTarget, type MapTarget } from '../render/worldmap';
 
 /** The lever a skill raises, and its step on it, for its card. */
@@ -195,6 +196,8 @@ export class Hud {
   private allCustoms = false;
   /** Pixels the top bar takes, down from the edge of the screen. */
   headroom = 0;
+  /** What the panels cover of the picture, in pixels, as of the last update. */
+  sheets: Sheet[] = [];
   private readonly shrineChat = new MessageScroller(el('shrine-chat'));
   private readonly shrineInput = el<HTMLTextAreaElement>('shrine-input');
   private shrineComposer!: Composer;
@@ -209,6 +212,9 @@ export class Hud {
   private readonly personCard = el('person');
   private readonly personHead = el('person-head');
   private readonly personBody = el('person-body');
+  private readonly personTabs = el('person-tabs');
+  /** The side of the card one is reading: it stays the same from one person to the next. */
+  private side: Side = 'kin';
   /** Id of the settler whose card is open. */
   private personId: number | null = null;
   private state: GameState | null = null;
@@ -276,6 +282,10 @@ export class Hud {
     this.wireRank();
     this.wireMap();
     el('person-close').addEventListener('click', () => this.closePerson());
+    this.personTabs.addEventListener('click', (e) => {
+      const tab = (e.target as Element).closest<HTMLElement>('[data-side]');
+      if (tab) this.turnTo(tab.dataset.side as Side);
+    });
     this.personFollow.addEventListener('click', () => {
       const on = this.personFollow.getAttribute('aria-pressed') !== 'true';
       actions.follow(on ? this.personId : null);
@@ -377,8 +387,9 @@ export class Hud {
       actions.ui('click');
     });
     this.showSound();
-    el('home-new').addEventListener('click', () => {
-      if (!confirm('Commencer un monde tout neuf ? La partie en cours reste dans « Sauvegardes ».')) return;
+    el('home-new').addEventListener('click', async () => {
+      const text = 'Une autre île, et deux petits êtres qui ne savent rien. La partie en cours reste dans « Sauvegardes » : tu pourras y revenir quand tu veux.';
+      if (!(await sure({ emoji: '🌱', title: 'Un monde tout neuf ?', text, yes: 'Commencer', no: 'Pas maintenant' }))) return;
       this.fresh = true;
       this.homeDialog.close();
     });
@@ -453,9 +464,10 @@ export class Hud {
     this.bare(false);
   }
 
-  private follow(what: { topic: string } | { since: number } | 'map'): void {
+  private follow(what: NonNullable<News['opens']>): void {
     if (what === 'map') return this.openMap();
     if ('since' in what) return this.actions.gazette(what.since);
+    if ('person' in what) return this.actions.look(what.person);
     if (this.state) explain(this.state, what.topic);
   }
 
@@ -774,6 +786,19 @@ export class Hud {
     if (this.state) this.updatePerson(this.state);
   }
 
+  /** Turns the card of whoever is being looked at. */
+  private turnTo(side: Side): void {
+    this.side = side;
+    for (const tab of this.personTabs.children) {
+      const on = (tab as HTMLElement).dataset.side === side;
+      tab.setAttribute('aria-selected', String(on));
+      if (on) this.personBody.setAttribute('aria-label', tab.textContent ?? '');
+    }
+    if (this.state) this.updatePerson(this.state);
+    this.personBody.scrollTop = 0;
+    this.actions.ui('click');
+  }
+
   closePerson(): void {
     this.personId = null;
     this.personCard.hidden = true;
@@ -804,7 +829,7 @@ export class Hud {
     const s = this.personId === null ? undefined : state.settlers.find((o) => o.id === this.personId);
     if (!s) return this.closePerson();
     this.set(this.personHead, personHead(state, s));
-    this.set(this.personBody, personBody(state, s));
+    this.set(this.personBody, personBody(state, s, this.side));
     this.personCard.hidden = false;
   }
 
@@ -979,7 +1004,18 @@ export class Hud {
     node.innerHTML = html;
   }
 
+  /** Where the panels stand: the village speaks beside them, not behind (see bubbles.ts). */
+  private coverage(): Sheet[] {
+    const panels = document.querySelectorAll('#panel, #prayers > *, #folk, #person, #herald');
+    return [...panels].filter((p) => p.checkVisibility?.({ visibilityProperty: true }) ?? true).map((p) => {
+      const { left, top, right, bottom } = p.getBoundingClientRect();
+      return { x0: left, y0: top, x1: right, y1: bottom };
+    }).filter((s) => s.x1 > s.x0);
+  }
+
   update(state: GameState, mind: Mind, speed: number): void {
+    // Read before anything is written, or the page would have to be laid out once more.
+    this.sheets = this.coverage();
     // A people that knows nothing yet has only one thing to look at: what it can be taught.
     if (this.state !== state) this.sheet(!knows(state, 'forage'));
     this.state = state;
@@ -1244,8 +1280,8 @@ export class Hud {
       mind.status === 'searching'
         ? 'Recherche d’un assistant sur cette machine…'
         : picked && mind.found.length
-          ? `${escapeHtml(providerName(picked))} ne répond pas. Attends son retour, ou choisis-en un autre dans Paramètres.`
-          : 'Petit Peuple a besoin d’un assistant (LLM) pour jouer : c’est lui qui fait penser ton peuple. Connecte Claude, ChatGPT ou GitHub Copilot par leur outil en ligne de commande, ou lance un serveur local (Ollama, LM Studio…) : le jeu le trouvera tout seul.',
+          ? `<strong>${escapeHtml(providerName(picked))} ne répond pas</strong>Le jeu attend son retour. Un autre assistant de cette machine peut prendre sa place.${CHOOSE_MIND}`
+          : `<strong>Il manque un esprit à ton peuple</strong>C’est un assistant (LLM) qui pense pour lui : Claude, ChatGPT ou GitHub Copilot par leur outil en ligne de commande, ou un serveur local comme Ollama ou LM Studio. Dès qu’il répond, le jeu le trouve tout seul.${CHOOSE_MIND}`,
     );
     // Whatever appears while the player reads is offered at once, unless they already chose.
     this.set(this.homeProviders, this.providersHtml(mind, this.selected()));
@@ -1263,6 +1299,8 @@ export class Hud {
   }
 }
 
+/** The way to what is missing, on the home screen. */
+const CHOOSE_MIND = '<button type="button" data-mind>🧠 Choisir un esprit</button>';
 /** How long a line stays over the map, in the village's own time: about two minutes at an ordinary pace. */
 const NEWS_LIFE = 120;
 /** Customs listed above the conversation of the sanctuary; the others are one click away. */

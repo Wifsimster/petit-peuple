@@ -17,7 +17,8 @@ import { applyCommunion, applyIntent, awake, sanctuaryListener } from './sim/cre
 import { absorb, addReflection, emptyLore, legendOf, lessonsFor, loadLore, saveLore, type Lore } from './save/lore';
 import { bootSaves, flushSaves, newWorld, startSaves } from './save/saves';
 import { initUpdate } from './ui/update';
-import { showFallen, showLore } from './ui/fallen';
+import { showFallen } from './ui/fallen';
+import { showLore } from './ui/lore';
 import { catchUp, clearStorage, fastForward, loadFromStorage, saveToStorage } from './sim/save';
 import { skillName } from './sim/trails';
 import { mindLed, noteModel } from './sim/run';
@@ -644,7 +645,9 @@ function frame(now: number): void {
   renderer.selected = hud.person;
   // On a phone the card takes the lower half, or the sheet, or the menu: what one looks at stands in what is left.
   renderer.lift = innerWidth > 760 ? 0 : !started ? 0.12 : hud.person !== null || document.body.classList.contains('sheet') ? 0.4 : 0;
-  renderer.headroom = started && !stroll.on && !document.body.classList.contains('bare') ? hud.headroom : 0;
+  const dressed = started && !stroll.on && !document.body.classList.contains('bare');
+  renderer.headroom = dressed ? hud.headroom : 0;
+  renderer.sheets = dressed ? hud.sheets : [];
   renderer.draw(state, elapsed);
   hudTimer -= elapsed;
   if (hudTimer <= 0) {

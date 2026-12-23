@@ -11,6 +11,14 @@
 .herald-art .ico { width: 50px; height: 50px; filter: drop-shadow(0 2px 1px rgba(60, 60, 20, 0.28)); animation: herald-art 0.6s 0.08s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
 #herald.joy .herald-art { background: radial-gradient(circle at 50% 30%, #fffbe9, #f9d778); }
 #herald.grief .herald-art { background: radial-gradient(circle at 50% 30%, #fff4ee, #efb8a4); }
+/* Whoever it is about; what happened, pinned to the corner. */
+.herald-faces { position: relative; flex: none; display: flex; animation: herald-art 0.6s 0.08s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.herald-faces img { width: 62px; height: 62px; border-radius: 17px; border: 2.5px solid #fffaf0; background: radial-gradient(circle at 50% 24%, #fff6dc, #f4d89c); box-shadow: 0 0 0 1.5px var(--edge), 0 3px 8px rgba(52, 34, 12, 0.22); }
+.herald-faces img + img { margin-left: -16px; }
+#herald.grief .herald-faces img { background: #e4dccd; filter: grayscale(0.8); }
+.herald-faces span { position: absolute; right: -8px; bottom: -6px; display: grid; place-items: center; width: 29px; height: 29px; border-radius: 50%; font-size: 1rem; background: #fffaf0; box-shadow: 0 0 0 1.5px var(--edge); }
+.herald-faces .ico { width: 21px; height: 21px; }
+.herald-faces .ico.sign { width: 15px; height: 15px; color: var(--accent); }
 .herald-words { min-width: 0; }
 .herald-words strong { display: block; font-family: var(--display); font-weight: 600; font-size: 1.22rem; line-height: 1.15; overflow-wrap: anywhere; }
 .herald-words > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; font-size: 0.88rem; line-height: 1.35; font-weight: 600; color: #6b5241; }
@@ -31,4 +39,4 @@ body:has(#home[open]) #herald { display: none; }
   /* So does the sheet. */
   body.sheet #herald { top: calc(var(--top-h, 100px) + 16px); bottom: auto; }
 }
-@media (prefers-reduced-motion: reduce) { #herald, .herald-art .ico { animation: none; } #herald.leaving { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #herald, .herald-faces, .herald-art .ico { animation: none; } #herald.leaving { transition: none; } }

@@ -39,7 +39,7 @@ export const THINGS: Record<ThingId, ThingDef> = {
   blade: { emoji: '🗡', name: 'une lame bien affûtée', doing: 'affûte une lame de pierre', first: 'frotte sa lame de pierre jusqu’à s’y voir presque dedans.', requires: ['stone_tools'], place: 'rock', time: 30 },
   basket: { emoji: '🧺', name: 'un panier tressé', doing: 'tresse un panier', first: 'croise des joncs, encore et encore : le panier tient, et il est joli.', requires: ['gather_wood', 'demonstration'], place: 'camp', time: 32 },
   soup: { emoji: '🍲', name: 'une soupe aux herbes', doing: 'remue une soupe aux herbes', first: 'jette des herbes dans la marmite. Le village entier lève le nez.', requires: ['cooking'], place: 'fire', time: 22 },
-  coat: { emoji: '🪡', name: 'une tunique brodée', doing: 'coud une tunique', first: 'brode un petit soleil au bas d’une tunique, pour le plaisir.', requires: ['sewing'], place: 'home', time: 40 },
+  coat: { emoji: '👕', name: 'une tunique brodée', doing: 'coud une tunique', first: 'brode un petit soleil au bas d’une tunique, pour le plaisir.', requires: ['sewing'], place: 'home', time: 40 },
   boots: { emoji: '🥾', name: 'des chaussures de peau', doing: 'coud des chaussures de peau', first: 'coud deux peaux autour de ses pieds, et n’a plus jamais mal aux cailloux.', requires: ['sewing'], place: 'home', time: 36 },
   painted: { emoji: '🎨', name: 'un galet peint', doing: 'peint un galet', first: 'peint une bête sur un galet : on jurerait qu’elle va bondir.', requires: ['symbols'], place: 'rock', time: 28 },
   notches: { emoji: '🔘', name: 'un os à encoches', doing: 'grave des encoches sur un os', first: 'grave une encoche par lune, et sait désormais depuis quand on s’aime.', requires: ['tally'], place: 'camp', time: 26 },

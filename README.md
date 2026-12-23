@@ -34,7 +34,9 @@ Tu veilles sur un petit peuple dont tu connais chaque visage, de ses premiers pa
 | | |
 | :-: | :-: |
 | ![La veillée autour du feu](docs/veillee.webp) | ![La fiche d'un colon](docs/colon.webp) |
-| **La veillée** : histoires, chansons, danses et bavardages | **Des gens que l'on connaît** : leurs amitiés, leurs brouilles, ce qu'ils font, toute leur histoire |
+| **La veillée** : histoires, chansons, danses et bavardages | **Des gens que l'on connaît** : ce qu'ils font, avec qui, et pourquoi |
+| ![Les trois côtés d'une fiche](docs/fiche.webp) | ![La mémoire des mondes](docs/memoire.webp) |
+| **Toute une vie sur une fiche** : les siens, son histoire, son caractère | **La mémoire des mondes** : une page par peuple disparu, et ce qu'il a appris aux suivants |
 | ![Flâner dans le village](docs/flaner.webp) | ![La liste des habitants](docs/habitants.webp) |
 | **Flâner** (touche F) : le regard va tout seul de l'un à l'autre, pendant des heures s'il le faut | **Tous leurs visages**, foyer par foyer, et ce que chacun fait à l'instant |
 | ![La gazette du village](docs/gazette.webp) | ![Sur un téléphone](docs/telephone.webp) |

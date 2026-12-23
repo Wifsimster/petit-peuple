@@ -1,17 +1,8 @@
 import { CAUSES, type DeathCause } from '../sim/doom';
-import type { Lore } from '../save/lore';
-import { RANKS } from '../sim/ranks';
-import { compareModels, runRecord, type RunRecord } from '../sim/run';
-import { dayNumber } from '../sim/sim';
 import type { GameState } from '../sim/types';
-import { headOf, leaveBeside } from './dialog';
 import './fallen.css';
 
-/**
- * Two cards about endings: the one shown when nobody is left in the world,
- * and « Mémoire des mondes », where the game keeps what every fallen people
- * taught it.
- */
+/** The card shown when nobody is left in the world. What the game keeps of it is in lore.ts. */
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const node = Object.assign(document.createElement(tag), props);
@@ -24,22 +15,6 @@ const tollLine = (toll: Partial<Record<DeathCause, number>>): string =>
     .sort((a, b) => (toll[b] ?? 0) - (toll[a] ?? 0))
     .map((c) => `${CAUSES[c].emoji} ${toll[c]} ${CAUSES[c].of}`)
     .join(' · ');
-
-/** One run in a line: who led, how far, how much help. */
-function recordLine(r: RunRecord): string {
-  const help = r.help.lessons + r.help.gifts + r.help.manna + r.help.ideas;
-  const asked = r.choices + r.silences + r.refusals;
-  return [
-    `🧠 ${r.model ?? 'sans esprit'}${r.models.length > 1 ? ` (+${r.models.length - 1} autre${r.models.length > 2 ? 's' : ''})` : ''}`,
-    `${RANKS[r.rank]?.emoji ?? ''} ${RANKS[r.rank]?.name ?? ''}`,
-    `${r.known} savoirs, ${r.own} œuvres`,
-    help ? `${help} aide${help > 1 ? 's' : ''} du créateur` : 'sans aide du créateur',
-    asked ? `${r.choices}/${asked} choix valides` : '',
-    r.first.length ? `d’abord : ${r.first.slice(0, 4).join(', ')}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
 
 export interface FallenCard {
   /** Their last words and their lesson, once their own mind has written them. */
@@ -91,102 +66,4 @@ export function showFallen(state: GameState, lessons: readonly string[], onNew: 
       if (lesson) list.prepend(el('li', { className: 'own' }, lesson));
     },
   };
-}
-
-/** Everything the game has learnt from the worlds that ended. */
-export function showLore(lore: Lore, forget: () => void, alive?: GameState): void {
-  document.getElementById('lore')?.remove();
-  const dialog = el('dialog', { id: 'lore' });
-  dialog.append(
-    headOf(dialog, {
-      title: '📚 Mémoire des mondes',
-      note: 'Le jeu se souvient de chaque peuple disparu. Un nouveau peuple naît en se méfiant de ce qui a tué les précédents, et son esprit relit ces leçons avant chacun de ses choix.',
-    }),
-  );
-  if (alive && !alive.doom.fallen) {
-    const r = runRecord(alive);
-    dialog.append(
-      el('h3', {}, 'Le peuple actuel'),
-      el('p', {}, el('strong', {}, alive.people?.name ?? 'Ton peuple'), ` · jour ${dayNumber(alive)}, ${alive.doom.best} âmes au plus, ${RANKS[r.rank]?.name ?? ''}`),
-      el('p', { className: 'note' }, recordLine(r)),
-    );
-  }
-  const rows = compareModels(lore.falls);
-  if (rows.length) {
-    dialog.append(el('h3', {}, 'Les esprits comparés'));
-    const head = el('tr', {}, ...['Modèle', 'Peuples', 'Jours (médiane · record)', 'Âmes', 'Rang', 'Aides', 'Choix valides'].map((h) => el('th', { scope: 'col' }, h)));
-    const body = rows.map((m) =>
-      el(
-        'tr',
-        {},
-        el('th', { scope: 'row' }, m.model),
-        el('td', {}, String(m.peoples)),
-        el('td', {}, `${Math.round(m.medianDays)} · ${m.bestDays}`),
-        el('td', {}, String(m.peak)),
-        el('td', {}, RANKS[m.rank]?.name ?? '—'),
-        el('td', {}, m.help.toFixed(1)),
-        el('td', {}, `${Math.round(m.reliability * 100)} %`),
-      ),
-    );
-    dialog.append(
-      el('div', { className: 'lore-table' }, el('table', {}, el('thead', {}, head), el('tbody', {}, ...body))),
-      el('p', { className: 'note' }, 'Chaque peuple compte pour le modèle qui l’a mené le plus longtemps. Les aides du créateur (leçons, cadeaux, mannes, idées) sont comptées : un peuple très aidé en dit moins sur son esprit.'),
-    );
-  }
-  if (!lore.lessons.length && !lore.falls.length) {
-    dialog.append(el('p', {}, 'Rien encore : aucun peuple n’a connu la mort. Cela viendra.'));
-  } else {
-    dialog.append(
-      el('p', {}, `${lore.worlds} monde${lore.worlds > 1 ? 's' : ''} commencé${lore.worlds > 1 ? 's' : ''} · ${lore.falls.length} peuple${lore.falls.length > 1 ? 's' : ''} éteint${lore.falls.length > 1 ? 's' : ''}${lore.best.days ? ` · le plus long : ${lore.best.days} jours` : ''}`),
-      el('p', { className: 'note' }, tollLine(lore.toll)),
-    );
-    if (lore.falls.length) {
-      dialog.append(el('h3', {}, 'Les peuples disparus'));
-      const falls = el('ul', { className: 'fallen-lessons' });
-      for (const f of [...lore.falls].reverse()) {
-        falls.append(
-          el(
-            'li',
-            {},
-            el('strong', {}, f.people),
-            ` · ${f.days} jours, ${f.peak} âmes, ${CAUSES[f.cause].emoji} ${CAUSES[f.cause].of}`,
-            ...(f.record ? [el('br'), el('small', {}, recordLine(f.record))] : []),
-            ...(f.epitaph ? [el('br'), el('em', {}, `« ${f.epitaph} »`)] : []),
-          ),
-        );
-      }
-      dialog.append(falls);
-    }
-    if (lore.lessons.length) {
-      dialog.append(el('h3', {}, 'Les leçons'));
-      const lessons = el('ul', { className: 'fallen-lessons' });
-      for (const l of [...lore.lessons].reverse()) {
-        lessons.append(el('li', { className: l.by === 'llm' ? 'own' : '' }, el('strong', {}, `${CAUSES[l.cause].emoji} ${l.people}`), l.by === 'llm' ? ' · leur propre conclusion' : '', el('br'), l.text));
-      }
-      dialog.append(lessons);
-    }
-  }
-  // Nothing to forget before something was learnt.
-  if (lore.lessons.length || lore.falls.length) {
-    dialog.append(
-      el(
-        'div',
-        { className: 'dialog-actions' },
-        el('button', {
-          type: 'button' as const,
-          className: 'danger',
-          textContent: 'Tout oublier',
-          onclick: () => {
-            if (!confirm('Effacer toute la mémoire des mondes ? Le prochain peuple ne saura plus rien des précédents.')) return;
-            forget();
-            dialog.close();
-          },
-        }),
-      ),
-    );
-  }
-  leaveBeside(dialog);
-  dialog.addEventListener('close', () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
 }

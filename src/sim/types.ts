@@ -583,6 +583,11 @@ export interface Ancestor {
   time: number;
   /** Kept for the flower on their stone. */
   tunic: number;
+  /** Who they were to those who are still there; absent for those who left before it was kept. */
+  id?: number;
+  look?: Settler['look'];
+  parents?: Settler['parents'];
+  elder?: boolean;
   /** What took them, when it was not a long life. */
   cause?: DeathCause;
 }

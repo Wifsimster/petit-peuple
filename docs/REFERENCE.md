@@ -212,8 +212,8 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
 | En haut à droite | La saison et le jour, la vitesse, 🔭 **Flâner**, le menu |
 | À droite | L'**inspiration**, puis tout ce qu'elle achète. « Dans l'histoire » déplie le récit et la source d'un savoir |
 | En bas à droite | Le **quai** : Habitants, Savoirs, Civilisation, Sanctuaire, Carte |
-| À gauche | Leurs prières, la liste des **habitants** ou la fiche de l'un d'eux, les dernières lignes du **journal** (elles s'effacent au bout de deux minutes ; un visage mène à la personne, un ⓘ à la fiche de la découverte) et le champ pour leur parler |
-| Au centre, un instant | Les **grands moments** : savoir acquis, rang franchi, village fondé, malheur. Un clic en dit plus |
+| À gauche | Leurs prières (à côté d'une liste ou d'une fiche, une seule, les autres d'un clic), la liste des **habitants** ou la fiche de l'un d'eux, les dernières lignes du **journal** (elles s'effacent au bout de deux minutes ; un visage mène à la personne, un ⓘ à la fiche de la découverte) et le champ pour leur parler |
+| Au centre, un instant | Les **grands moments** : savoir acquis, rang franchi, village fondé, malheur. Une naissance, une arrivée, une union, un deuil montrent le visage de qui les vit. Un clic en dit plus, ou mène à la personne |
 
 | Touche | Effet |
 | --- | --- |
@@ -227,7 +227,10 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
 | `Échap` | Referme ce qui est ouvert, puis ouvre le menu |
 
 Toutes les fenêtres se quittent de la même façon (`src/ui/dialog.ts`) : la croix en haut à droite,
-toujours à portée même quand on a fait défiler, `Échap`, ou un clic à côté.
+toujours à portée même quand on a fait défiler, `Échap`, ou un clic à côté. Avant ce qui ne se défait
+pas (quitter ce peuple pour un autre, supprimer une partie, tout oublier), une question se pose dans le
+jeu lui-même (`sure()`), jamais dans une boîte du navigateur. Quand quelque chose serait perdu, c'est la
+réponse prudente que la touche `Entrée` donne.
 
 Sur un téléphone ou une fenêtre étroite (760 px et moins), le quai devient une barre d'onglets et ce
 qui se transmet une feuille que l'onglet « Enseigner » lève et range. La liste et la fiche y sont aussi
@@ -289,8 +292,9 @@ Ce qui s'est passé pendant qu'on regardait ailleurs, sur une page (`src/sim/gaz
   hauteur quand aucun côté n'est dégagé.
 - **Bulles** (`src/render/bubbles.ts`) : elles se rangent l'une au-dessus de l'autre au lieu de se
   recouvrir ; dans une foule, celles qu'on ne pourrait pas lire attendent leur tour. La personne que
-  l'on suit passe toujours la première. Au bord de l'image, une bulle se décale pour rester entière, sa
-  pointe toujours sur qui parle, et rien ne s'écrit derrière la barre du haut.
+  l'on suit passe toujours la première. Au bord de l'image ou à côté d'un panneau, une bulle se
+  décale pour rester entière, sa pointe toujours sur qui parle ; celle qui serait tout de même coupée ne
+  se montre pas, et rien ne s'écrit derrière la barre du haut.
 
 ![Flâner dans le village](flaner.webp)
 
@@ -390,14 +394,22 @@ ce qu'il fait vraiment, une **famille**, des **liens** avec les autres et une **
 pour lui. Le LLM reçoit ce portrait quand il parle pour lui. Un clic sur un colon le câline et ouvre sa
 fiche :
 
-- **ce qu'il fait** à l'instant, et avec qui ;
-- **ceux qui comptent** : sa famille, ses amitiés, ses brouilles, un cœur qui bat, avec la dernière chose
-  qui s'est passée entre eux ; toucher un visage ouvre la fiche de cette personne ;
-- **ses poches** : ce qu'on lui a offert, et de qui cela vient ;
-- **son histoire** : ses grands jours, de sa naissance ou de son arrivée jusqu'à aujourd'hui, puis ses
-  derniers jours. Un grand jour n'est jamais oublié pour faire place à un petit.
+- **ce qu'il fait** à l'instant, et avec qui, toujours en tête de fiche ;
+- **Les siens** : sa famille (qui partage sa vie, ses parents, ses frères et sœurs, ses enfants, y compris
+  ceux qui ne sont plus, en gris), puis ses amitiés, ses brouilles, un cœur qui bat, avec la dernière
+  chose qui s'est passée entre eux ;
+- **Sa vie** : ses derniers jours, un dessin par moment, puis ses grands jours sur un fil, de sa naissance
+  ou de son arrivée jusqu'à aujourd'hui. Un grand jour n'est jamais oublié pour faire place à un petit ;
+- **Son caractère** : son tempérament, son rêve, son métier, et ses poches, avec ce qu'on lui a offert et
+  de qui cela vient.
 
-![La fiche d'un colon](colon.webp)
+Un visage ou un nom souligné ouvre la fiche de cette personne, sur le même côté : on passe d'une vie à
+l'autre sans quitter le village des yeux (`src/ui/person.ts` ; `src/ui/diary.ts` choisit les dessins et
+réunit les moments qui vont ensemble).
+
+![Les trois côtés d'une fiche](fiche.webp)
+
+![La fiche d'un colon, dans le village](colon.webp)
 
 On grandit pendant six jours (36 minutes, un peu moins avec de bons maîtres), les cheveux blanchissent à
 36 jours (3 h 36), et nul ne rejoint les ancêtres avant 60 jours (6 h).
@@ -557,9 +569,8 @@ vraiment décider, et note tout (`src/sim/run.ts`).
   réponses illisibles et ses choix refusés, le plus haut rang atteint, et **chaque aide du
   créateur** (leçons, cadeaux, mannes, idées soufflées). Quand le peuple s'éteint, la fiche rejoint
   la « Mémoire des mondes » (200 peuples au plus).
-- **Les esprits comparés.** La « Mémoire des mondes » montre le peuple en cours, puis un tableau par
-  modèle : peuples menés, jours vécus (médiane et record), âmes, rang, aides moyennes, part de
-  choix valides. Un peuple compte pour le modèle qui l'a mené le plus longtemps. Un peuple très aidé
+- **Les esprits comparés.** Au bas de la « Mémoire des mondes », une barre par modèle, à la même échelle :
+  jours vécus (médiane et record), puis peuples menés, âmes, rang, aides moyennes, part de choix valides. Un peuple compte pour le modèle qui l'a mené le plus longtemps. Un peuple très aidé
   en dit moins sur son esprit : pour une mesure propre, n'aide pas.
 
 ### Le banc d'essai
@@ -686,6 +697,12 @@ Le monde n'est plus seulement doux : un peuple peut **s'effondrer et s'éteindre
 
 Le jeu apprend d'une partie à l'autre (`src/save/lore.ts`, menu « Mémoire des mondes »).
 
+![La mémoire des mondes](memoire.webp)
+
+C'est un album (`src/ui/lore.ts`) : le peuple d'aujourd'hui et ce qui lui reste à vivre pour battre le
+record, une page par peuple disparu (son plus haut rang, ses jours, ce qui l'a emporté, ses derniers mots,
+sa leçon), puis ce qui tue le plus souvent, avec les leçons de chaque cause.
+
 - Chaque première mort d'une cause, chaque effondrement et chaque fin laissent une **leçon** tirée
   des faits : le jour, la saison, les réserves, et ce que le peuple ne savait pas et qui l'aurait
   protégé. Quand un peuple s'éteint, son LLM écrit en plus ses derniers mots et sa propre leçon.
@@ -807,7 +824,7 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
-| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
+| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`) et son carnet (`diary.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), mémoire des mondes (`lore.ts`), fenêtres et questions (`dialog.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
 | `scripts/rem.ts` | Convertit les pixels des feuilles de style en `rem`, pour que toute l'interface change de taille d'un coup. |
 

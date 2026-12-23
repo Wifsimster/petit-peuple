@@ -145,7 +145,7 @@ dialog button.primary:disabled, #atlas button:disabled {
 
 /* The card of the selected settler: between the prayers and the journal, in whatever height they leave. Who it is about stays at the top; the rest scrolls. */
 #person {
-  position: relative; margin-top: auto; flex: 0 5 auto; min-height: 160px; width: min(312px, 100%); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto;
+  position: relative; margin-top: auto; flex: 0 5 auto; min-height: 280px; width: min(330px, 100%); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto;
   font-size: 0.86rem; animation: pop 0.2s ease-out;
 }
 #person-head { flex: none; padding: 0 12px; }
@@ -241,6 +241,15 @@ dialog :is(input[type='text'], input:not([type])) { border: 1.5px solid var(--ed
 .mind-info dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 dialog button.big { font-size: 1.05rem; padding: 10px 24px 11px; }
 .dialog-actions { display: flex; gap: 9px; margin-top: 18px; align-items: center; }
+/* A question before doing: a picture, one sentence, two answers of the same size. */
+dialog.ask { width: min(400px, 92vw); padding: 22px 24px 22px; text-align: center; }
+.ask-art { display: grid; place-items: center; width: 84px; height: 84px; margin: 0 auto 10px; border-radius: 50%; font-size: 2.6rem; background: radial-gradient(circle at 50% 30%, #f3f8e4, #cfe3b2); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.7), 0 0 0 1.5px var(--edge); }
+.ask-art .ico { width: 58px; height: 58px; }
+.ask.grave .ask-art { background: radial-gradient(circle at 50% 30%, #fff4ee, #f4c6b5); }
+.ask h1 { font-size: 1.36rem; text-wrap: balance; overflow-wrap: anywhere; }
+.ask p { margin: 7px 0 0; color: var(--ink-soft); font-size: 0.95rem; line-height: 1.45; text-wrap: pretty; }
+.ask .dialog-actions button { flex: 1 1 0; padding: 10px 12px 11px; font-size: 0.98rem; }
+dialog button.primary.grave { color: #fff; background: linear-gradient(180deg, #dd6a49, #c04a2a); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), 0 2.5px 0 #8a2f17; }
 dialog button.danger { background: none; box-shadow: none; color: var(--accent-deep); padding-left: 0; }
 
 #shrine { width: min(640px, 94vw); }

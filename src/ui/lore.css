@@ -1,0 +1,76 @@
+/* The album of the peoples that are no more. See lore.ts. */
+#lore { width: min(800px, 94vw); max-height: min(860px, calc(100vh - 28px)); overflow: auto; overscroll-behavior: contain; }
+#lore .sheet-note { margin-bottom: 12px; font-size: 0.92rem; text-wrap: pretty; }
+#lore ul { list-style: none; margin: 0; padding: 0; }
+#lore h2 { margin: 22px 0 9px; font-size: 1.16rem; }
+
+.lore-art { flex: none; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 16px; font-size: 2.1rem; background: radial-gradient(circle at 50% 30%, #f3f8e4, #d5e6bb); box-shadow: inset 0 0 0 1.5px rgb(108 142 66 / 30%); }
+.lore-art .ico { width: 50px; height: 50px; }
+.lore-art.small { width: 38px; height: 38px; border-radius: 11px; font-size: 1.3rem; background: radial-gradient(circle at 50% 30%, #fff4ee, #f6d3c4); box-shadow: inset 0 0 0 1.5px rgb(184 96 74 / 26%); }
+.lore-art.small .ico { width: 29px; height: 29px; }
+
+/* The whole of it in four numbers. */
+#lore .lore-figures { display: flex; flex-wrap: wrap; gap: 4px 26px; margin-bottom: 14px; }
+.lore-figures li { display: flex; align-items: baseline; gap: 7px; font-size: 0.86rem; font-weight: 700; color: var(--ink-soft); }
+.lore-figures b { font-family: var(--display); font-weight: 600; font-size: 1.55rem; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* Those whose story is still being written. */
+.lore-now { display: flex; align-items: center; gap: 16px; padding: 13px 18px 14px 14px; border: 1.5px solid #dfb968; border-radius: 18px; background: radial-gradient(60% 130% at 12% 50%, #fff6d2, rgb(255 246 210 / 0%)), linear-gradient(180deg, #fff0c2, #ffe3a0); }
+.lore-now .lore-art { width: 74px; height: 74px; border-radius: 20px; background: radial-gradient(circle at 50% 30%, #fffdf2, #f8dc8c); box-shadow: inset 0 0 0 1.5px rgb(176 128 40 / 35%); }
+.lore-now .lore-art .ico { width: 60px; height: 60px; }
+.lore-now > div { min-width: 0; }
+.lore-now .tag { background: #fffaf0; color: #7a4d06; }
+.lore-now strong { display: block; margin-top: 4px; font-family: var(--display); font-weight: 600; font-size: 1.24rem; line-height: 1.2; overflow-wrap: anywhere; }
+#lore .lore-now p { margin: 2px 0 0; font-size: 0.92rem; font-weight: 700; }
+#lore .lore-now .note { color: #6d4c12; font-size: 0.86rem; font-weight: 600; }
+
+.lore-album { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; }
+.lore-page { display: flex; flex-direction: column; gap: 8px; padding: 12px 15px 13px 12px; background: var(--card); border: 1.5px solid var(--line); border-radius: 18px; box-shadow: 0 2px 0 rgb(150 112 58 / 16%); }
+.lore-page header { display: flex; align-items: center; gap: 12px; }
+.lore-page header > div { min-width: 0; }
+.lore-page header strong { display: block; font-family: var(--display); font-weight: 600; font-size: 1.1rem; line-height: 1.18; overflow-wrap: anywhere; }
+.lore-page header div span { font-size: 0.84rem; font-weight: 700; color: var(--ink-soft); }
+/* How long they lasted, beside the longest of all. */
+.lore-span { display: flex; align-items: center; gap: 10px; }
+.lore-span .bar { flex: 1; margin: 0; height: 9px; }
+.lore-span b { flex: none; min-width: 58px; font-family: var(--display); font-weight: 600; font-size: 0.92rem; text-align: right; font-variant-numeric: tabular-nums; }
+#lore .lore-page p { margin: 0; font-size: 0.89rem; line-height: 1.42; text-wrap: pretty; }
+.lore-end { font-weight: 700; }
+.lore-page blockquote { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 0.98rem; line-height: 1.45; text-wrap: pretty; }
+.lore-page small, .lore-minds small { color: var(--ink-soft); font-size: 0.78rem; line-height: 1.4; overflow-wrap: anywhere; }
+.lore-page small { margin-top: auto; padding-top: 7px; border-top: 2px dotted var(--line); }
+#lore .lore-more { margin-top: 10px; }
+
+.lore-perils { display: flex; flex-direction: column; gap: 7px; }
+.lore-perils > li { background: var(--card); border: 1.5px solid var(--line); border-radius: 15px; }
+.lore-peril { display: flex; align-items: center; gap: 12px; padding: 6px 14px 6px 7px; list-style: none; border-radius: 14px; }
+.lore-peril::-webkit-details-marker { display: none; }
+summary.lore-peril { cursor: pointer; }
+summary.lore-peril:hover { background: #fffaeb; }
+summary.lore-peril:focus-visible { outline: 3px solid color-mix(in srgb, var(--gold) 72%, transparent); }
+.lore-peril strong { flex: 1; min-width: 0; font-family: var(--display); font-weight: 600; font-size: 1rem; }
+.lore-count { font-size: 0.84rem; font-weight: 700; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.lore-peril::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 3px 0 0; border: solid var(--ink-soft); border-width: 0 2.5px 2.5px 0; rotate: 45deg; transition: rotate 0.18s; }
+details[open] > .lore-peril::after { margin-top: 4px; rotate: 225deg; }
+div.lore-peril::after { visibility: hidden; }
+#lore .lore-perils details ul { margin: 2px 14px 12px 57px; }
+.lore-perils details li { font-size: 0.9rem; line-height: 1.42; text-wrap: pretty; }
+.lore-perils details li + li { margin-top: 9px; padding-top: 9px; border-top: 2px dotted var(--line); }
+.lore-perils details li.own { font-weight: 700; }
+.lore-perils details li small { display: block; margin-top: 1px; color: var(--ink-soft); font-size: 0.78rem; font-weight: 600; }
+
+.lore-minds li + li { margin-top: 13px; }
+.lore-minds strong { font-family: var(--display); font-weight: 600; font-size: 1rem; overflow-wrap: anywhere; }
+.lore-minds .lore-span { margin: 3px 0 2px; }
+#lore .lore-minds + .note { margin-top: 12px; }
+
+.lore-blank { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px 6px; text-align: center; text-wrap: balance; }
+.lore-blank > span { font-size: 3.4rem; line-height: 1.15; }
+
+@media (max-width: 760px) {
+  #lore { width: 96vw; padding-inline: 16px; }
+  #lore .lore-figures { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+  #lore .sheet-head { margin-inline: -16px; padding-inline: 16px 14px; }
+  #lore .lore-perils details ul { margin-left: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .lore-peril::after { transition: none; } }

@@ -1,5 +1,4 @@
-#fallen,
-#lore {
+#fallen {
   max-width: min(660px, 94vw);
 }
 #fallen {
@@ -54,37 +53,6 @@
   font-weight: 700;
   border-color: var(--gold);
   background: #fffaeb;
-}
-/* The minds compared: one row per model, scrolled sideways on a narrow screen. */
-.lore-table {
-  overflow-x: auto;
-  border: 1.5px solid var(--line);
-  border-radius: 13px;
-  background: var(--card);
-}
-.lore-table table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.84rem;
-}
-.lore-table th,
-.lore-table td {
-  padding: 0.4rem 0.6rem;
-  text-align: left;
-  white-space: nowrap;
-}
-.lore-table tbody tr + tr > * {
-  border-top: 1.5px solid var(--paper-2);
-}
-.lore-table thead th {
-  font-size: 0.76rem;
-  color: var(--ink-soft);
-  background: var(--paper-2);
-}
-.lore-table tbody th {
-  font-weight: 800;
-  overflow-wrap: anywhere;
-  white-space: normal;
 }
 @media (prefers-reduced-motion: reduce) {
   #fallen .fallen-candle .ico {

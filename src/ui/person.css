@@ -28,10 +28,54 @@
 #person .things .ico { width: 20px; height: 20px; }
 #person .things em { margin-left: auto; color: var(--ink-soft); font-size: 0.75rem; font-style: normal; font-weight: 700; white-space: nowrap; }
 
-/* The notebook, page after page. */
+/* Three sides, one line high. */
+#person-tabs { flex: none; display: flex; gap: 3px; margin: 0 12px 6px; padding: 3px; border-radius: 12px; background: var(--paper-3); box-shadow: inset 0 1.5px 4px rgb(110 76 32 / 25%); }
+#person-tabs button { flex: 1 1 auto; height: 29px; padding: 0 4px 1px; border: 0; border-radius: 9px; background: none; font-family: var(--display); font-weight: 600; font-size: 0.86rem; white-space: nowrap; color: var(--ink-soft); cursor: pointer; transition: background 0.12s, color 0.12s; }
+#person-tabs button:hover { color: var(--ink); }
+#person-tabs button[aria-selected='true'] { background: linear-gradient(180deg, #fff, #fff6e0); color: var(--ink); box-shadow: 0 1.5px 0 rgb(150 112 58 / 45%), 0 3px 7px rgb(60 40 10 / 16%); }
+
+/* What scrolls under the head, and what goes on below, fades instead of being cut. */
+#person-body::before, #person-body::after { content: ''; position: sticky; z-index: 1; display: block; height: 14px; pointer-events: none; }
+#person-body::before { top: 0; margin-bottom: -14px; background: linear-gradient(180deg, var(--paper), rgba(255, 246, 227, 0)); }
+#person-body::after { bottom: -13px; margin: -14px 0 -13px; background: linear-gradient(0deg, var(--paper), rgba(255, 246, 227, 0)); }
+
+/* The family: who shares their life as large as anyone who counts, then the same blood face beside face. */
+.family { display: flex; flex-wrap: wrap; gap: 7px 14px; }
+.kin-line > span { display: block; margin: 0 0 2px 5px; color: var(--ink-soft); font-size: 0.75rem; font-weight: 700; line-height: 1.25; }
+.kin-line > div { display: flex; flex-wrap: wrap; gap: 4px 1px; }
+.kin { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 53px; padding: 2px 0 1px; border: 0; border-radius: 12px; background: none; font: inherit; color: inherit; }
+button.kin { cursor: pointer; }
+button.kin:hover { background: var(--paper-3); }
+.kin .portrait { width: 40px; height: 40px; border-radius: 12px; overflow: hidden; background: radial-gradient(circle at 50% 24%, #fff6dc, #f4d89c); box-shadow: 0 0 0 1.5px var(--edge); }
+.kin .portrait img { display: block; width: 100%; height: 100%; }
+.kin b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.72rem; font-weight: 700; line-height: 1.25; }
+.kin-mark { position: absolute; top: 28px; right: 3px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 0.68rem; background: #fffaf0; box-shadow: 0 0 0 1.5px var(--edge); }
+.kin-mark .ico { width: 13px; height: 13px; }
+/* No longer there, never forgotten. */
+.kin.gone .portrait { background: #e4dccd; }
+.kin.gone .portrait img { filter: grayscale(0.85) contrast(0.92) opacity(0.78); }
+.kin.gone b { color: var(--ink-soft); }
+
+/* The great days of a life, on a thread one follows down. */
+#person .life { margin: 0; padding: 0; list-style: none; }
+#person .life li, #person .life li:first-child { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 0 0 9px; border-radius: 0; background: none; }
+#person .life li:last-child { padding-bottom: 2px; }
+#person .life li:not(:last-child)::before { content: ''; position: absolute; left: 15px; top: 32px; bottom: 1px; width: 2.5px; border-radius: 2px; background: var(--gold-soft); }
+.life-art { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 1.05rem; background: #fffaf0; box-shadow: 0 0 0 1.5px var(--edge); }
+.life-art .ico { width: 23px; height: 23px; }
+.life-art .ico.sign { width: 15px; height: 15px; color: var(--accent); }
+#person .life p { margin: 0; padding-top: 1px; color: var(--ink); font-size: 0.86rem; font-weight: 700; line-height: 1.32; text-wrap: pretty; }
+.life small { display: block; color: var(--ink-soft); font-size: 0.72rem; font-weight: 700; line-height: 1.2; }
+
+/* The last days, page after page. */
 #person .diary h4 { margin: 9px 3px 3px; font-family: var(--display); font-weight: 600; font-size: 0.83rem; color: var(--ink-soft); }
 #person .diary h4:first-child { margin-top: 0; }
-#person .diary ul { gap: 0; padding-left: 9px; border-left: 2.5px solid var(--gold-soft); }
-#person .diary li, #person .diary li:first-child { background: none; border-radius: 0; padding: 2px 4px; }
-#person .great ul { border-left-color: var(--accent); }
-#person .great li { font-weight: 700; }
+#person .diary ul { gap: 2px; }
+#person .diary li, #person .diary li:first-child { display: flex; align-items: flex-start; gap: 8px; padding: 2px 3px; border-radius: 0; background: none; }
+.diary li > span { flex: none; width: 20px; font-size: 0.92rem; text-align: center; line-height: 1.2; }
+.diary li .ico { width: 20px; height: 20px; }
+#person .diary p { margin: 0; color: var(--ink); font-size: 0.82rem; line-height: 1.38; text-wrap: pretty; }
+
+/* A name in a sentence leads to whoever bears it. */
+.named { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted from-font; text-decoration-color: var(--edge); text-underline-offset: 3px; }
+.named:hover { color: var(--accent-deep); text-decoration-color: currentColor; }

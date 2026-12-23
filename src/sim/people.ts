@@ -1,5 +1,5 @@
 import { parseThings } from './things';
-import type { DreamId, GameState, GatherSource, ResourceKind, Settler, TraitId, WorkKind } from './types';
+import type { Ancestor, DreamId, GameState, GatherSource, ResourceKind, Settler, TraitId, WorkKind } from './types';
 
 /**
  * What makes a settler someone: a character, a craft that grows out of what
@@ -295,6 +295,11 @@ export function partnerOf(state: GameState, s: Settler): Settler | null {
 
 export function childrenOf(state: GameState, s: Settler): Settler[] {
   return state.settlers.filter((c) => c.parents?.includes(s.id));
+}
+
+/** What stays of someone: a name on a stone, their face, and whose child they were. */
+export function stoneOf(state: { time: number }, s: Settler): Ancestor {
+  return { name: s.name, time: state.time, tunic: s.look.tunic, id: s.id, look: { ...s.look }, parents: s.parents, ...(s.elder ? { elder: true } : {}) };
 }
 
 /** Those who share at least one parent with them. */

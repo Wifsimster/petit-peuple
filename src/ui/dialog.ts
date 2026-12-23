@@ -39,6 +39,39 @@ export function headOf(dialog: HTMLDialogElement, { title, note, tools = [], lea
   return head;
 }
 
+export interface Question {
+  emoji: string;
+  title: string;
+  /** What happens, and what does not. */
+  text: string;
+  yes: string;
+  no?: string;
+  /** What is done cannot be undone: the answer that changes nothing is the one under the finger. */
+  grave?: boolean;
+}
+
+/** Asks before doing. Escape, a press beside the card and closing it any other way all mean no. */
+export function sure({ emoji, title, text, yes, no = 'Annuler', grave = false }: Question): Promise<boolean> {
+  return new Promise((answer) => {
+    const dialog = make('dialog', { className: `ask${grave ? ' grave' : ''}` });
+    const name = make('h1', { id: 'ask-title' }, title);
+    const said = make('p', { id: 'ask-text' }, text);
+    const stay = make('button', { type: 'button', autofocus: grave, onclick: () => dialog.close() }, no);
+    const go = make('button', { type: 'button', className: grave ? 'primary grave' : 'primary', autofocus: !grave, onclick: () => dialog.close('yes') }, yes);
+    dialog.setAttribute('role', 'alertdialog');
+    dialog.setAttribute('aria-labelledby', name.id);
+    dialog.setAttribute('aria-describedby', said.id);
+    dialog.append(make('span', { className: 'ask-art', ariaHidden: 'true' }, emoji), name, said, make('div', { className: 'dialog-actions' }, stay, go));
+    leaveBeside(dialog);
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      answer(dialog.returnValue === 'yes');
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 const beside = (dialog: HTMLElement, e: PointerEvent | MouseEvent): boolean => {
   const box = dialog.getBoundingClientRect();
   return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;

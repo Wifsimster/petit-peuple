@@ -4,7 +4,7 @@ import { ink, type Look } from '../render/engine/gl';
 import { HAIR, HATS, pose, SKIN, someone, TUNIC } from '../render/folk';
 import { Studio, type Shelf, type Shot } from '../render/studio';
 import { ADULT_AGE } from '../sim/sim';
-import type { Settler } from '../sim/types';
+import type { Ancestor, Settler } from '../sim/types';
 import { DRAWN, SIGNS } from './drawn';
 
 /**
@@ -37,7 +37,6 @@ export const PHOTOS: Record<string, Photo> = {
   '🍓': { pose: one('carried:food') },
   '🪵': { pose: one('woodpile0', undefined, at(0, 0, 0, 0.5)) },
   '🪨': { pose: one('rock0') },
-  '🏺': { pose: one('trade:artisans') },
   '🧺': { pose: one('tool:basket') },
   '🍯': { pose: one('hives') },
   '🪓': { pose: tilted('tool:axe'), shot: TOOL },
@@ -195,8 +194,14 @@ export function startIcons(): void {
 
 const faces = new Map<string, string | null>();
 
+/** Those who are gone, as they were remembered: at peace. Null for whoever left before faces were kept. */
+export const likenessOf = (a: Ancestor): Likeness | null => (a.id === undefined || !a.look ? null : { id: a.id, look: a.look, age: ADULT_AGE, elder: !!a.elder, craft: null, mood: 60, sick: 0 });
+
+/** What it takes to draw someone. */
+export type Likeness = Pick<Settler, 'id' | 'look' | 'age' | 'elder' | 'craft' | 'mood' | 'sick'>;
+
 /** Address of a settler's portrait, as they look today: older, with the hat of their trade, or under the weather. */
-export function portraitOf(s: Pick<Settler, 'id' | 'look' | 'age' | 'elder' | 'craft' | 'mood' | 'sick'>): string | null {
+export function portraitOf(s: Likeness): string | null {
   const child = s.age < ADULT_AGE;
   // A child is drawn again as they grow, a few times and no more.
   const grown = child ? Math.round((s.age / ADULT_AGE) * 3) / 3 : 1;

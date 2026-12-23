@@ -67,7 +67,12 @@
         <button type="button" id="person-follow" aria-pressed="false" title="Garder cette personne à l’écran, où qu’elle aille">👣 Suivre</button>
         <button type="button" id="person-close" title="Fermer la fiche">✕</button>
         <div id="person-head"></div>
-        <div id="person-body"></div>
+        <div id="person-tabs" role="tablist" aria-label="Sur cette personne">
+          <button type="button" role="tab" data-side="kin" aria-controls="person-body" aria-selected="true">Les siens</button>
+          <button type="button" role="tab" data-side="life" aria-controls="person-body" aria-selected="false">Sa vie</button>
+          <button type="button" role="tab" data-side="self" aria-controls="person-body" aria-selected="false">Son caractère</button>
+        </div>
+        <div id="person-body" role="tabpanel" aria-label="Les siens"></div>
       </aside>
       <section id="talk">
         <div id="journal" role="log" aria-live="polite" aria-label="Journal du village"></div>

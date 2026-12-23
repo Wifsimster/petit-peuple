@@ -1,6 +1,6 @@
 import { dawnDaily } from './daily';
 import { dawnDoom } from './doom';
-import { childrenOf, keeper, milestone, of, parentsOf, partnerOf, remember, siblingsOf } from './people';
+import { childrenOf, keeper, milestone, of, parentsOf, partnerOf, remember, siblingsOf, stoneOf } from './people';
 import { DAY_LENGTH, HAPPENINGS, HAPPENING_KINDS, SEASONS, seasonOf } from './seasons';
 import {
   ADULT_AGE,
@@ -149,7 +149,7 @@ export function passOn(state: GameState, s: Settler, events: GameEvent[]): void 
   const siblings = siblingsOf(state, s);
   const parents = parentsOf(state, s);
   state.settlers.splice(at, 1);
-  state.ancestors.push({ name: s.name, time: state.time, tunic: s.look.tunic });
+  state.ancestors.push(stoneOf(state, s));
   if (state.ancestors.length > MAX_ANCESTORS) state.ancestors.splice(0, state.ancestors.length - MAX_ANCESTORS);
   state.lastPassing = state.time;
   state.mourning = state.time + MOURNING;

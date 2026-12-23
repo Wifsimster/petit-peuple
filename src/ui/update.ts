@@ -1,4 +1,4 @@
-import { headOf, leaveBeside } from './dialog';
+import { headOf, leaveBeside, sure } from './dialog';
 import './update.css';
 
 /**
@@ -171,7 +171,7 @@ export function initUpdate(hooks: UpdateHooks): void {
     leaving = true;
     const from = status.current;
     const saved = await hooks.save();
-    if (!saved && !confirm('La partie n’a pas pu être enregistrée sur le disque. Installer quand même ?')) {
+    if (!saved && !(await sure({ emoji: '⚠️', title: 'La partie n’est pas enregistrée', text: 'Elle n’a pas pu être écrite sur le disque. Si le jeu s’installe maintenant, les dernières minutes peuvent être perdues.', yes: 'Installer quand même', no: 'Attendre', grave: true }))) {
       leaving = false;
       return;
     }

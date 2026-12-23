@@ -1,7 +1,7 @@
 import { SKILLS, type SkillId } from './catalog';
 import { runRecord, type RunRecord } from './run';
 import { chronicle } from './history';
-import { childrenOf, milestone, parentsOf, partnerOf, remember, siblingsOf } from './people';
+import { childrenOf, milestone, parentsOf, partnerOf, remember, siblingsOf, stoneOf } from './people';
 import { DAY_LENGTH, SEASONS, seasonOf } from './seasons';
 import { ADULT_AGE, averageMood, dayNumber, knows, litFire, pushChat, pushLog } from './sim';
 import type { Building, GameEvent, GameState, Prayer, Settler } from './types';
@@ -76,16 +76,16 @@ export interface Doom {
   lore: Toll;
 }
 
-export const CAUSES: Record<DeathCause, { emoji: string; of: string; died: string }> = {
-  hunger: { emoji: '🍂', of: 'de faim', died: 'n’a pas survécu à la faim' },
-  cold: { emoji: '❄️', of: 'de froid', died: 'n’a pas survécu au froid' },
-  sickness: { emoji: '🤒', of: 'de maladie', died: 'n’a pas survécu à la maladie' },
-  storm: { emoji: '🌪️', of: 'dans la tempête', died: 'n’a pas survécu à la tempête' },
-  fire: { emoji: '🔥', of: 'dans l’incendie', died: 'n’a pas survécu à l’incendie' },
-  quake: { emoji: '🌋', of: 'sous les décombres', died: 'n’a pas survécu au tremblement de terre' },
-  war: { emoji: '⚔️', of: 'sous les coups des pillards', died: 'n’a pas survécu à l’attaque' },
-  strife: { emoji: '🗡️', of: 'dans la guerre entre les siens', died: 'n’a pas survécu aux combats entre les siens' },
-  alone: { emoji: '🌫️', of: 'de solitude', died: 'est parti chercher d’autres vivants et n’est jamais revenu' },
+export const CAUSES: Record<DeathCause, { emoji: string; name: string; of: string; died: string }> = {
+  hunger: { emoji: '🍂', name: 'la faim', of: 'de faim', died: 'n’a pas survécu à la faim' },
+  cold: { emoji: '❄️', name: 'le froid', of: 'de froid', died: 'n’a pas survécu au froid' },
+  sickness: { emoji: '🤒', name: 'la maladie', of: 'de maladie', died: 'n’a pas survécu à la maladie' },
+  storm: { emoji: '🌪️', name: 'la tempête', of: 'dans la tempête', died: 'n’a pas survécu à la tempête' },
+  fire: { emoji: '🔥', name: 'l’incendie', of: 'dans l’incendie', died: 'n’a pas survécu à l’incendie' },
+  quake: { emoji: '🌋', name: 'le tremblement de terre', of: 'sous les décombres', died: 'n’a pas survécu au tremblement de terre' },
+  war: { emoji: '⚔️', name: 'les pillards', of: 'sous les coups des pillards', died: 'n’a pas survécu à l’attaque' },
+  strife: { emoji: '🗡️', name: 'la guerre entre les siens', of: 'dans la guerre entre les siens', died: 'n’a pas survécu aux combats entre les siens' },
+  alone: { emoji: '🌫️', name: 'la solitude', of: 'de solitude', died: 'est parti chercher d’autres vivants et n’est jamais revenu' },
 };
 
 /** What would have helped against each way of dying: what a wary people learns first. */
@@ -210,7 +210,7 @@ export function perish(state: GameState, s: Settler, cause: DeathCause, events: 
   const partner = partnerOf(state, s);
   if (partner) family.add(partner);
   state.settlers.splice(at, 1);
-  state.ancestors.push({ name: s.name, time: state.time, tunic: s.look.tunic, cause });
+  state.ancestors.push({ ...stoneOf(state, s), cause });
   if (state.ancestors.length > 24) state.ancestors.splice(0, state.ancestors.length - 24);
   state.doom.toll[cause] = (state.doom.toll[cause] ?? 0) + 1;
   for (const o of state.settlers) {

@@ -32,7 +32,7 @@ export function mainModel(run: RunSheet): string | null {
 }
 
 /** Every help the creator gave, in one number. */
-export function helpCount(run: RunSheet): number {
+export function helpCount(run: Pick<RunSheet, 'help'>): number {
   return run.help.lessons + run.help.gifts + run.help.manna + run.help.ideas;
 }
 

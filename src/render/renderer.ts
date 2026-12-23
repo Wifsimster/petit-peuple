@@ -3,6 +3,7 @@ import { ADULT_AGE, dayPhase } from '../sim/sim';
 import { SEASON_IDS, seasonOf } from '../sim/seasons';
 import type { Building, Colony, GameEvent, GameState, Settler } from '../sim/types';
 import { MODELS } from './assets';
+import type { Sheet } from './bubbles';
 import { Camera, ZOOM_CLOSE, ZOOM_MIN } from './camera';
 import type { GL } from './engine/gl';
 import { clamp, ease, type Vec3 } from './engine/math';
@@ -38,6 +39,8 @@ export class Renderer {
   lift = 0;
   /** Pixels the top bar covers: nothing is said behind it. */
   headroom = 0;
+  /** What the panels cover, in pixels: whoever speaks next to one is read beside it. */
+  sheets: readonly Sheet[] = [];
   /** Times the ground was slid by hand: whoever moves the eye on their own steps aside. */
   slides = 0;
   /** The world map lies over the village: one frame a second is enough for the rim that still shows. */
@@ -404,6 +407,7 @@ export class Renderer {
       }
     }
     overlay.headroom = this.headroom;
+    overlay.sheets = this.sheets;
     overlay.end(dt, this.on(state.camp.x, state.camp.y, 0.5), (x, y, z) => camera.screen(x, y, z));
   }
 }

@@ -7,12 +7,14 @@ import { HAPPENINGS } from '../sim/seasons';
 import { skillLook } from '../sim/trails';
 import { headline, type Gazette } from '../sim/gazette';
 import type { GameEvent, GameState } from '../sim/types';
+import { likenessOf, portraitOf, type Likeness } from './icons';
 import './herald.css';
 
 /**
  * The great moments, said once in the middle of the screen: what they learn or
- * make, a rank climbed, a village founded, and what strikes them. The journal
- * keeps everything; this only makes sure the turning points are not missed.
+ * make, a rank climbed, a village founded, and what strikes them. Whoever it is
+ * about shows their face. The journal keeps everything; this only makes sure the
+ * turning points are not missed.
  */
 
 export interface News {
@@ -22,13 +24,21 @@ export interface News {
   tone: 'find' | 'joy' | 'grief';
   /** When several come at once, the heavier ones are said. */
   weight: number;
-  /** What a click opens: the card of a discovery, by its name, the gazette since a given moment, or the world map. */
-  opens?: { topic: string } | { since: number } | 'map';
+  /** Whom it is about, two at most: their portraits stand in the picture's place, which is pinned to them. */
+  faces?: Likeness[];
+  /** What a click opens: the card of a discovery, by its name, someone's card, the gazette since a given moment, or the world map. */
+  opens?: { topic: string } | { person: number } | { since: number } | 'map';
   /** Milliseconds it stays, when it is not for its tone to say. */
   stay?: number;
 }
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Those of the village who bear these names, for their faces, and the first one's card behind them. */
+function about(state: GameState, ...names: string[]): Pick<News, 'faces' | 'opens'> {
+  const faces = names.flatMap((name) => state.settlers.filter((s) => s.name === name).slice(-1));
+  return faces.length === names.length && faces[0] ? { faces, opens: { person: faces[0].id } } : {};
+}
 
 /** What is worth telling of what just happened. Several deaths at once are told together. */
 export function newsOf(state: GameState, events: readonly GameEvent[]): News[] {
@@ -53,11 +63,11 @@ export function newsOf(state: GameState, events: readonly GameEvent[]): News[] {
             : ['🎒', 'Des pionniers se préparent à le fonder'];
       out.push({ emoji, title: e.name, text: `${said}${made ? ` : ${EFFECT_LABELS[made.effect]}` : ''}.`, tone: 'find', weight: 1, ...(made ? { opens: { topic: e.name } } : {}) });
     } else if (e.type === 'birth') {
-      out.push({ emoji: '👶', title: `${e.name} est né·e`, text: 'Ce soir, on danse autour du feu.', tone: 'joy', weight: 3 });
+      out.push({ emoji: '👶', title: `${e.name} est né·e`, text: 'Ce soir, on danse autour du feu.', tone: 'joy', weight: 3, ...about(state, e.name) });
     } else if (e.type === 'arrival') {
-      out.push({ emoji: '👋', title: `${e.name} arrive par la mer`, text: 'Quelqu’un a vu la fumée de loin, et demande à rester.', tone: 'joy', weight: 3 });
+      out.push({ emoji: '👋', title: `${e.name} arrive par la mer`, text: 'Quelqu’un a vu la fumée de loin, et demande à rester.', tone: 'joy', weight: 3, ...about(state, e.name) });
     } else if (e.type === 'union') {
-      out.push({ emoji: '❤', title: e.names.join(' et '), text: 'Ils ne font plus qu’un foyer.', tone: 'joy', weight: 4 });
+      out.push({ emoji: '❤', title: e.names.join(' et '), text: 'Ils ne font plus qu’un foyer.', tone: 'joy', weight: 4, ...about(state, ...e.names) });
     } else if (e.type === 'rank') {
       const rank = rankDef(e.rank);
       out.push({ emoji: rank.emoji, title: `${capital(rank.a)} !`, text: `${state.people?.name ?? 'Ton village'} compte ${formatPop(population(state))} habitants.`, tone: 'joy', weight: 5 });
@@ -74,7 +84,9 @@ export function newsOf(state: GameState, events: readonly GameEvent[]): News[] {
     }
   }
   const [one] = deaths;
-  if (one && deaths.length === 1) out.push({ emoji: CAUSES[one.cause].emoji, title: one.name, text: `${capital(CAUSES[one.cause].died)}.`, tone: 'grief', weight: 4 });
+  const stone = one && state.ancestors.filter((a) => a.name === one.name).pop();
+  const face = stone && likenessOf(stone);
+  if (one && deaths.length === 1) out.push({ emoji: CAUSES[one.cause].emoji, title: one.name, text: `${capital(CAUSES[one.cause].died)}.`, tone: 'grief', weight: 4, ...(face ? { faces: [face] } : {}) });
   else if (one) out.push({ emoji: '🕯️', title: `${deaths.length} des leurs ne sont plus`, text: deaths.map((d) => d.name).join(', '), tone: 'grief', weight: 4 });
   return out;
 }
@@ -138,12 +150,17 @@ export class Herald {
     if (!news) return;
     this.busy = true;
     this.shown = news;
+    const faces = (news.faces ?? []).flatMap((s) => portraitOf(s) ?? []).map((src) => Object.assign(document.createElement('img'), { src, alt: '' }));
     const art = Object.assign(document.createElement('span'), { className: 'herald-art', textContent: news.emoji });
+    if (faces.length) {
+      art.className = 'herald-faces';
+      art.replaceChildren(...faces, Object.assign(document.createElement('span'), { textContent: news.emoji }));
+    }
     const words = Object.assign(document.createElement('span'), { className: 'herald-words' });
     words.append(Object.assign(document.createElement('strong'), { textContent: news.title }), Object.assign(document.createElement('span'), { textContent: news.text }));
     this.card.replaceChildren(art, words);
     this.card.className = news.tone;
-    this.card.title = news.opens === 'map' ? 'Voir sur la carte du monde' : !news.opens ? 'Fermer' : 'since' in news.opens ? 'Ouvrir la gazette' : 'En savoir plus';
+    this.card.title = news.opens === 'map' ? 'Voir sur la carte du monde' : !news.opens ? 'Fermer' : 'since' in news.opens ? 'Ouvrir la gazette' : 'person' in news.opens ? 'Faire connaissance' : 'En savoir plus';
     this.card.hidden = false;
     this.timer = window.setTimeout(() => this.leave(), news.stay ?? STAY[news.tone]);
   }

@@ -1,4 +1,4 @@
-import { arrange, inside, wrap } from './bubbles';
+import { arrange, inside, room, wrap, type Sheet } from './bubbles';
 import { clamp, ease } from './engine/math';
 
 /**
@@ -48,7 +48,7 @@ export class Overlay {
   private banners: Banner[] = [];
   private said: Array<{ id: number; at: At; text: string | null; alpha: number; first: boolean }> = [];
   /** How well each speaker's bubble shows, 0..1, and how far above them it stands. */
-  private readonly places = new Map<number, { clear: number; lift: number }>();
+  private readonly places = new Map<number, { clear: number; lift: number; side: number }>();
   private readonly wrapped = new Map<number, Wrapped>();
   private t = 0;
   private width = 0;
@@ -58,6 +58,8 @@ export class Overlay {
   ui = 1;
   /** Pixels covered at the top: what would be written there is not. */
   headroom = 0;
+  /** What the panels cover, in pixels of the screen: nothing is said behind them either. */
+  sheets: readonly Sheet[] = [];
 
   constructor(under: HTMLCanvasElement) {
     this.canvas = document.createElement('canvas');
@@ -222,20 +224,27 @@ export class Overlay {
     ctx.font = `600 13.5px ${FONT}`;
     // Whoever is already read keeps their place.
     const place = (id: number): number => places.get(id)?.clear ?? 0;
+    const sheets = this.sheets.map(({ x0, y0, x1, y1 }) => ({ x0: x0 / this.ui, y0: y0 / this.ui, x1: x1 / this.ui, y1: y1 / this.ui }));
     this.said.sort((a, b) => Number(b.first) - Number(a.first) || place(b.id) - place(a.id) || a.id - b.id);
     const papers = this.said.map((s) => {
       const { lines, w } = s.text === null ? { lines: [], w: 46 } : this.linesOf(s.id, s.text);
-      return { ...s, lines, w, h: s.text === null ? 26 : lines.length * 17 + 14, x: inside(s.at.x, w, this.wide), foot: s.at.y - 15, away: s.at.x < -12 || s.at.x > this.wide + 12 || s.at.y > this.high + 30 };
+      const h = s.text === null ? 26 : lines.length * 17 + 14;
+      const foot = s.at.y - 15;
+      const [left, right] = room(s.at.x, foot - h, foot, this.wide, sheets);
+      const x = inside(s.at.x, w, right, left);
+      // What would still be cut is not said: half a sentence is no sentence.
+      return { ...s, lines, w, h, x, foot, away: x - w / 2 < left || x + w / 2 > right || s.at.y > this.high + 30 };
     });
     const lifts = arrange(papers, this.headroom / this.ui);
     const showing: Array<() => void> = [];
     papers.forEach((p, k) => {
       const lift = lifts[k]!;
-      const spot = places.get(p.id) ?? { clear: 0, lift: 0 };
+      const spot = places.get(p.id) ?? { clear: 0, lift: 0, side: 0 };
       places.set(p.id, spot);
       spot.clear = clamp(spot.clear + (lift === null ? -dt : dt) * 7, 0, 1);
       if (lift !== null) spot.lift = spot.clear < 0.2 ? lift : spot.lift + (lift - spot.lift) * ease(9, dt);
-      if (spot.clear > 0) showing.push(() => this.paper(p, p.alpha * spot.clear, spot.lift));
+      if (lift !== null) spot.side = spot.clear < 0.2 ? p.x - p.at.x : spot.side + (p.x - p.at.x - spot.side) * ease(9, dt);
+      if (spot.clear > 0) showing.push(() => this.paper(p, p.alpha * spot.clear, spot.lift, spot.side));
     });
     // Whoever comes first is drawn last: the tail of a bubble that had to rise passes behind the words of the others.
     for (const show of showing.reverse()) show();
@@ -247,15 +256,14 @@ export class Overlay {
     this.said = [];
   }
 
-  private paper({ at, x, text, lines, w, h }: { at: At; x: number; text: string | null; lines: readonly string[]; w: number; h: number }, alpha: number, lift: number): void {
+  private paper({ at, text, lines, w, h }: { at: At; text: string | null; lines: readonly string[]; w: number; h: number }, alpha: number, lift: number, mid: number): void {
     const { ctx, t } = this;
     ctx.save();
     ctx.globalAlpha = alpha;
     const pop = 0.92 + 0.08 * alpha;
     ctx.translate(at.x, at.y - 8 - lift);
     ctx.scale(pop, pop);
-    // The tail stays on whoever speaks; the paper may stand a little to one side.
-    const mid = x - at.x;
+    // The tail stays on whoever speaks; the paper may stand a little to one side, its middle at `mid`.
     ctx.shadowColor = 'rgba(52, 34, 20, 0.3)';
     ctx.shadowBlur = 12;
     ctx.shadowOffsetY = 3;

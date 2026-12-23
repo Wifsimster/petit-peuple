@@ -4,8 +4,16 @@ export interface Bubble {
   foot: number;
   w: number;
   h: number;
-  /** Whoever speaks is off the picture: nothing is shown, and no room taken. */
+  /** Whoever speaks is off the picture, behind a panel, or so close to either that their words would be cut: nothing is shown, and no room taken. */
   away?: boolean;
+}
+
+/** A part of the picture that a panel covers, in pixels. */
+export interface Sheet {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
 
 /** Pixels a bubble may rise above whoever speaks: beyond, one no longer knows who it was. */
@@ -44,15 +52,27 @@ export function wrap(text: string, most: number, measure: (line: string) => numb
   return lines;
 }
 
+/** What is left to be read, across, between `y0` and `y1`, around someone at `x`: up to the edges of the picture, or to the panels on either side of them. */
+export function room(x: number, y0: number, y1: number, wide: number, sheets: readonly Sheet[]): [number, number] {
+  let left = 0;
+  let right = wide;
+  for (const s of sheets) {
+    if (s.y0 >= y1 || s.y1 <= y0) continue;
+    if (x < (s.x0 + s.x1) / 2) right = Math.min(right, s.x0);
+    else left = Math.max(left, s.x1);
+  }
+  return [left, right];
+}
+
 /**
- * The middle of a bubble `w` wide over someone at `x`, on a picture `wide`
- * across: over them, but pushed back inside where the edge would cut it, as far
- * as its tail can still come from under it.
+ * The middle of a bubble `w` wide over someone at `x`, on a picture that goes
+ * from `left` to `right`: over them, but pushed back inside where the edge
+ * would cut it, as far as its tail can still come from under it.
  */
-export function inside(x: number, w: number, wide: number): number {
-  const least = w / 2 + 8;
-  const most = wide - least;
-  const wish = most < least ? wide / 2 : Math.min(most, Math.max(least, x));
+export function inside(x: number, w: number, right: number, left = 0): number {
+  const least = left + w / 2 + 8;
+  const most = right - w / 2 - 8;
+  const wish = most < least ? (left + right) / 2 : Math.min(most, Math.max(least, x));
   const reach = Math.max(0, w / 2 - 20);
   return Math.min(x + reach, Math.max(x - reach, wish));
 }

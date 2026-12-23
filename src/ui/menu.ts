@@ -118,6 +118,7 @@ export function initMenu(image: Picture): void {
   // The mind in use, as a chip under the buttons: a click opens its settings.
   const chip = document.getElementById('menu-mind');
   chip?.addEventListener('click', () => show('settings', 'mind'));
+  document.getElementById('home-need')?.addEventListener('click', (e) => (e.target as Element).closest('[data-mind]') && show('settings', 'mind'));
   const paint = (): void => {
     if (!chip || !dialog.open) return;
     const picked = document.querySelector<HTMLInputElement>('#home-providers input:checked');

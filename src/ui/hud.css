@@ -182,7 +182,17 @@ button.seeking:hover { background: rgba(255, 255, 255, 0.75); }
 .prayer p { margin: 0; font-size: 0.92rem; font-weight: 700; line-height: 1.32; text-wrap: pretty; }
 .prayer em { display: block; margin-top: 2px; color: #74563f; font-size: 0.83rem; font-weight: 600; font-style: normal; }
 @keyframes pop { from { transform: scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
-#more-prayers { display: none; }
+/* The next ones peep out from under the first, where there is room for one only: on a phone, and beside a card being read. */
+#more-prayers {
+  align-self: center; display: none; margin-top: -2px; padding: 5px 16px 6px; border: 1.5px solid #d99a7e; border-top: 0; border-radius: 0 0 14px 14px; background: #ffe2d2; box-shadow: var(--lift); cursor: pointer; font: inherit; font-size: 0.82rem; font-weight: 700; color: #74563f;
+}
+#left:has(:is(#folk, #person):not([hidden])) #prayers {
+  flex-shrink: 0;
+  &:has(#more-prayers) { pointer-events: auto; gap: 0; cursor: pointer; }
+  &.all:has(#more-prayers) { flex-shrink: 1; gap: 7px; }
+  &:not(.all) .prayer ~ .prayer { display: none; }
+  &:not(.all) #more-prayers { display: block; }
+}
 #talk { flex: 0 0 auto; width: 100%; display: flex; flex-direction: column; gap: 7px; pointer-events: none; }
 #person[hidden] + #talk { margin-top: auto; }
 
@@ -275,11 +285,7 @@ body.bare::after {
   #prayers:has(#more-prayers) { pointer-events: auto; gap: 0; cursor: pointer; }
   #prayers.all:has(#more-prayers) { gap: 7px; }
   #prayers:not(.all) .prayer ~ .prayer { display: none; }
-  /* The next ones peep out from under the first. */
-  #more-prayers {
-    align-self: center; display: block; margin-top: -2px; padding: 5px 16px 6px; border: 1.5px solid #d99a7e; border-top: 0; border-radius: 0 0 14px 14px; background: #ffe2d2; box-shadow: var(--lift); cursor: pointer; font: inherit; font-size: 0.82rem; font-weight: 700; color: #74563f;
-  }
-  #prayers.all #more-prayers { display: none; }
+  #prayers:not(.all) #more-prayers { display: block; }
   body:has(#talk.open) #prayers { visibility: hidden; }
 }
 

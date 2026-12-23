@@ -1,11 +1,13 @@
 /* Everyone who lives here: see roster.ts. The sheet stands where someone's card does, and gives way to it. */
 #folk {
-  position: relative; margin-top: auto; flex: 0 5 auto; min-height: 120px; width: min(330px, 100%); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; animation: pop 0.2s ease-out;
+  position: relative; margin-top: auto; flex: 0 5 auto; min-height: 240px; width: min(330px, 100%); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; animation: pop 0.2s ease-out;
   background: url('/paper.png'), linear-gradient(180deg, #fffaf0, var(--paper) 120px); border: 1.5px solid var(--edge); border-radius: 18px; box-shadow: var(--rim), var(--lift-high);
 }
 #folk[hidden] { display: none; }
 #folk:not([hidden]) ~ #person[hidden] + #talk { margin-top: 0; }
 #left:has(:is(#folk, #person):not([hidden])) #talk:not(.open) #journal > :nth-last-child(n + 3) { display: none; }
+/* Beside a card the last lines keep to their beginning: the journal has the rest. */
+#left:has(:is(#folk, #person):not([hidden])) #talk:not(.open) #journal :is(.marker:not(.faced) .marker-content, .entry-faces + span, .bubble-content) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #folk > header { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 11px 9px 15px; border-bottom: 1.5px solid var(--line); }
 #folk > header > div { flex: 1; min-width: 0; }
 #folk h2 { margin: 0; font-size: 1.14rem; line-height: 1.15; }
@@ -45,11 +47,22 @@
 #person-follow { position: absolute; top: 9px; right: 45px; z-index: 1; height: 28px; background: rgba(255, 252, 243, 0.9); box-shadow: 0 2px 4px rgba(60, 38, 14, 0.2); }
 #person-follow[aria-pressed='true'] { background: linear-gradient(180deg, #fbc95c, #eca62c); border-color: var(--gold-deep); color: var(--on-gold); }
 
+/* In a low window the card is what one reads: the journal waits, a prayer keeps to its first words. */
+@media (max-height: 760px) and (min-width: 761px) {
+  #left:has(:is(#folk, #person):not([hidden])) #talk:not(.open) #journal, #left:has(:is(#folk, #person):not([hidden])) #prayers:not(.all) em { display: none; }
+  #person header { padding-top: 9px; margin-bottom: 6px; background-size: 100% 41px; }
+  #person header .portrait { width: 68px; height: 68px; border-radius: 18px; }
+  #person header .who { padding-top: 34px; }
+  #person header strong { font-size: 1.24rem; }
+  #person .now { margin-bottom: 3px; }
+  #person .feels { margin-bottom: 4px; }
+}
+
 @media (max-width: 760px) {
   /* Both are sheets at the bottom, one hand away; the card leaves room above for whom it is about. */
   :is(#folk, #person) { position: fixed; z-index: 1; left: 8px; right: 8px; top: auto; bottom: calc(70px + env(safe-area-inset-bottom)); width: auto; margin: 0; }
   #folk { max-height: min(56vh, 480px); }
-  #person { max-height: min(48vh, 430px); }
+  #person { max-height: min(54vh, 460px); }
   body:has(:is(#folk, #person):not([hidden])) #talk { visibility: hidden; }
   body.sheet :is(#folk, #person), body:has(#person:not([hidden])) #prayers { visibility: hidden; }
   .soul { min-height: 52px; }
