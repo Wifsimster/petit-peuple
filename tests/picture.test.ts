@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MODELS } from '../src/render/assets';
 import { Camera, ZOOM_MAX, ZOOM_MIN } from '../src/render/camera';
-import { framing, inFrame } from '../src/render/engine/math';
+import { approach, framing, inFrame } from '../src/render/engine/math';
 import { sketch } from '../src/render/engine/mesh';
 import { MARGIN, paintWays, shapeLand } from '../src/render/land';
 import { guessTier, loadQuality, Pace, saveQuality } from '../src/render/quality';
@@ -274,5 +274,16 @@ describe('quality', () => {
     for (let i = 0; i < 3000; i++) pace.tick(1 / 10);
     expect(pace.squeeze).toBeLessThan(0.7);
     expect(pace.squeeze).toBeGreaterThanOrEqual(0.5);
+  });
+});
+
+describe('a value on its way somewhere', () => {
+  it('stops there: past its goal it would come back at the next picture, and what it moves would shake for ever', () => {
+    let at = 0;
+    for (let i = 0; i < 200; i++) at = approach(at, 1, 0.024);
+    expect(at).toBe(1);
+    expect(approach(at, 1, 0.024)).toBe(1);
+    expect(approach(1, 0, 0.3)).toBeCloseTo(0.7);
+    expect(approach(0.1, 0, 0.3)).toBe(0);
   });
 });

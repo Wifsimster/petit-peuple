@@ -10,7 +10,7 @@ import { lampLight } from './assets/props';
 import { PLACE_LIFE } from './assets/workshops';
 import type { Camera } from './camera';
 import { ink, type Look } from './engine/gl';
-import { clamp, compose, ease, framing, hash, inFrame, lerp, placed, rotX, rotY, rotZ, smoothstep, translation, type Affine, type Framing, type Vec3 } from './engine/math';
+import { approach, clamp, compose, ease, framing, hash, inFrame, lerp, placed, rotX, rotY, rotZ, smoothstep, translation, type Affine, type Framing, type Vec3 } from './engine/math';
 import { mix } from './engine/mesh';
 import type { Rgb, Stage } from './engine/stage';
 import { Folk, TALL } from './folk';
@@ -400,7 +400,7 @@ export class Scene {
       if (gone >= 1 || !this.inSight(b.x, b.z)) continue;
       const edge = b.tile >= 0 && !this.crowded[b.tile];
       const goal = edge ? 1 : 0;
-      b.near = b.near < 0 ? goal : clamp(b.near + (goal > b.near ? dt : -dt) * 1.5, 0, 1);
+      b.near = b.near < 0 ? goal : approach(b.near, goal, dt * 1.5);
       const left = (1 - smoothstep(0, 1, gone)) * (b.spare ? b.near : 1);
       if (left < 0.03) continue;
       stage.puff((edge ? 0 : 2) + b.kind, b.x, b.y, b.z, b.size * (b.spare ? 1 : lerp(1.42, 1, b.near)), b.yaw, b.h, left, 0.78);

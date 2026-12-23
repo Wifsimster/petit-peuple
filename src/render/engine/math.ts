@@ -6,6 +6,8 @@ export type Affine = [number, number, number, number, number, number, number, nu
 export type Vec3 = readonly [number, number, number];
 
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+/** One step towards `to`, and never past it: a value that overshoots comes back the next time, and shakes for ever. */
+export const approach = (from: number, to: number, step: number): number => from + clamp(to - from, -step, step);
 export const lerp = (a: number, b: number, f: number): number => a + (b - a) * f;
 export const smoothstep = (from: number, to: number, v: number): number => {
   const x = clamp((v - from) / (to - from), 0, 1);
