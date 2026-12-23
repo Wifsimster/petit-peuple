@@ -52,7 +52,7 @@ export interface SaveHooks {
 const WORLD_KEY = 'petit-peuple-world';
 const LOAD_KEY = 'petit-peuple-load';
 /** What is mirrored to disk besides the game itself: choices, usage book, sound, and what the game remembers from one world to the next. */
-const SETTINGS = ['petit-peuple-mind', 'petit-peuple-usage', 'petit-peuple-voice', 'petit-peuple-sound', 'petit-peuple-lore', 'petit-peuple-graphics', WORLD_KEY];
+const SETTINGS = ['petit-peuple-mind', 'petit-peuple-usage', 'petit-peuple-voice', 'petit-peuple-sound', 'petit-peuple-lore', 'petit-peuple-graphics', 'petit-peuple-size', 'petit-peuple-panel', 'petit-peuple-talk', WORLD_KEY];
 const CURRENT_EVERY = 5_000;
 const AUTO_EVERY = 5 * 60_000;
 export const AUTO_SLOTS = 3;
@@ -198,6 +198,10 @@ let lastOk = 0;
 let lastAuto = Date.now();
 let lastSettings = '';
 let failures = 0;
+/** From the moment the player leaves: the village holds still, and nothing more is asked of a server that is closing. */
+let gone = false;
+
+export const hasLeft = (): boolean => gone;
 
 function envelope(id: string, kind: SaveHead['kind'], name?: string): SaveFile {
   const state = hooks!.state();
@@ -230,7 +234,7 @@ async function saveCurrent(last = false): Promise<boolean> {
   }
 }
 
-function mirrorSettings(keepalive = false): void {
+async function mirrorSettings(keepalive = false): Promise<void> {
   if (!disk) return;
   const values: Record<string, string> = {};
   for (const key of SETTINGS) {
@@ -240,7 +244,7 @@ function mirrorSettings(keepalive = false): void {
   const text = JSON.stringify(values);
   if (text === lastSettings) return;
   lastSettings = text;
-  void call('/_settings', json(values, keepalive));
+  await call('/_settings', json(values, keepalive));
 }
 
 /** A new world is a new game: its saves do not replace those of the previous one. */
@@ -252,18 +256,22 @@ export function newWorld(): void {
 export function startSaves(h: SaveHooks): void {
   hooks = h;
   buildUi();
+  // The application's window, closed by its cross (src-tauri/src/main.rs).
+  addEventListener('petit-peuple:quit', () => void quitGame(true));
   if (!disk) return;
   setInterval(() => {
+    if (gone) return;
     void saveCurrent();
-    mirrorSettings();
+    void mirrorSettings();
     if (h.started() && Date.now() - lastAuto >= AUTO_EVERY) {
       lastAuto = Date.now();
       void write(envelope(nextAutoSlot(worldId(), listing.saves), 'auto'));
     }
   }, CURRENT_EVERY);
   const leaving = (): void => {
+    if (gone) return;
     void saveCurrent(true);
-    mirrorSettings(true);
+    void mirrorSettings(true);
   };
   addEventListener('pagehide', leaving);
   document.addEventListener('visibilitychange', () => {
@@ -301,17 +309,48 @@ async function load(id: string): Promise<void> {
 /** Puts everything on disk now, before the game closes for another reason than the player leaving. False when the game could not be written. */
 export async function flushSaves(): Promise<boolean> {
   const ok = !hooks?.started() || !disk || (await saveCurrent(true));
-  mirrorSettings();
+  void mirrorSettings();
   return ok;
 }
 
-async function quitGame(): Promise<void> {
-  const ok = !hooks?.started() || (await saveCurrent(true));
-  mirrorSettings();
-  if (!ok) return toast('La partie n’a pas pu être enregistrée : le jeu reste ouvert.');
+/** A tab outlives the game, the application's window does not: past this, it is a tab, and it says so. */
+const STILL_HERE = 1500;
+
+/** What the player leaves on: their village, still there under a veil, for as long as it takes to write it. */
+function farewell(): { note: HTMLElement; lift: () => void } {
+  const note = el('p', {}, 'La partie s’enregistre…');
+  const veil = el('dialog', { className: 'saves-bye' }, el('h1', {}, 'À bientôt 👋'), note);
+  veil.addEventListener('cancel', (e) => e.preventDefault());
+  document.body.append(veil);
+  veil.showModal();
+  return { note, lift: () => veil.remove() };
+}
+
+/** The veil is on the screen before the game is written: writing a long one holds the page for a moment. */
+const painted = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+
+/** `unseen` when the application's window has been closed: it is hidden already, and only the writing is left. */
+async function quitGame(unseen = false): Promise<void> {
+  if (gone) return;
+  gone = true;
+  const bye = unseen ? null : farewell();
+  if (bye) await painted();
+  // One quits from the menu, where the game no longer runs: its last seconds are written all the same.
+  const ok = !playable() || (disk && (await write(envelope(`${worldId()}-current`, 'current'), true)));
+  await mirrorSettings();
+  if (!ok && bye) {
+    gone = false;
+    bye.lift();
+    return toast('La partie n’a pas pu être enregistrée : le jeu reste ouvert.');
+  }
+  if (bye) bye.note.textContent = 'La partie est enregistrée.';
   await call('/_quit', { method: 'POST' });
-  document.body.innerHTML = '<div class="saves-bye"><h1>À bientôt 👋</h1><p>La partie est enregistrée. Tu peux fermer cet onglet.</p></div>';
-  window.close();
+  if (!bye) return;
+  // Never sooner: in the application, a page that closes itself leaves a blank window behind until the program ends.
+  setTimeout(() => {
+    window.close();
+    bye.note.textContent = 'La partie est enregistrée. Tu peux fermer cet onglet.';
+  }, STILL_HERE);
 }
 
 // ---- the « Parties » panel -------------------------------------------------
