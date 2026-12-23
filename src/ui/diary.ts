@@ -42,7 +42,7 @@ const SIGNS: ReadonlyArray<[RegExp, string | ((text: string) => string | undefin
   [/^(?:A fait|A offert) | lui a offert |^Cadeau du créateur/, objectIn],
   [/ veillé sur sa fièvre$|grande fièvre$/, '🤒'],
   [/^A attrapé un gros rhume$/, '🤧'],
-  [/ancêtres|^S’est recueilli·e| n’a pas survécu | n’est jamais revenu$/, '🕯️'],
+  [/ancêtres|^S’est recueilli·e| n’a pas survécu |(?: n’est jamais revenu| que ses traces)$/, '🕯️'],
   [/anciens du village/, '🧓'],
   [/^A quitté l’enfance$|^A vu grandir/, '🌱'],
   [/^A regardé .+ travailler/, '🔨'],

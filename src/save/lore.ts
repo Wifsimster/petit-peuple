@@ -93,7 +93,8 @@ export function parseLore(raw: string | null): Lore {
 export function absorb(lore: Lore, news: readonly Omen[], now = Date.now()): boolean {
   for (const omen of news) {
     if (omen.kind === 'fall') {
-      const peak = Number(/compté (\d+)/.exec(omen.text)?.[1] ?? 0);
+      // A world noted before its peak was kept apart only says it in its own words.
+      const peak = omen.peak ?? Number(/compté (\d+)/.exec(omen.text)?.[1] ?? 0);
       lore.falls.push({ people: omen.people, days: omen.day, peak, cause: omen.cause, at: now, ...(omen.record ? { record: omen.record } : {}) });
       lore.best = { days: Math.max(lore.best.days, omen.day), peak: Math.max(lore.best.peak, peak) };
     }

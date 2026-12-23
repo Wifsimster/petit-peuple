@@ -24,8 +24,8 @@ layout(std140) uniform Globals {
   vec4 u_grassC;
   vec4 u_sand;    // rgb, paved streets
   vec4 u_earth;   // rgb, square radius
-  vec4 u_shallow;
-  vec4 u_deep;
+  vec4 u_shallow; // rgb, how many of the lamps are out
+  vec4 u_deep;    // rgb, how far the wild has taken the village back
   vec4 u_tune;    // cloud shadows, height of the grass, camp x, camp z
   vec4 u_peek;    // whoever must stay in sight: xyz, how much what hides them gives way
 };
@@ -208,12 +208,19 @@ void main() {
 }
 `;
 
+/** Where a wall was cut short, the years have made its edge ragged. */
+const CRUMBLED = /* glsl */ `
+float crumbled(vec3 P) { return u_deep.w * (texture(u_noise, P.xz * .7 + P.y * .13).r * .5 + texture(u_noise, P.xz * 3.1).b * .12); }
+`;
+
 export const SHADOW_FS = /* glsl */ `
+${GLOBALS}
+${CRUMBLED}
 centroid in vec3 v_pos;
 centroid in vec4 v_mat;
 flat in vec4 v_par;
 void main() {
-  if (v_pos.y > v_par.z) discard;
+  if (v_pos.y > v_par.z - crumbled(v_pos)) discard;
   if (v_par.x < .98 && fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.067, .0058)))) > v_par.x) discard;
 }
 `;
@@ -232,8 +239,9 @@ centroid in vec3 v_own;
 flat in vec4 v_par;
 flat in float v_mist;
 layout(location=0) out vec4 o_col;
+${CRUMBLED}
 void main() {
-  if (v_pos.y > v_par.z) discard;
+  if (v_pos.y > v_par.z - crumbled(v_pos)) discard;
   if (v_par.x < .98 && grain(gl_FragCoord.xy + 5.) > v_par.x) discard;
   bool firm = v_par.w < 0.;
   if (u_peek.w > 0. && !firm) {
@@ -257,20 +265,29 @@ void main() {
   float leaf = clamp(v_mat.x * 8., 0., 1.);
   albedo *= mix(.78 + .36 * n + .08 * fine, 1., leaf * .7);
   float up = N.y + (n - .5) * .9;
+  if (u_deep.w > 0. && !firm) {
+    // Moss on what faces the sky, damp climbing the walls, and colours the sun has eaten.
+    float years = u_deep.w * (1. - leaf) * min(1., v_mat.y);
+    float patches = texture(u_noise, v_pos.xz * .42 + v_pos.y * .21).g;
+    float moss = smoothstep(.36, .62, up * .5 + patches * .62) * years;
+    albedo = mix(albedo, vec3(dot(albedo, vec3(.3, .55, .15))) * vec3(.96, .98, .9), years * .42);
+    albedo = mix(albedo, mix(vec3(.07, .13, .03), vec3(.17, .25, .06), fine * .6 + n * .4), moss * .88);
+  }
   float snow = smoothstep(.28, .62, up) * u_sky.w * v_mat.y * (firm ? -1. - v_par.w : v_par.w);
   albedo = mix(albedo, vec3(.88, .93, 1.), clamp(snow, 0., 1.));
   // Rain leaves everything a little darker.
   albedo *= 1. - u_gnd.w * .22;
   vec3 c = lit(albedo, N, v_pos, v_col.a, leaf * (1. - snow));
   int glow = int(v_mat.z * 3. + .5);
+  float burning = 1. - u_shallow.w;
   if (glow == 1) {
     vec3 V = normalize(u_eye.xyz - v_pos);
-    c += u_sky.rgb * .5 * (.2 + pow(1. - clamp(dot(N, V), 0., 1.), 2.)) * (1. - v_par.y);
-    c = mix(c, vec3(1., .52, .16) * (2.1 + .5 * n), v_par.y);
+    c += u_sky.rgb * .5 * (.2 + pow(1. - clamp(dot(N, V), 0., 1.), 2.)) * (1. - v_par.y * burning);
+    c = mix(c, vec3(1., .52, .16) * (2.1 + .5 * n), v_par.y * burning);
   } else if (glow == 2) {
-    c = v_col.rgb * 4.2;
+    c = mix(c, v_col.rgb * 4.2, burning);
   } else if (glow == 3) {
-    c = mix(c, vec3(1., .56, .2) * 4.5, smoothstep(.15, .6, u_sunCol.w));
+    c = mix(c, vec3(1., .56, .2) * 4.5, smoothstep(.15, .6, u_sunCol.w) * burning);
   }
   // Trees come out of the mist as shapes first.
   if (v_mist > 0.) c = mix(c, cloudy(.35 + N.y * .4, u_sun.y * .62, .95), v_mist);
@@ -329,14 +346,15 @@ void main() {
   float bump = 0.;
 
   // A worn patch around doors and fires.
-  float wear = smoothstep(.35, .75, ways.g + (n1 - .5) * .5) * .75;
+  float wear = smoothstep(.35, .75, ways.g + (n1 - .5) * .5) * .75 * (1. - u_deep.w * .8);
   vec3 earth = u_earth.rgb * (.84 + .26 * n3 + .08 * n2);
   c = mix(c, mix(earth, c, .35), wear * (1. - sandy));
 
   // Streets: trodden earth with a ragged edge, then paving.
   float street = ways.r;
   float paved = u_sand.w;
-  float ragged = street + (n3 - .5) * mix(.34, .1, paved) + (n2 - .5) * .1;
+  // Nobody walks here any more: the meadow closes over it, and only islands of it are left.
+  float ragged = street + (n3 - .5) * mix(.34, .1, paved) + (n2 - .5) * .1 - u_deep.w * (.16 + smoothstep(.3, .7, n1 * .6 + n2 * .4) * .55);
   float way = smoothstep(.44, .56, ragged);
   if (way > 0. || street > .3) {
     vec4 stone = texture(u_cobble, p * .5);

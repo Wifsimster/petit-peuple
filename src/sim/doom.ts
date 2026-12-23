@@ -1,7 +1,8 @@
 import { SKILLS, type SkillId } from './catalog';
+import { population, souls } from './ranks';
 import { runRecord, type RunRecord } from './run';
 import { chronicle } from './history';
-import { childrenOf, milestone, parentsOf, partnerOf, remember, siblingsOf, stoneOf } from './people';
+import { bury, childrenOf, milestone, parentsOf, partnerOf, remember, siblingsOf, stoneOf } from './people';
 import { DAY_LENGTH, SEASONS, seasonOf } from './seasons';
 import { ADULT_AGE, averageMood, dayNumber, knows, litFire, pushChat, pushLog } from './sim';
 import type { Building, GameEvent, GameState, Prayer, Settler } from './types';
@@ -44,6 +45,8 @@ export interface Fall {
 /** Something that went wrong, noted for the worlds to come. */
 export interface Omen {
   kind: 'death' | 'collapse' | 'fall';
+  /** For a fall: the most they ever were. */
+  peak?: number;
   /** For a fall: the record of the people, for comparing the minds that led peoples. */
   record?: RunRecord;
   cause: DeathCause;
@@ -85,7 +88,7 @@ export const CAUSES: Record<DeathCause, { emoji: string; name: string; of: strin
   quake: { emoji: '🌋', name: 'le tremblement de terre', of: 'sous les décombres', died: 'n’a pas survécu au tremblement de terre' },
   war: { emoji: '⚔️', name: 'les pillards', of: 'sous les coups des pillards', died: 'n’a pas survécu à l’attaque' },
   strife: { emoji: '🗡️', name: 'la guerre entre les siens', of: 'dans la guerre entre les siens', died: 'n’a pas survécu aux combats entre les siens' },
-  alone: { emoji: '🌫️', name: 'la solitude', of: 'de solitude', died: 'est parti chercher d’autres vivants et n’est jamais revenu' },
+  alone: { emoji: '🌫️', name: 'la solitude', of: 'de solitude', died: 'a cherché d’autres vivants derrière l’horizon, et n’a laissé que ses traces' },
 };
 
 /** What would have helped against each way of dying: what a wary people learns first. */
@@ -167,8 +170,8 @@ export function backfillDoom(state: GameState): void {
 
 const peopleName = (state: GameState): string => state.people?.name ?? 'Un peuple sans nom';
 
-function note(state: GameState, kind: Omen['kind'], cause: DeathCause, text: string, record?: RunRecord): void {
-  state.doom.news.push({ kind, cause, text, day: dayNumber(state), people: peopleName(state), ...(record ? { record } : {}) });
+function note(state: GameState, kind: Omen['kind'], cause: DeathCause, text: string, end: Pick<Omen, 'peak' | 'record'> = {}): void {
+  state.doom.news.push({ kind, cause, text, day: dayNumber(state), people: peopleName(state), ...end });
   if (state.doom.news.length > MAX_NEWS) state.doom.news.splice(0, state.doom.news.length - MAX_NEWS);
 }
 
@@ -210,8 +213,7 @@ export function perish(state: GameState, s: Settler, cause: DeathCause, events: 
   const partner = partnerOf(state, s);
   if (partner) family.add(partner);
   state.settlers.splice(at, 1);
-  state.ancestors.push({ ...stoneOf(state, s), cause });
-  if (state.ancestors.length > 24) state.ancestors.splice(0, state.ancestors.length - 24);
+  bury(state, { ...stoneOf(state, s), cause });
   state.doom.toll[cause] = (state.doom.toll[cause] ?? 0) + 1;
   for (const o of state.settlers) {
     o.mood = Math.max(0, o.mood - (family.has(o) ? 20 : 8));
@@ -511,10 +513,13 @@ function fall(state: GameState, cause: DeathCause, events: GameEvent[]): void {
   const main = (Object.keys(doom.toll) as DeathCause[]).filter((c) => c !== 'alone').sort((a, b) => (doom.toll[b] ?? 0) - (doom.toll[a] ?? 0))[0] ?? cause;
   doom.fallen = { time: state.time, cause: main, days: dayNumber(state), peak: doom.best, name: peopleName(state) };
   doom.calamity = null;
-  const text = `🕯️ Il n’y a plus personne. ${peopleName(state)} a vécu ${doom.fallen.days} jours, a compté jusqu’à ${doom.best} âmes, et s’est éteint.`;
+  // Nobody is left to feed a fire, in the village or in the town around it.
+  state.crowd = 0;
+  for (const b of state.buildings) if (b.kind === 'campfire') b.fuel = 0;
+  const text = `🕯️ Il n’y a plus personne. ${peopleName(state)} a vécu ${doom.fallen.days} jours, a compté jusqu’à ${souls(doom.best)}, et s’est éteint.`;
   pushLog(state, 'story', text);
   pushChat(state, 'system', text);
-  note(state, 'fall', main, `Ce peuple s’est éteint au jour ${doom.fallen.days}, après avoir compté ${doom.best} âmes. La plupart sont morts ${CAUSES[main].of}. ${lessonOf(state, main)}`, runRecord(state));
+  note(state, 'fall', main, `Ce peuple s’est éteint au jour ${doom.fallen.days}, après avoir compté ${souls(doom.best)}. La plupart sont morts ${CAUSES[main].of}. ${lessonOf(state, main)}`, { peak: doom.best, record: runRecord(state) });
   events.push({ type: 'fallen' });
 }
 
@@ -545,7 +550,8 @@ export function tickDoom(state: GameState, events: GameEvent[]): void {
     if (s.health <= 0) perish(state, s, hunger >= cold && hunger >= fever ? 'hunger' : cold >= fever ? 'cold' : 'sickness', events);
   }
   const pop = state.settlers.length;
-  doom.best = Math.max(doom.best, pop);
+  // Those who are not on screen count as well: a city was never forty people.
+  doom.best = Math.max(doom.best, population(state));
   doom.peak = Math.max(doom.peak, pop);
   if (pop === 0) return fall(state, 'hunger', events);
   if (pop === 1 && !spared) {

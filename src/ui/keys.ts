@@ -31,7 +31,8 @@ export function initShortcuts(run: Readonly<Record<string, () => void>>): void {
       if (up.dataset.key === key) up.close();
       return;
     }
-    if (!Object.hasOwn(run, key) || document.getElementById('tour')) return;
+    // Among ruins there is no one left to act upon.
+    if (!Object.hasOwn(run, key) || document.getElementById('tour') || document.body.classList.contains('ruins')) return;
     e.preventDefault();
     run[key]!();
   });

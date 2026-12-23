@@ -209,6 +209,9 @@ export function formatPop(value: number): string {
   return `${Math.floor(n / 1_000_000)} M`;
 }
 
+/** « 19 âmes », « 12,4 k âmes », « 17,1 M d’âmes ». */
+export const souls = (value: number): string => `${formatPop(value)} ${value >= 1_000_000 ? 'd’âmes' : value > 1 ? 'âmes' : 'âme'}`;
+
 const built = (state: GameState, shape: MonumentShape): boolean => state.buildings.some((b) => b.monument?.shape === shape && b.progress >= 1);
 
 export function needMet(state: GameState, need: Need): boolean {

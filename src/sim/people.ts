@@ -302,6 +302,15 @@ export function stoneOf(state: { time: number }, s: Settler): Ancestor {
   return { name: s.name, time: state.time, tunic: s.look.tunic, id: s.id, look: { ...s.look }, parents: s.parents, ...(s.elder ? { elder: true } : {}) };
 }
 
+/** Names and faces kept of those who are gone. */
+export const MAX_ANCESTORS = 60;
+
+/** Lays a stone among the others; past a certain number, the oldest names wear away. */
+export function bury(state: GameState, stone: Ancestor): void {
+  state.ancestors.push(stone);
+  if (state.ancestors.length > MAX_ANCESTORS) state.ancestors.splice(0, state.ancestors.length - MAX_ANCESTORS);
+}
+
 /** Those who share at least one parent with them. */
 export function siblingsOf(state: GameState, s: Settler): Settler[] {
   const parents = s.parents;

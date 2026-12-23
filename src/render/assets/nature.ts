@@ -279,6 +279,13 @@ export const mushrooms = (): MeshData => {
   return b.build(0.4);
 };
 
+/** What climbs a wall nobody tends: a thicket at its foot, and an arm that goes up looking for the roof. */
+export const ivy = (): MeshData => {
+  const b = new Builder(83);
+  crown(b, [[0, 0.1, 0.03, 0.2, 0.75], [-0.23, 0.09, 0, 0.16, 0.7], [0.22, 0.12, 0.01, 0.17, 0.75], [0.09, 0.34, -0.03, 0.15, 1.1], [-0.06, 0.55, -0.06, 0.12, 1.15], [0.03, 0.75, -0.08, 0.09, 1.1], [-0.17, 0.3, -0.03, 0.1, 1]], 360, 0.078, 0.035);
+  return b.build(0.4);
+};
+
 export const fern = (): MeshData => {
   const b = new Builder(132);
   b.use('#ffffff', { tint: 1, vary: 0.1, snow: 0.8 });

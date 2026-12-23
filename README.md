@@ -69,6 +69,12 @@ Le premier jour, ils ne connaissent que leur clairière. Le reste s'ouvre à mes
 
 ![Les nuages s'écartent devant quelqu'un qui s'avance dans l'inconnu](docs/brouillard.webp)
 
+## Et s'ils disparaissent ?
+
+Un peuple peut s'éteindre. Sa dernière page raconte sa vie, ses visages et son conseil au suivant ; ses ruines, elles, se visitent.
+
+![Le même village, au jour 124 puis trente ans après le dernier feu](docs/ruines.webp)
+
 ## À l'écran
 
 | | |

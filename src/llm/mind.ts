@@ -8,7 +8,7 @@ import { CAUSES } from '../sim/doom';
 import { CRAFTS, DREAMS, TRAITS, childrenOf, parentsOf, partnerOf, siblingsOf } from '../sim/people';
 import { HISTORY_AGES, MONUMENTS, MONUMENT_SHAPES, SPECIALITIES, SPECIALITY_IDS, annalDate, colonyReady, harbour, monuments } from '../sim/history';
 import { DAY_LENGTH, HAPPENINGS, SEASONS, seasonOf, yearNumber } from '../sim/seasons';
-import { RANKS, formatPop, missingNeeds, needLabel, population, rankDef, LAST_RANK } from '../sim/ranks';
+import { RANKS, formatPop, missingNeeds, needLabel, population, rankDef, souls, LAST_RANK } from '../sim/ranks';
 import { SITES, SITE_KINDS, homeParty, localDaughter, realmLines, steerInstinct, steerable, worldLine, type PendingPlace } from '../sim/realm';
 import { ADULT_AGE, dayNumber, isNight, knows, nameRank, voiceLevel, type MindChoice, type MindStage, type TrailIdea, type VoiceLevel } from '../sim/sim';
 import { townLine } from '../sim/towns';
@@ -1320,7 +1320,7 @@ export class Mind {
     if (!this.model || this.capped || !fallen) return null;
     const toll = (Object.keys(state.doom.toll) as Array<keyof typeof CAUSES>).map((c) => `${state.doom.toll[c]} ${CAUSES[c].of}`).join(', ');
     const facts = [
-      `Le peuple : ${fallen.name}. Il a vécu ${fallen.days} jours et compté jusqu'à ${fallen.peak} âmes.`,
+      `Le peuple : ${fallen.name}. Il a vécu ${fallen.days} jours et compté jusqu'à ${souls(fallen.peak)}.`,
       `Ses morts : ${toll || 'personne avant la fin'}.`,
       `Ce qu'il savait : ${state.known.length ? state.known.map((id) => skillName(state, id)).join(', ') : 'rien'}.`,
       `Ce qu'il avait inventé seul : ${[...state.inventions, ...state.customs].map((i) => i.name).join(', ') || 'rien'}.`,

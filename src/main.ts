@@ -18,7 +18,8 @@ import { absorb, addReflection, emptyLore, legendOf, lessonsFor, loadLore, saveL
 import { bootSaves, flushSaves, hasLeft, newWorld, startSaves } from './save/saves';
 import { initUpdate } from './ui/update';
 import { Passage } from './ui/passage';
-import { showFallen } from './ui/fallen';
+import { showFallen, showPlaque } from './ui/fallen';
+import { YEARS, longAfter } from './sim/saga';
 import { showLore } from './ui/lore';
 import { catchUp, clearStorage, fastForward, loadFromStorage, saveToStorage } from './sim/save';
 import { skillLook, skillName } from './sim/trails';
@@ -126,7 +127,7 @@ function showAround(): void {
 }
 /** What the home screen offers to continue, or null for a world that has not begun. */
 const resume = (): string | null =>
-  saved || home.time > 0 ? `${home.people ? `${home.people.name} · ` : ''}Jour ${dayNumber(home)} · ${home.settlers.length} habitants` : null;
+  home.doom.fallen ? `${home.doom.fallen.name} · leurs ruines, ${YEARS} ans après` : saved || home.time > 0 ? `${home.people ? `${home.people.name} · ` : ''}Jour ${dayNumber(home)} · ${home.settlers.length} habitants` : null;
 
 function chooseMind(choice: string): void {
   mind.choose(choice);
@@ -170,6 +171,10 @@ function meetThem(): void {
 
 /** A world all new replaces the one on screen. */
 function rebirth(): void {
+  document.body.classList.remove('ruins');
+  showPlaque(null);
+  after = null;
+  renderer.wild = false;
   clearStorage();
   newWorld();
   home = state = freshWorld();
@@ -182,20 +187,71 @@ function rebirth(): void {
   namer.clear();
 }
 
-/** Nobody is left: the card of the end, their own last words when they have a mind, and a way to begin again. */
+/** The hour among the ruins, long after them: days and seasons still go by there. Null while the village lives, or has only just died. */
+let after: number | null = null;
+/** How long one looks at a village whose fires are going out before anything is said of it, in milliseconds. */
+const SILENCE = 5200;
+
+/** Nobody is left. Everything that lay over the village goes, and its fires with it; the page comes once one has seen. */
+function silence(): void {
+  stroll.stop();
+  hud.closePerson();
+  hud.hush();
+  for (const open of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) open.close();
+  document.body.classList.add('ruins');
+  renderer.following = firstMet = null;
+  renderer.centerOn(home.camp.x, home.camp.y, true);
+  renderer.aim({ zoom: innerWidth > 760 ? 1.35 : 1.1, haste: 0.4 });
+  window.setTimeout(() => started && mourn(), SILENCE);
+}
+
+/** Begins again with another people. */
+function begin(): void {
+  rebirth();
+  started = false;
+  openIntro((tour) => {
+    meetThem();
+    if (tour) showAround();
+  });
+}
+
+/** Their village long after them, and the plaque that says whose it was. */
+function wander(): void {
+  const { fallen } = home.doom;
+  if (!fallen || !started) return;
+  const stay = (): void =>
+    showPlaque({
+      name: fallen.name,
+      day: fallen.days,
+      onRead: mourn,
+      onNew: begin,
+      onMenu: () => {
+        showPlaque(null);
+        started = false;
+        hud.showHome(resume());
+      },
+    });
+  if (after !== null) return stay();
+  passage.through({ emoji: '🌿', name: `${YEARS} ans plus tard`, about: 'Personne n’a rallumé le feu.' }, () => {
+    grow();
+    stay();
+  });
+}
+/** The years go by all at once. */
+function grow(): void {
+  if (!home.doom.fallen) return;
+  after = longAfter(home.doom.fallen.time);
+  renderer.wild = true;
+}
+
+/** The last page of a people: who they were, their own last words when they have a mind, and a way to begin again. */
 function mourn(): void {
   const world = home;
   const fallen = world.doom.fallen;
   if (!fallen) return;
-  const lessons = memory().lessons.filter((l) => l.people === fallen.name).map((l) => l.text);
-  const card = showFallen(world, lessons, () => {
-    rebirth();
-    started = false;
-    openIntro((tour) => {
-      meetThem();
-      if (tour) showAround();
-    });
-  });
+  document.body.classList.add('ruins');
+  showPlaque(null);
+  const card = showFallen(world, { lore: memory(), picture: renderer.picture(), onNew: begin, onLeave: wander });
   if (reflected.has(world)) return;
   reflected.add(world);
   void mind.epitaph(world).then((last) => {
@@ -222,7 +278,7 @@ function remember(): void {
   if (fell) {
     settle(home);
     saveToStorage(home);
-    mourn();
+    silence();
   }
 }
 
@@ -250,7 +306,14 @@ const hud = new Hud({
   start: (choice, fresh) => {
     chooseMind(choice);
     if (fresh) rebirth();
-    else if (home.doom.fallen) mourn();
+    else if (home.doom.fallen) {
+      // They have been gone for a long time already.
+      renderer.cinematic = false;
+      renderer.centerOn(home.camp.x, home.camp.y);
+      renderer.aim({ zoom: innerWidth > 760 ? 1.35 : 1.1 });
+      renderer.arrive();
+      mourn();
+    }
     // A world that has not begun yet opens on a short introduction, and a tour for whoever wants one.
     const tour = takeTourWish();
     if (tour || home.time > 0) {
@@ -651,7 +714,7 @@ const hands = new Hands(canvas, renderer, {
     }
     const settler = renderer.settlerAt(state, at.x, at.y);
     const tip = settler ? null : landmarkTip(at.x, at.y);
-    canvas.classList.toggle('pointing', !!settler || tip !== null || renderer.shrineAt(state, at.x, at.y));
+    canvas.classList.toggle('pointing', !!settler || tip !== null || (!state.doom.fallen && renderer.shrineAt(state, at.x, at.y)));
     // Under a finger there is no hovering: a tap shows the card, and it stays until the next one.
     if (!at.touch) hud.showTip(tip, at.x, at.y);
   },
@@ -667,7 +730,7 @@ const hands = new Hands(canvas, renderer, {
       pet(state, settler.id, events);
       if (hud.person !== settler.id) sound.ui('open');
       hud.showPerson(settler.id);
-    } else if (renderer.shrineAt(state, x, y)) hud.openShrine();
+    } else if (!state.doom.fallen && renderer.shrineAt(state, x, y)) hud.openShrine();
     else {
       hud.closePerson();
       // A building of their own, or the daughter village: its name and its story. Pressed twice, the village is entered.
@@ -682,7 +745,7 @@ const hands = new Hands(canvas, renderer, {
       }
       // A place of every day opens its page: at once for a pointer, which has read its card already, at the second touch for a finger.
       const place = mark && 'building' in mark && isWorkshop(mark.building.kind) ? mark.building.kind : null;
-      if (place && (canHover.matches || (place === touched && performance.now() - touchedAt < 6000))) {
+      if (place && !state.doom.fallen && (canHover.matches || (place === touched && performance.now() - touchedAt < 6000))) {
         hud.showTip(null);
         hud.openWorks(place);
         return;
@@ -731,7 +794,9 @@ function frame(now: number): void {
   if (acc >= STEP) acc = 0;
   const playing = alive && speed > 0;
   // Before the game begins, the island behind the menu is heard as well as seen.
-  sound.update(state, elapsed, playing || !started, renderer.listen());
+  if (after !== null) after += elapsed * PACE;
+  const shown = after === null ? state : { ...state, time: after };
+  sound.update(shown, elapsed, playing || !started, renderer.listen());
   remember();
   afar.length = 0;
   // The home village has grown up to the hamlet one was visiting: they are one now, and one is in it.
@@ -770,7 +835,7 @@ function frame(now: number): void {
   const dressed = started && !stroll.on && !document.body.classList.contains('bare');
   renderer.headroom = dressed ? hud.headroom : 0;
   renderer.sheets = dressed ? hud.sheets : [];
-  renderer.draw(state, elapsed);
+  renderer.draw(shown, elapsed);
   hudTimer -= elapsed;
   if (hudTimer <= 0) {
     hudTimer = 0.2;
@@ -789,6 +854,8 @@ function frame(now: number): void {
 }
 mind.onChange = () => hud.update(state, mind, speed, awaySince);
 hud.update(state, mind, speed);
+// They were gone when the game was last closed: their island had all the time it needs.
+grow();
 hud.showHome(resume());
 requestAnimationFrame(frame);
 

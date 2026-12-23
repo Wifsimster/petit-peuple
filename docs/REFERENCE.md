@@ -284,7 +284,8 @@ Ce qui s'est passé pendant qu'on regardait ailleurs, sur une page (`src/sim/gaz
   autres se rangent en quatre rubriques, dans l'ordre des jours. « Et n autres nouvelles » déplie le reste.
 - **Où elle mène** : un visage conduit à la personne, une découverte à sa fiche.
 - **Une mémoire plus longue** : le journal garde 240 lignes. Quand il est plein, les petites choses anciennes
-  s'effacent d'abord ; naissances, unions, deuils et découvertes restent.
+  s'effacent d'abord ; naissances, unions, deuils et découvertes restent. La première fois de chaque chose et
+  les grands tournants (âges et rangs) ne s'effacent jamais, aussi longue que soit la partie.
 - Les parties d'avant n'ont pas ces repères : la gazette y cite les lignes du journal telles quelles, et se
   remplit à mesure que la vie continue.
 
@@ -906,7 +907,30 @@ Le monde n'est plus seulement doux : un peuple peut **s'effondrer et s'éteindre
 - Mesure sans LLM, avec un créateur attentif : un peuple bien tenu traverse cent heures de jeu et
   atteint encore le rang de métropole.
 
-![La fin d'un peuple](fin.webp)
+### La dernière page
+
+![La dernière page d'un peuple](fin.webp)
+
+Les feux s'éteignent, le village reste seul cinq secondes, puis sa page s'ouvre (`src/ui/fallen.ts`), sur
+une image du village tel qu'il est. Tout y est lu dans ses livres, rien n'est écrit d'avance
+(`src/sim/saga.ts`) :
+
+- **Leur histoire** : neuf dates au plus, de leur premier matin à la dernière personne. Chacune est choisie
+  pour ce qu'elle dit que les autres ne disent pas encore, et pour le bout de leur vie dont on n'a encore
+  rien raconté. Un jour écrit dans le journal et dans les annales n'est dit qu'une fois, avec leurs mots.
+- **Leurs visages** : les soixante derniers à être partis, avec ce qui les a emportés. Les plus anciens, dont
+  on n'a pas gardé les traits, sont comptés.
+- **Ce qui les a emportés**, cause par cause, avec ce qu'ils n'ont jamais appris et qui les aurait aidés.
+- **Ce qu'ils laissent**, leurs derniers mots, leur conseil au peuple suivant, et leur place parmi ceux d'avant.
+
+### Les ruines
+
+![Le même village, au jour 124 puis trente ans après](ruines.webp)
+
+« Voir les ruines » mène au même endroit, un matin d'été, trente ans plus tard. Les toits se sont ouverts, le
+lierre tient les murs, la mousse et le soleil ont mangé les couleurs, l'herbe a repris les rues et des arbres
+ont poussé dans les maisons. Il ne reste de l'interface qu'une plaque : relire leur histoire, ouvrir le menu
+ou veiller sur un nouveau peuple. La partie se garde comme une autre, et la reprendre rouvre leur page.
 
 ## La mémoire des mondes
 
@@ -1069,7 +1093,7 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), leur démarche (`gait.ts`) et leurs traces (`tracks.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`) ; les nuages de l'inconnu et leur départ (`veil.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : table de mixage (`sound.ts`), instruments (`kit.ts`), temps et bêtes (`air.ts`), gestes et lieux (`foley.ts`), voix (`voices.ts`), nouvelles (`events.ts`), composition (`score.ts`) et musiciens (`band.ts`). Ce que l'image dit à l'oreille : `scape.ts`, rempli par `src/render/noises.ts`. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
-| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`) et son carnet (`diary.ts`), bâtiments et outils (`works.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), mémoire des mondes (`lore.ts`), carte du monde (`atlas.ts`, et ce qu'elle dit dans `places.ts`), passage d'un village à l'autre (`passage.ts`), fenêtres et questions (`dialog.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
+| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`) et son carnet (`diary.ts`), bâtiments et outils (`works.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), mémoire des mondes (`lore.ts`), dernière page d'un peuple et plaque de ses ruines (`fallen.ts`), carte du monde (`atlas.ts`, et ce qu'elle dit dans `places.ts`), passage d'un village à l'autre (`passage.ts`), fenêtres et questions (`dialog.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
 | `scripts/rem.ts` | Convertit les pixels des feuilles de style en `rem`, pour que toute l'interface change de taille d'un coup. |
 

@@ -57,6 +57,21 @@ export const DEEDS: Record<Deed, DeedDef> = {
 /** Worth keeping in the journal long after the day it was written. */
 export const lasting = (e: Pick<LogEntry, 'what'>): boolean => !!e.what && DEEDS[e.what].weight >= 5;
 
+/** The turns of their history, all of them kept: there are only so many. */
+const TURNS: ReadonlySet<Deed> = new Set(['age', 'rank']);
+
+/** What the journal never lets go of, however long they live: the first time of each thing, and the turns of their history. */
+export function founding(log: readonly LogEntry[]): Set<LogEntry> {
+  const seen = new Set<Deed>();
+  return new Set(
+    log.filter((e) => {
+      if (!e.what || !lasting(e) || (seen.has(e.what) && !TURNS.has(e.what))) return false;
+      seen.add(e.what);
+      return true;
+    }),
+  );
+}
+
 /** Worth a word over the village the moment it happens: what is said to the player and by them, the seasons, and what one would tell a friend. Presents and squabbles are for whoever opens the journal. */
 export const newsworthy = (e: Pick<LogEntry, 'what' | 'kind'>): boolean => (e.what ? DEEDS[e.what].weight >= 4 : e.kind !== 'bond' && e.kind !== 'craft');
 

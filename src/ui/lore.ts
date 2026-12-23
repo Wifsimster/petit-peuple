@@ -1,6 +1,6 @@
 import type { FallenPeople, Lesson, Lore } from '../save/lore';
 import { CAUSES, type DeathCause } from '../sim/doom';
-import { RANKS, rankDef } from '../sim/ranks';
+import { RANKS, formatPop, rankDef, souls } from '../sim/ranks';
 import { compareModels, helpCount, runRecord, type RunRecord } from '../sim/run';
 import { dayNumber } from '../sim/sim';
 import type { GameState } from '../sim/types';
@@ -95,6 +95,16 @@ export function perils(lore: Lore): Peril[] {
     .sort((a, b) => b.dead - a.dead || b.lessons.length - a.lessons.length);
 }
 
+const NTH = ['La plus longue', 'La deuxième plus longue', 'La troisième plus longue', 'La quatrième plus longue', 'La cinquième plus longue'];
+
+/** Where a people that has just gone stands, once its page is in the album with the others. */
+export function placeAmong(lore: Lore, days: number): string {
+  const all = lore.falls.length;
+  if (all < 2) return 'Le premier peuple de la Mémoire des mondes.';
+  const before = lore.falls.filter((f) => f.days > days).length;
+  return `${NTH[before] ?? `La ${before + 1}ᵉ plus longue`} vie des ${all} peuples de la Mémoire des mondes.`;
+}
+
 /** Where the people of today stand beside those of before. */
 export function standing(day: number, lore: Lore): string {
   const ahead = lore.falls.reduce<FallenPeople | null>((best, f) => (!best || f.days > best.days ? f : best), null);
@@ -116,7 +126,7 @@ const bar = (share: number): HTMLElement => {
 };
 
 function pageOf(p: Page): HTMLElement {
-  const about = [p.rank, many(p.peak, 'âme')].filter(Boolean).join(' · ');
+  const about = [p.rank, souls(p.peak)].filter(Boolean).join(' · ');
   return el(
     'li',
     { className: 'lore-page' },
@@ -151,9 +161,9 @@ export function showLore(lore: Lore, forget: () => void, alive?: GameState): voi
       [lore.worlds, lore.worlds > 1 ? 'mondes commencés' : 'monde commencé'],
       [pages.length, pages.length > 1 ? 'peuples disparus' : 'peuple disparu'],
       [lore.best.days, lore.best.days > 1 ? 'jours, le plus long' : 'jour, le plus long'],
-      [lore.best.peak, lore.best.peak > 1 ? 'âmes, le plus grand' : 'âme, le plus grand'],
+      [lore.best.peak, lore.best.peak >= 1_000_000 ? 'd’âmes, le plus grand' : lore.best.peak > 1 ? 'âmes, le plus grand' : 'âme, le plus grand'],
     ];
-    dialog.append(el('ul', { className: 'lore-figures' }, ...figures.filter(([n]) => n).map(([n, what]) => el('li', {}, el('b', {}, String(n)), what))));
+    dialog.append(el('ul', { className: 'lore-figures' }, ...figures.filter(([n]) => n).map(([n, what]) => el('li', {}, el('b', {}, formatPop(n)), what))));
   }
   if (alive && !alive.doom.fallen) {
     const r = runRecord(alive);
@@ -168,7 +178,7 @@ export function showLore(lore: Lore, forget: () => void, alive?: GameState): voi
           {},
           el('span', { className: 'tag' }, 'En ce moment'),
           el('strong', {}, alive.people?.name ?? 'Ton peuple'),
-          el('p', {}, `${capital(rankDef(r.rank).name)} · jour ${day} · ${many(alive.doom.best, 'âme')} au plus`),
+          el('p', {}, `${capital(rankDef(r.rank).name)} · jour ${day} · ${souls(alive.doom.best)} au plus`),
           el('p', { className: 'note' }, standing(day, lore)),
         ),
       ),
@@ -212,7 +222,7 @@ export function showLore(lore: Lore, forget: () => void, alive?: GameState): voi
               [
                 many(m.peoples, 'peuple'),
                 m.peoples > 1 ? `record ${many(m.bestDays, 'jour')}` : '',
-                `${many(m.peak, 'âme')} au plus`,
+                `${souls(m.peak)} au plus`,
                 rankDef(m.rank).name,
                 `${many(Math.round(m.help), 'coup de pouce', 'coups de pouce')} par peuple`,
                 `${Math.round(m.reliability * 100)} % de choix valides`,

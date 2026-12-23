@@ -102,6 +102,8 @@ interface Plant extends Place {
   tint?: number;
   /** Only while the leaves are out. */
   green?: boolean;
+  /** Wears the colours of the season: those of the oaks (0) or of the bushes (2). */
+  leaf?: 0 | 2;
 }
 interface Memory {
   lit: number;
@@ -123,6 +125,10 @@ export class Scene {
   hens: Array<{ x: number; z: number }> = [];
   sheep: Array<{ x: number; z: number }> = [];
   hearts: (x: number, y: number, n: number) => void = () => undefined;
+  /** Nobody has lived here for years: the wild takes the village back. */
+  wild = false;
+  /** 1 while someone keeps the fires, 0 once the last one has gone out. */
+  hearth = 1;
 
   private tiles: Tile[] | null = null;
   private key = '';
@@ -202,7 +208,9 @@ export class Scene {
     if (hamlet) worn.push({ x: hamlet.x, y: hamlet.y, r: 1.8 }, ...homes.map((p) => ({ x: p.x, y: p.y, r: 1, k: 0.75 })));
     const ways = paintWays(land, town.streets ? { edges: town.streets.edges, trails: town.streets.trails, width: town.width, square: town.square } : null, worn);
     this.stage.setWays(ways.size, ways.data);
+    const { wild } = this;
     const trodden = (x: number, z: number): number => {
+      if (wild) return 0;
       const i = clamp(Math.floor((x - land.origin) * WAY_FINE), 0, ways.size - 1);
       const j = clamp(Math.floor((z - land.origin) * WAY_FINE), 0, ways.size - 1);
       const k = (j * ways.size + i) * 4;
@@ -223,6 +231,7 @@ export class Scene {
     this.folk.street = this.town?.paved && this.town.streets ? this.town.streets.tiles : new Set();
     for (const p of homes) taken.add(p.y * state.w + p.x);
     const tufts: number[] = [];
+    const farms = new Set(state.buildings.filter((b) => b.kind === 'farm').map((b) => b.id));
     this.plants = [];
     for (let i = 0; i < state.tiles.length; i++) {
       const tile = state.tiles[i];
@@ -256,13 +265,14 @@ export class Scene {
           const gx = x + hash(i * 1.31, k * 7.7) - 0.5;
           const gz = y + hash(k * 3.3, i * 0.77) - 0.5;
           if (trodden(gx, gz) + hash(k, i) * 0.3 > 0.55) continue;
-          if (busy && Math.max(Math.abs(gx - x), Math.abs(gz - y)) < 0.47 && tile.building !== null) continue;
+          if (busy && Math.max(Math.abs(gx - x), Math.abs(gz - y)) < 0.47 && tile.building !== null && !(wild && farms.has(tile.building))) continue;
           const u = clamp(Math.round((gx - land.origin) * 8 - 0.5), 0, land.size - 1);
           const v = clamp(Math.round((gz - land.origin) * 8 - 0.5), 0, land.size - 1);
           if (land.shape[(v * land.size + u) * 4 + 1] > 0.42) continue;
           tufts.push(gx, land.height(gx, gz) - 0.01, gz, hash(gx * 3.1, gz * 5.7));
         }
       }
+      if (wild && !tile.node) this.overgrow(i, x, y, tile.building !== null && !farms.has(tile.building) ? 'walls' : busy ? 'yard' : 'open', plant);
       if (busy) continue;
       let woods = 0;
       for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) if (state.tiles[(y + j) * state.w + x + k]?.node?.kind === 'tree') woods++;
@@ -282,17 +292,59 @@ export class Scene {
     this.stage.setMeadow(new Float32Array(tufts));
   }
 
+  /** What comes up where people lived: ivy along the walls, a bush in the doorway, young trees in the street. */
+  private overgrow(i: number, x: number, y: number, ground: 'walls' | 'yard' | 'open', plant: (model: string, dx: number, dz: number, size: number, more?: Partial<Plant>) => void): void {
+    const h = hash(x + 71, y + 29);
+    if (ground === 'walls') {
+      // On the sides one sees, against the walls, and never on all of them.
+      for (const [k, dx, dz] of [[0, 0, 0.46], [1, 0.46, 0], [2, -0.46, 0.1], [3, 0.1, -0.46]] as const) {
+        const g = hash(i, 60 + k);
+        if (g < 0.34) continue;
+        const slide = (hash(i, 70 + k) - 0.5) * 0.4;
+        plant('ivy', dx + (dx ? 0 : slide), dz + (dz ? 0 : slide), 0.8 + g * 0.65, { leaf: 2, yaw: Math.atan2(dx, dz) });
+      }
+      if (h > 0.6) plant('fern', 0.4, 0.44, 1.1, { tint: ink('#5f9c4a') });
+      return;
+    }
+    const dx = (hash(i, 81) - 0.5) * 0.7;
+    const dz = (hash(i, 82) - 0.5) * 0.7;
+    const paved = this.town?.streets?.tiles.has(i) ?? false;
+    if (ground === 'open' && !paved && h > 0.16) return;
+    if (h < 0.2) {
+      const v = Math.floor(h * 1000) % 3;
+      const size = 0.34 + hash(i, 83) * 0.36;
+      const yaw = h * 60;
+      plant(`oakTrunk${v}`, dx, dz, size, { yaw });
+      plant(`oak${v}`, dx, dz, size, { leaf: 0, green: true, yaw });
+    } else if (h < 0.42) plant(`bush${h > 0.31 ? 1 : 0}`, dx, dz, 0.55 + h, { leaf: 2, green: true });
+    else if (h < 0.62) plant('fern', dx, dz, 1 + h * 0.4, { tint: ink('#6aa84e') });
+    else if (h < 0.86) plant(`flowers${Math.floor(hash(Math.floor(x / 3), Math.floor(y / 3)) * 6)}`, dx, dz, 1.1, { green: true });
+  }
+
+  /** What years without anyone do to a house: it leans, and now and then only its walls are left. */
+  private aged(m: Affine, y: number, top: number, seed: number): { m: Affine; clip: number } {
+    if (!this.wild) return { m, clip: 1e4 };
+    const k = hash(seed * 91, 17);
+    return { m: compose(m, compose(rotZ((hash(seed * 53, 5) - 0.5) * 0.12), rotX((hash(7, seed * 37) - 0.5) * 0.08))), clip: k < 0.42 ? y + top * (0.62 + k * 0.6) : 1e4 };
+  }
+
   // ------------------------------------------------------- one frame
 
   set(state: GameState, camera: Camera, weather: Weather, t: number, dt: number): void {
     this.t = t;
     this.dt = dt;
     this.weather = weather;
-    if (this.tiles !== state.tiles) this.settle(state);
+    const alone = state.doom.fallen !== null;
+    if (this.tiles !== state.tiles) {
+      this.settle(state);
+      this.hearth = alone ? 0 : 1;
+    }
+    this.hearth = lerp(this.hearth, alone ? 0 : 1, ease(0.7, dt));
+    if (alone && this.hearth < 0.01) this.hearth = 0;
     const colony = localDaughter(state);
     const hamlet = colony?.local;
     const plots = colony && hamlet ? hamletPlots(state, colony) : null;
-    const key = `${townKey(state, hamlet)}|${plots?.homes.length ?? 0}|${this.lush}|${state.tiles.length}`;
+    const key = `${townKey(state, hamlet)}|${plots?.homes.length ?? 0}|${this.lush}|${state.tiles.length}|${this.wild}`;
     if (key !== this.key) {
       this.key = key;
       this.dress(state, hamlet, plots?.homes ?? []);
@@ -331,14 +383,14 @@ export class Scene {
     for (const b of state.buildings) this.building(state, b, front(b), inside.get(b.id) ?? 0);
     for (const id of this.memories.keys()) if (!byId.has(id)) this.memories.delete(id);
     this.streets(state);
-    this.stores(state);
+    if (!this.wild) this.stores(state);
     if (colony && hamlet && plots) this.hamlet(state, colony, hamlet, plots);
-    this.travellers(state, colony);
+    if (!alone) this.travellers(state, colony);
     this.leaving(state);
     this.graves(state);
     this.beasts(state);
     this.air(state, camera);
-    if (!state.town) for (const q of state.realm.quarters) this.name(q.x, q.y, q.name, 1.7);
+    if (!state.town && !alone) for (const q of state.realm.quarters) this.name(q.x, q.y, q.name, 1.7);
     this.folk.end();
   }
 
@@ -433,9 +485,9 @@ export class Scene {
       if ((cleared[p.tile] ?? 1) < 0.5 || !this.inSight(p.x, p.z)) continue;
       let size = p.size;
       if (p.green) size *= 1 - smoothstep(0.2, 0.8, winter + weather.season[2] * 0.6 * (p.h > 0.4 ? 1 : 0));
-      else if (p.model === 'fern') size *= 1 - winter * 0.45;
+      else if (p.model === 'fern' || p.model === 'ivy') size *= 1 - winter * (p.model === 'ivy' ? 0.2 : 0.45);
       else if (p.model === 'mushrooms') size *= clamp(weather.season[2] * 1.2 + 0.25 - winter, 0, 1);
-      if (size > 0.08) this.put(p.model, placed(p.x, p.y, p.z, p.yaw, size), { a: p.model === 'fern' ? ink(mix(leafy[0][1], '#4f8a48', 0.35)) : p.tint, seed: p.h });
+      if (size > 0.08) this.put(p.model, placed(p.x, p.y, p.z, p.yaw, size), { a: p.leaf !== undefined ? ink(leafy[p.leaf][Math.floor(p.h * 3)]) : p.model === 'fern' ? ink(mix(leafy[0][1], '#4f8a48', 0.35)) : p.tint, seed: p.h });
     }
   }
 
@@ -529,7 +581,7 @@ export class Scene {
     const work = isWorkshop(b.kind) ? b.kind : null;
     const model = work ? `place:${work}` : b.kind === 'campfire' ? 'campfire' : b.kind === 'granary' ? 'granary' : b.kind === 'shrine' ? `shrine${tier}` : b.kind === 'monument' ? (b.monument?.shape ?? 'statue') : home.model;
     const awake = b.kind === 'monument' || (work ? hash(b.id, Math.floor(state.time / DAY_LENGTH)) < 0.7 : home.upstairs > 0);
-    const goal = built && dark > 0.3 && (inside > 0 || awake) ? (inside > 0 || b.kind === 'monument' ? 1 : 0.75) : 0;
+    const goal = built && dark > 0.3 && this.hearth > 0.5 && (inside > 0 || awake) ? (inside > 0 || b.kind === 'monument' ? 1 : 0.75) : 0;
     memory.lit = lerp(memory.lit, goal, ease(1.5, this.dt));
     const batch = stage.batch(model);
     const { top } = batch.mesh;
@@ -541,8 +593,10 @@ export class Scene {
     const small = b.kind === 'campfire';
     const [paint, trim] = work === 'orchard' ? this.fruit() : work ? [PLACE_ROOFS[Math.floor(hash(b.id, 21) * PLACE_ROOFS.length)], ROOF] : [home.roof, SHUTTERS[Math.floor(hash(b.y, b.x + 40) * SHUTTERS.length)]];
     if (small && rising) m = placed(x, y, z, yaw, 0.25 + memory.progress * 0.75);
-    batch.add(m, { a: ink(paint), b: ink(trim), lit: memory.lit, seed, clip: rising && !small ? y + top * (0.04 + 0.97 * memory.progress) : 1e4 });
-    if (!built && !small && !pier) {
+    const old = small || b.kind === 'shrine' || pier ? { m, clip: 1e4 } : this.aged(m, y, top, seed);
+    m = old.m;
+    batch.add(m, { a: ink(paint), b: ink(trim), lit: memory.lit, seed, clip: rising && !small ? y + top * (0.04 + 0.97 * memory.progress) : old.clip });
+    if (!built && !small && !pier && !this.wild) {
       const high = clamp(top * 0.92, 0.6, 1.9) / 1.05;
       const wide = b.kind === 'hut' ? 1.06 : 1.24;
       this.put('scaffold', compose(placed(x, y, z, yaw), [wide, 0, 0, 0, 0, high * Math.min(1, 0.35 + memory.progress * 1.3), 0, 0, 0, 0, wide, 0]), { seed });
@@ -551,7 +605,7 @@ export class Scene {
     }
 
     const local = (p: readonly [number, number, number]): [number, number, number] => [m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3], m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7], m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11]];
-    if (memory.lit > 0.02) stage.glow(x + Math.sin(yaw) * 0.55, z + Math.cos(yaw) * 0.55, b.kind === 'monument' ? 2.3 : 1.7, LANTERN, 0.75 * memory.lit * dark);
+    if (memory.lit > 0.02) this.lantern(x + Math.sin(yaw) * 0.55, z + Math.cos(yaw) * 0.55, b.kind === 'monument' ? 2.3 : 1.7, 0.75 * memory.lit * dark);
     if (built && inside > 0) this.sleepers.push({ x: x + 0.15, y: y + top * 0.82, z, text: inside > 1 ? 'zz' : 'z', id: b.id });
     if (!built) return;
 
@@ -567,7 +621,7 @@ export class Scene {
       if (b.fuel > 0) {
         this.fire(x, y + 0.03, z, 0.34, seed);
         this.smoke(x, y + 0.5, z, 0.17, seed, [0.8, 0.8, 0.82], 0.7);
-      } else this.smoke(x, y + 0.15, z, 0.09, seed, [0.7, 0.7, 0.72], 0.35);
+      } else if (!this.wild) this.smoke(x, y + 0.15, z, 0.09, seed, [0.7, 0.7, 0.72], 0.35);
     } else if (b.kind === 'shrine') {
       for (const f of shrineFire(tier)) {
         const p = local(f.at);
@@ -620,7 +674,7 @@ export class Scene {
       const p = local(steam);
       for (let k = 0; k < (kind === 'baths' ? 4 : 1); k++) this.smoke(p[0] + Math.sin(k * 2.2) * 0.22 * (k ? 1 : 0), p[1], p[2] + Math.cos(k * 2.2) * 0.18 * (k ? 1 : 0), kind === 'baths' ? 0.11 : 0.08, seed + k * 0.23, [0.97, 0.98, 1], 0.6);
     }
-    if (kind === 'pen') {
+    if (kind === 'pen' && !this.wild) {
       for (let k = 0; k < 3; k++) {
         const p = this.stroll(hash(b.id, k + 40), b.x, b.y, 0.26, 8 + k * 2.3);
         this.put('sheep', compose(placed(p.x, this.height(p.x, p.z) + p.moving * Math.abs(Math.sin(t * 7)) * 0.02, p.z, p.yaw, 0.95), rotX(p.moving ? 0 : 0.09 + Math.sin(t * 1.5 + k) * 0.05)), { seed: k * 0.4 });
@@ -634,8 +688,8 @@ export class Scene {
           stage.speck(3, b.x + Math.sin(a) * r, this.height(b.x, b.y) + 0.24 + Math.sin(a * 2.3 + k) * 0.13, b.y + Math.cos(a * 0.8) * r, 0.013, [1, 0.8, 0.2], busy * 0.95);
         }
       }
-    } else if (kind === 'lookout' && weather.dark > 0.05) stage.glow(b.x, b.y, 2.4, LANTERN, 0.7 * weather.dark);
-    else if ((kind === 'guesthouse' || kind === 'commons') && weather.dark > 0.05) stage.glow(b.x + Math.sin(yaw) * 0.7, b.y + Math.cos(yaw) * 0.7, 1.9, LANTERN, 0.8 * weather.dark);
+    } else if (kind === 'lookout' && weather.dark > 0.05) this.lantern(b.x, b.y, 2.4, 0.7 * weather.dark);
+    else if ((kind === 'guesthouse' || kind === 'commons') && weather.dark > 0.05) this.lantern(b.x + Math.sin(yaw) * 0.7, b.y + Math.cos(yaw) * 0.7, 1.9, 0.8 * weather.dark);
   }
 
   private farm(b: Building, y: number, yaw: number, memory: Memory, winter: number): void {
@@ -644,7 +698,7 @@ export class Scene {
     const kind = seed < 0.5 ? 'wheat' : seed < 0.76 ? 'cabbages' : 'pumpkins';
     const square = Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2);
     this.put('field', placed(x, y, z, square, 1, 0.3 + memory.progress * 0.7), { seed, alpha: b.progress >= 1 ? 1 : 0.35 + memory.progress * 0.65 });
-    if (b.progress < 1) return;
+    if (b.progress < 1 || this.wild) return;
     const growth = clamp(b.growth, 0, 1);
     const tall = lerp(0.12, 1, smoothstep(0, 0.85, growth)) * (1 - winter * 0.92);
     const ripe = smoothstep(0.6, 1, growth);
@@ -659,7 +713,9 @@ export class Scene {
 
   /** Flames, their light and their sparks. */
   private fire(x: number, y: number, z: number, size: number, seed: number): void {
-    const { stage, t, weather } = this;
+    const { stage, t, weather, hearth: alive } = this;
+    if (alive < 0.03) return;
+    size *= Math.sqrt(alive);
     const flicker = 1 + Math.sin(t * 11 + seed * 40) * 0.06 + Math.sin(t * 17.3 + seed * 9) * 0.05;
     for (let k = 0; k < 3; k++) {
       const a = k * 2.1 + seed * 5;
@@ -667,7 +723,7 @@ export class Scene {
       stage.speck(5, x + Math.sin(a) * size * 0.28 * (k ? 1 : 0), y + s * 1.25, z + Math.cos(a) * size * 0.28 * (k ? 1 : 0), s, [1, 0.6, 0.2], 1, 0, 1.45 * flicker, (seed * 7 + k * 0.37) % 1);
     }
     const night = 0.32 + weather.dark * 1.5;
-    stage.glow(x, z, size * 15 * flicker, FIRE, night * Math.min(1, size * 3.4) * flicker);
+    stage.glow(x, z, size * 15 * flicker, FIRE, night * Math.min(1, size * 3.4) * flicker * alive);
     stage.speck(6, x, y + size, z, size * 3.4, [1, 0.5, 0.18], (0.05 + weather.dark * 0.14) * flicker);
     const sparks = size > 0.2 ? 9 : 3;
     for (let k = 0; k < sparks; k++) {
@@ -676,7 +732,14 @@ export class Scene {
     }
   }
 
+  /** The light of a window or a lamp on the ground in front of it, for as long as someone lights them. */
+  private lantern(x: number, z: number, radius: number, power: number): void {
+    if (this.hearth > 0.02) this.stage.glow(x, z, radius, LANTERN, power * this.hearth);
+  }
+
   private smoke(x: number, y: number, z: number, size: number, seed: number, colour: Rgb, alpha: number): void {
+    alpha *= Math.max(this.hearth, this.wild ? 0 : 0.3);
+    if (alpha < 0.02) return;
     const n = 7;
     for (let k = 0; k < n; k++) {
       const f = (this.t * 0.14 + seed + k / n) % 1;
@@ -700,13 +763,14 @@ export class Scene {
     }
   }
   private moored(b: Building, yaw: number, state: GameState): void {
+    if (this.wild) return;
     const seed = hash(b.id, 3);
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     // Alongside, on the free side of the planks; there none in winter's ice but the one, asleep.
     this.boat(b.x + s * 0.95 - c * 0.62, b.y + c * 0.95 + s * 0.62, yaw + 0.06, null, CLOTHS[b.id % CLOTHS.length], seed);
     if (state.rank >= BOROUGH) this.boat(b.x + s * 1.9 + c * 0.35, b.y + c * 1.9 - s * 0.35, yaw + 1.7, null, CLOTHS[(b.id + 1) % CLOTHS.length], seed + 0.4);
-    if (this.weather.dark > 0.05) this.stage.glow(b.x + s * 1.4 - c * 0.2, b.y + c * 1.4 + s * 0.2, 2, LANTERN, 0.8 * this.weather.dark);
+    if (this.weather.dark > 0.05) this.lantern(b.x + s * 1.4 - c * 0.2, b.y + c * 1.4 + s * 0.2, 2, 0.8 * this.weather.dark);
   }
 
   // ----------------------------------------------------------- streets
@@ -716,14 +780,14 @@ export class Scene {
     if (!town) return;
     const { dark } = weather;
     const { camp } = state;
-    const lit = smoothstep(0.1, 0.6, dark);
+    const lit = smoothstep(0.1, 0.6, dark) * this.hearth;
     const stone = town.wallKind === 'stone';
     for (const w of town.wall) {
       if (!this.inSight(w.x, w.y)) continue;
       const yaw = w.side === 'x' ? (w.y < camp.y ? Math.PI : 0) : w.x < camp.x ? -Math.PI / 2 : Math.PI / 2;
       const y = this.height(w.x, w.y);
       this.put(stone ? (w.gate ? 'wallGate' : 'wall') : w.gate ? 'palisadeGate' : 'palisade', placed(w.x, y, w.y, yaw), { seed: hash(w.x, w.y) });
-      if (w.gate && lit > 0) stage.glow(w.x, w.y, 1.7, LANTERN, 0.7 * lit);
+      if (w.gate && lit > 0) this.lantern(w.x, w.y, 1.7, 0.7 * lit);
     }
     const flag = Math.atan2(-0.5, 0.86);
     town.towers.forEach((w, k) => {
@@ -731,7 +795,7 @@ export class Scene {
       const y = this.height(w.x, w.y);
       if (stone) {
         this.put('wallTower', placed(w.x, y, w.y, 0.4 + k), { lit, seed: hash(w.x, w.y) });
-        this.put('pennant', placed(w.x, y + 2.03, w.y, flag + Math.sin(t * 1.4 + k) * 0.18, 1.2), { a: ink(CLOTHS[k % 4]), seed: k * 0.23 });
+        if (!this.wild) this.put('pennant', placed(w.x, y + 2.03, w.y, flag + Math.sin(t * 1.4 + k) * 0.18, 1.2), { a: ink(CLOTHS[k % 4]), seed: k * 0.23 });
       } else {
         this.put('palisade', placed(w.x, y + 0.1, w.y, 0.78, 0.5, 1.15), { seed: k });
         this.put('palisade', placed(w.x, y + 0.1, w.y, -0.78, 0.5, 1.15), { seed: k });
@@ -739,16 +803,16 @@ export class Scene {
     });
     for (const s of town.stalls) {
       if (!this.inSight(s.x, s.y)) continue;
-      this.put(`stall${s.colour % 3}`, placed(s.x, this.height(s.x, s.y), s.y, s.yaw, 1.25), { a: ink(CLOTHS[s.colour % 4]), seed: s.colour * 0.3 });
+      this.put(`stall${s.colour % 3}`, this.aged(placed(s.x, this.height(s.x, s.y), s.y, s.yaw, 1.25), 0, 1, hash(s.x, s.y)).m, { a: ink(CLOTHS[s.colour % 4]), seed: s.colour * 0.3 });
     }
     for (const l of town.lamps) {
       if (!this.inSight(l.x, l.y)) continue;
       const y = this.height(l.x, l.y);
-      this.put('lamp', placed(l.x, y, l.y, -0.78, 1.15), { seed: hash(l.x, l.y) });
+      this.put('lamp', this.aged(placed(l.x, y, l.y, -0.78, 1.15), 0, 1, hash(l.y, l.x)).m, { seed: hash(l.x, l.y) });
       if (lit > 0) {
         const gx = l.x + lampLight[0] * 0.8;
         const gz = l.y + lampLight[0] * 0.8;
-        stage.glow(gx, gz, 2.1, LANTERN, 0.95 * lit);
+        this.lantern(gx, gz, 2.1, 0.95 * lit);
         stage.speck(6, gx, y + 0.53, gz, 0.42, [1, 0.62, 0.28], 0.2 * lit);
       }
     }
@@ -760,7 +824,7 @@ export class Scene {
       const roof = o.kind === 'dome' ? '#5aa39a' : o.kind === 'tower' ? '#5f7f99' : hash(o.x, o.y + 4) < 0.4 ? ROOF : ROOFS[Math.floor(hash(o.y, o.x) * 4)];
       const awake = hash(o.x + 7, o.y) < 0.75 ? lit : 0;
       this.put(model, placed(o.x, y, o.y, o.yaw), { a: ink(roof), lit: awake, seed: o.seed });
-      if (awake > 0) stage.glow(o.x + Math.sin(o.yaw) * 0.6, o.y + Math.cos(o.yaw) * 0.6, 1.5, LANTERN, 0.5 * awake);
+      if (awake > 0) this.lantern(o.x + Math.sin(o.yaw) * 0.6, o.y + Math.cos(o.yaw) * 0.6, 1.5, 0.5 * awake);
       if (o.kind === 'lighthouse' && lit > 0) {
         // Its beam goes round over the sea.
         stage.speck(6, o.x, y + 1.9, o.y, 1.1, [1, 0.85, 0.5], 0.45 * lit);
@@ -781,8 +845,9 @@ export class Scene {
       const plan = Math.floor(seed * 2.999);
       const model = floors === 1 && h < 0.25 ? `cottage${plan}` : `house${floors}_${plan}`;
       const awake = hash(z + 3, x) < 0.7 ? lit : 0;
-      this.put(model, placed(x, y, z, yaw), { a: ink(ROOFS[Math.floor(hash(z, x + 6) * 4)]), b: ink(SHUTTERS[Math.floor(hash(z, x + 40) * SHUTTERS.length)]), lit: awake, seed });
-      if (awake > 0) this.stage.glow(x + Math.sin(yaw) * 0.55, z + Math.cos(yaw) * 0.55, 1.7, LANTERN, 0.6 * awake);
+      const old = this.aged(placed(x, y, z, yaw), y, 0.8 + floors * 0.45, seed);
+      this.put(model, old.m, { a: ink(ROOFS[Math.floor(hash(z, x + 6) * 4)]), b: ink(SHUTTERS[Math.floor(hash(z, x + 40) * SHUTTERS.length)]), lit: awake, seed, clip: old.clip });
+      if (awake > 0) this.lantern(x + Math.sin(yaw) * 0.55, z + Math.cos(yaw) * 0.55, 1.7, 0.6 * awake);
       if (weather.season[3] > 0.4 || seed > 0.6) {
         const f = flue(floors, plan);
         const c = Math.cos(yaw);
@@ -806,6 +871,7 @@ export class Scene {
       for (const k of [0, 2]) this.put('fence', compose(placed(x, y, z, yaw + (k * Math.PI) / 2), translation(0, 0, 0.44)), { seed });
       return;
     }
+    if (this.wild && o.kind === 'laundry') return;
     this.put(o.kind, placed(x, y, z, yaw + (seed - 0.5) * 0.4, o.kind === 'topiary' ? 1.25 : 1.1), { a: ink(CLOTHS[Math.floor(seed * 40) % 4]), b: ink(CLOTHS[Math.floor(seed * 90) % 4]), seed });
   }
 
@@ -825,10 +891,10 @@ export class Scene {
   // ------------------------------------------------------- neighbours
 
   private hamlet(state: GameState, colony: Colony, at: { x: number; y: number }, plots: ReturnType<typeof hamletPlots>): void {
-    const { weather, t, dt, stage } = this;
+    const { weather, t, dt } = this;
     this.name(at.x, at.y, colony.name, 1.9);
     if (!this.inSight(at.x, at.y, 4)) return;
-    const lit = smoothstep(0.1, 0.6, weather.dark);
+    const lit = smoothstep(0.1, 0.6, weather.dark) * this.hearth;
     const winter = weather.season[3];
     const stone = state.known.includes('masonry');
     const y = this.height(at.x, at.y);
@@ -844,7 +910,7 @@ export class Scene {
       const yaw = Math.abs(at.x - p.x) > Math.abs(at.y - p.y) ? heading(Math.sign(at.x - p.x), 0) : heading(0, Math.sign(at.y - p.y) || 1);
       const plan = Math.floor(hash(p.x + 5, p.y + 9) * 2.999);
       this.put(stone ? `house1_${plan}` : `hut${plan}`, placed(p.x, h, p.y, yaw), { a: ink(ROOFS[(plan + colony.id) % 4]), b: ink(SHUTTERS[plan]), lit, seed: hash(p.x, p.y) });
-      if (lit > 0) stage.glow(p.x + Math.sin(yaw) * 0.55, p.y + Math.cos(yaw) * 0.55, 1.6, LANTERN, 0.7 * lit);
+      if (lit > 0) this.lantern(p.x + Math.sin(yaw) * 0.55, p.y + Math.cos(yaw) * 0.55, 1.6, 0.7 * lit);
       if (stone && winter > 0.4) this.smoke(p.x, h + 1.3, p.y, 0.13, hash(p.x, p.y), [0.93, 0.93, 0.95], 0.7);
     }
     plots.fields.forEach((p, k) => {
@@ -853,7 +919,7 @@ export class Scene {
       this.farm(b, this.height(p.x, p.y), 0, { lit: 0, built: true, since: 9, progress: 1 }, winter);
     });
     // By day they are out and about; at night everyone is home.
-    if (weather.dark > 0.3) return;
+    if (weather.dark > 0.3 || this.hearth < 0.5) return;
     const n = Math.min(4, plots.homes.length, Math.floor(colony.pop / 4));
     for (let i = 0; i < n; i++) {
       const door = plots.homes[(i * 3 + 1) % plots.homes.length];
@@ -977,7 +1043,7 @@ export class Scene {
     const { t, weather, stage } = this;
     const day = 1 - smoothstep(0.15, 0.5, weather.dark);
     const tame = state.known.includes('husbandry') || state.rank >= HAMLET;
-    if (tame && day > 0.05) {
+    if (tame && day > 0.05 && !this.wild) {
       let hens = 0;
       for (const b of state.buildings) {
         if (b.progress < 1 || (b.kind !== 'hut' && b.kind !== 'house' && b.kind !== 'granary')) continue;
@@ -1029,7 +1095,7 @@ export class Scene {
         const look: Look = { a: ink(['#ffd84f', '#ff9a5c', '#ffffff', '#8fc7ff'][Math.floor(p.h * 1000) % 4]) };
         this.put('flutter', compose(m, rotZ(flap)), look);
         this.put('flutter', compose(m, compose(rotY(Math.PI), rotZ(flap))), look);
-      } else if (p.h < 0.05 && winter < 0.5) {
+      } else if (p.h < (this.wild ? 0.14 : 0.05) && winter < 0.5) {
         const r = this.stroll(p.h * 13, p.x, p.z, 0.55, 5);
         const hop = r.moving ? Math.abs(Math.sin(r.f * 40)) * 0.075 : 0;
         if (this.land && this.land.coast(r.x, r.z) > 0.6) this.put('rabbit', compose(placed(r.x, this.height(r.x, r.z) + hop, r.z, r.yaw, 1.25), rotX(r.moving ? (hop - 0.035) * -5 : 0)));

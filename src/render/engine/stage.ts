@@ -74,6 +74,9 @@ export interface Frame {
   meadow: number;
   /** Whoever must stay in sight, and how much what stands before them gives way, 0..1. */
   peek: { at: Vec3; much: number };
+  /** 0..1: how many of the village's lamps are out, and how far the wild has taken it back. */
+  out: number;
+  wild: number;
 }
 
 const GLOBAL_FLOATS = 108;
@@ -551,8 +554,8 @@ export class Stage {
     for (const g of light.grass) put(g, 0);
     put(light.sand, frame.paved ? 1 : 0);
     put(light.earth, frame.square);
-    put(light.shallow, 0);
-    put(light.deep, 0);
+    put(light.shallow, frame.out);
+    put(light.deep, frame.wild);
     put([light.clouds, frame.meadow, frame.camp.x], frame.camp.y);
     put(frame.peek.at, frame.peek.much);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.globals);

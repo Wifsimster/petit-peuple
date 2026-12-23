@@ -30,6 +30,7 @@ export const MODELS: Record<string, () => MeshData> = {
   ...many('flowers', 6, nature.flowers),
   mushrooms: nature.mushrooms,
   fern: nature.fern,
+  ivy: nature.ivy,
   reeds: nature.reeds,
   lilypads: nature.lilypads,
   shells: nature.shells,

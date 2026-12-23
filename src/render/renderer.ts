@@ -48,6 +48,12 @@ export class Renderer {
   sheets: readonly Sheet[] = [];
   /** Times the ground was slid by hand: whoever moves the eye on their own steps aside. */
   slides = 0;
+  /** Nobody has lived here for years: moss, ivy and grass have the village to themselves. */
+  set wild(on: boolean) {
+    this.overgrown = on;
+    this.scene.wild = on;
+  }
+  private overgrown = false;
   /** The world map lies over the village: one frame a second is enough for the rim that still shows. */
   covered = false;
   private missed = 0;
@@ -115,6 +121,7 @@ export class Renderer {
 
   private enter(): Scene {
     const scene = new Scene(this.stage, this.tier.grass);
+    scene.wild = this.overgrown;
     scene.hearts = (x, y, n) => this.overlay.burst('heart', x, 0.4, y, '#ff5c8a', n);
     return scene;
   }
@@ -190,6 +197,21 @@ export class Renderer {
   standing(id: number): { x: number; y: number; face: number } | null {
     const at = this.scene.folk.drawn.get(id);
     return at ? { x: at.x, y: at.z, face: at.yaw } : null;
+  }
+  /** The village as the next frame draws it, without a word over it; null when there is nothing to draw with. */
+  picture(wide = 1280, tall = 460): Promise<HTMLCanvasElement | null> {
+    return new Promise((done) => (this.asked = { wide, tall, done }));
+  }
+  private asked: { wide: number; tall: number; done: (picture: HTMLCanvasElement | null) => void } | null = null;
+  private pose(): void {
+    if (!this.asked) return;
+    const { wide, tall, done } = this.asked;
+    this.asked = null;
+    const picture = Object.assign(document.createElement('canvas'), { width: wide, height: tall });
+    const { width, height } = this.canvas;
+    const k = Math.max(wide / width, tall / height);
+    picture.getContext('2d')?.drawImage(this.canvas, (wide - width * k) / 2, (tall - height * k) / 2, width * k, height * k);
+    done(picture);
   }
   /** What there is to hear since it was last asked: each noise is told once. */
   listen(): Scape {
@@ -377,7 +399,11 @@ export class Renderer {
     const clock = performance.now();
     const real = this.last > 0 ? (clock - this.last) / 1000 : 0;
     this.last = clock;
-    if (this.lost) return;
+    if (this.lost) {
+      this.asked?.done(null);
+      this.asked = null;
+      return;
+    }
     this.missed += dt;
     if (this.covered && this.missed < 1 && !this.wiped) return;
     this.wiped = false;
@@ -429,7 +455,11 @@ export class Renderer {
       square: scene.town?.square?.r ?? 0,
       meadow: 0.62,
       peek: this.peek,
+      out: 1 - scene.hearth,
+      wild: this.overgrown ? 1 : 0,
     });
+    // At once: the card forgets a picture as soon as it is shown.
+    this.pose();
 
     // Above the night: what must stay readable.
     overlay.begin(t);

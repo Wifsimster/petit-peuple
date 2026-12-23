@@ -50,7 +50,7 @@ import { HAMLET_RADIUS, localDaughter, makeRealm, pioneerPrayers } from './realm
 import { hamletWants, newcomer, tickTown, visibleMost } from './towns';
 import { doomPrayers, emptyDoom, tickDoom, waryChoice, type Toll } from './doom';
 import { CUDDLE_CURE, ELDER_EARSHOT, ELDER_TEACHING, ELDER_WISDOM, MANNA_CURE, eldersHelp, firstHappening, happeningPrayer, tickLife } from './life';
-import { lasting } from './gazette';
+import { founding, lasting } from './gazette';
 import { appoint, openPlace } from './keepers';
 import { WORKSHOPS, WORKSHOP_KINDS, gains, isWorkshop, nextPlace, type Gain } from './workshops';
 import { ADULT_AGE, DAY_LENGTH, NIGHT_START, SEASONS, SEASON_LENGTH, climate, seasonProgress, type Climate } from './seasons';
@@ -726,7 +726,7 @@ export function createGame(seed: number, lore: Toll = {}): GameState {
   const [a, b] = state.settlers as [Settler, Settler];
   // They woke up side by side: that already makes them something to each other.
   tie(state, a, b).warmth = 28;
-  pushLog(state, 'story', `${a.name} et ${b.name} ouvrent les yeux sur un monde tout neuf. Ils ne savent encore rien.`);
+  pushLog(state, 'story', `${a.name} et ${b.name} ouvrent les yeux sur un monde tout neuf. Ils ne savent encore rien.`, { what: 'arrival', who: [a.id, b.id] });
   state.prayers = computePrayers(state);
   return state;
 }
@@ -787,7 +787,12 @@ export function spawnSettler(state: GameState, x: number, y: number, age: number
 export function pushLog(state: GameState, kind: LogEntry['kind'], text: string, about: Pick<LogEntry, 'what' | 'who'> = {}): void {
   state.log.push({ id: state.nextId++, time: state.time, kind, text, ...about });
   // Beyond the last few days, ordinary lines fade first: a birth is remembered longer than a gift.
-  while (state.log.length > LOG_SIZE) state.log.splice(Math.max(0, state.log.findIndex((e, i) => i < LOG_SIZE - LOG_RECENT && !lasting(e))), 1);
+  while (state.log.length > LOG_SIZE) {
+    const old = state.log.slice(0, LOG_SIZE - LOG_RECENT);
+    const small = old.findIndex((e) => !lasting(e));
+    const kept = small < 0 ? founding(state.log) : null;
+    state.log.splice(small >= 0 ? small : Math.max(0, old.findIndex((e) => !kept?.has(e))), 1);
+  }
 }
 
 /** Same, for what happens again and again: said once, then not for a few days. */
