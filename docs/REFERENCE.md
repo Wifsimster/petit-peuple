@@ -200,6 +200,9 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
   dit la spécialité du lieu : bleu pour les pêcheurs, or pour les fermiers, vert pour les bûcherons,
   gris pour les carriers, brique pour les artisans, violet pour les savants.
 - **Bois, blés et sommets** suivent la nature des sites et la saison.
+- **Les cartes postales** (`src/render/postcard.ts`) montrent un lieu comme on le verrait en y arrivant :
+  ciel, rivage, fleuve ou collines peints selon la terre et la saison, et dessus les mêmes modèles. Le
+  même lieu, à la même saison, donne toujours la même carte ; elles se peignent une par image.
 - Tant que la carte est ouverte, le village en dessous n'est plus dessiné qu'une fois par seconde.
 
 ## L'interface
@@ -651,8 +654,9 @@ n'en connaît rien : tout est sous les nuages, comme sur l'île.
 - **La mer garde parfois une barque** (une sur vingt, sur le chemin du retour) : le village
   s'attriste, mais ce qu'ils avaient vu reste connu. Personne ne quitte réellement le village :
   comme les pionniers des villes, les explorateurs sont des nombres.
-- **La carte du monde** se parcourt : on la fait glisser, on zoome à la molette ou à deux doigts ;
-  elle s'ouvre sur l'île du foyer. Vus de loin, les villages ne montrent plus que leur nom.
+- **La carte du monde** se parcourt : on la fait glisser, on zoome à la molette, à deux doigts, avec
+  les boutons ou les touches (flèches, `+`, `-`, et `0` pour revenir sur leur île). Vus de loin, les
+  villages ne montrent plus que leur nom.
 - **Les anciennes sauvegardes** gardent tout : leurs sites sont les premiers du nouveau monde, sous
   les mêmes numéros et aux mêmes places, leurs villages et leurs pionniers aussi. Leur ancienne
   carte était visible en entier : toute la région du foyer est donc connue, et les terres
@@ -787,7 +791,11 @@ fragile. Les filles grandissent, gravissent les mêmes rangs un pas derrière le
   pendant le voyage ; sans réponse, le jeu puise dans ses propres listes.
 - La **« Carte du monde »** (bouton 🗺️) montre terres et mers, sites connus, villages avec leur
   rang, routes, pionniers, explorateurs et caravanes en mouvement, et des nuages sur ce que nul
-  n'a vu ; elle se fait glisser et zoomer, un clic ouvre la fiche d'un lieu.
+  n'a vu. À côté (dessous, sur téléphone), trois listes : les **villages**, du plus grand au plus
+  petit, ceux qui sont **en route**, et de quoi leur **montrer la voie**. Choisir un lieu, sur la
+  carte ou dans une liste, y mène l'œil et ouvre sa fiche dans la même colonne, sans rien cacher de
+  la carte : sa carte postale, ce qui lui manque pour grandir, sa mère et ses filles. Quand des
+  pionniers arrivent pendant qu'on lit leur fiche, elle devient celle du village qu'ils fondent.
 
 De proche en proche, l'agriculture a traversé l'Europe à 0,6–1,3 km par an
 ([Pinhasi, Fort & Ammerman 2005](https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.0030410)).
@@ -824,7 +832,7 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
-| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`) et son carnet (`diary.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), mémoire des mondes (`lore.ts`), fenêtres et questions (`dialog.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
+| `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`) et son carnet (`diary.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), mémoire des mondes (`lore.ts`), carte du monde (`atlas.ts`, et ce qu'elle dit dans `places.ts`), fenêtres et questions (`dialog.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |
 | `scripts/rem.ts` | Convertit les pixels des feuilles de style en `rem`, pour que toute l'interface change de taille d'un coup. |
 

@@ -128,12 +128,12 @@ dialog button {
   color: var(--ink); background: linear-gradient(180deg, #fffaf0, #f3e3bf); box-shadow: inset 0 0 0 1.5px rgba(176, 138, 84, 0.55), inset 0 2.5px 0 rgba(255, 255, 255, 0.8), 0 2.5px 0 #b99a68;
   transition: transform 0.08s, box-shadow 0.08s, filter 0.12s;
 }
-dialog button.primary, #atlas .primary {
+dialog button.primary {
   color: var(--on-gold); background: linear-gradient(180deg, #fbc95c, #eca62c); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.42), 0 2.5px 0 var(--gold-deep);
 }
 dialog button:not(:disabled):hover { filter: brightness(1.045); transform: translateY(-1px); }
 dialog button:not(:disabled):active { transform: translateY(2px); box-shadow: inset 0 1px 3px rgba(90, 52, 8, 0.35); }
-dialog button.primary:disabled, #atlas button:disabled {
+dialog button.primary:disabled, #atlas .steer button:disabled {
   background: var(--paper-3); color: #97815f; text-shadow: none; cursor: not-allowed; box-shadow: inset 0 0 0 1.5px rgba(176, 138, 84, 0.3);
 }
 /* A picture in gold on gold would be lost: on these faces it is cut out in white. */
@@ -151,12 +151,12 @@ dialog button.primary:disabled, #atlas button:disabled {
 #person-head { flex: none; padding: 0 12px; }
 #person-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 13px; }
 #person[hidden] { display: none; }
-:is(#person-close, #atlas-card-close, .sheet-close) {
+:is(#person-close, .sheet-close) {
   display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; font-size: 0.85rem; cursor: pointer; color: var(--ink-soft);
   background: rgba(255, 252, 243, 0.86); box-shadow: 0 0 0 1.5px var(--edge), 0 2px 4px rgba(60, 38, 14, 0.2);
 }
-#person-close, #atlas-card-close { position: absolute; top: 9px; right: 9px; z-index: 1; }
-:is(#person-close, #atlas-card-close, .sheet-close):hover { background: #fff; color: var(--accent); }
+#person-close { position: absolute; top: 9px; right: 9px; z-index: 1; }
+:is(#person-close, .sheet-close):hover { background: #fff; color: var(--accent); }
 /* Their portrait, in front of a piece of their island; their name under the horizon, in ink on paper. */
 #person header {
   display: flex; align-items: flex-start; gap: 12px; margin: 0 -12px 9px; padding: 11px 12px 0; border-radius: 16px 16px 0 0;
@@ -298,24 +298,23 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent-d
 #tip strong { display: block; font-family: var(--display); font-weight: 600; font-size: 1rem; overflow-wrap: anywhere; }
 #tip small { display: block; color: var(--ink-soft); font-weight: 700; }
 #tip p { margin: 4px 0 0; overflow-wrap: anywhere; }
-/* What a card of facts is made of, wherever it shows: under the population chip, on the world map. */
-.info, #atlas-card {
+/* What a card of facts is made of: under the population chip, among what is offered. */
+.info {
   background: url('/paper.png'), linear-gradient(180deg, #fffaf0, var(--paper) 120px); border: 1.5px solid var(--edge); border-radius: 17px; padding: 12px 14px 14px;
   font-size: 0.86rem; line-height: 1.4; box-shadow: var(--rim), var(--lift-high);
 }
 #rank-card .info { max-height: calc(100vh - var(--top-h, 38px) - 50px); overflow-y: auto; }
-.info header, #atlas-card header { display: flex; align-items: center; gap: 8px; font-size: 1.12rem; }
-.info header strong, #atlas-card header strong { font-family: var(--display); font-weight: 600; overflow-wrap: anywhere; }
-.info header .ico, #atlas-card header strong .ico { width: 1.9em; height: 1.9em; vertical-align: -0.6em; margin: -0.35em 0.1em -0.2em -0.15em; }
-.info .tag, #atlas-card .tag { margin-left: auto; background: var(--green-soft); color: #3f7327; }
-#atlas-card .tag.free { background: var(--paper-2); color: var(--ink-soft); }
-.info p, #atlas-card p { margin: 6px 0 0; font-size: 0.84rem; line-height: 1.42; }
-.info p.now, #atlas-card p.now { color: var(--ink); }
-.info p.desc, #atlas-card p.desc, #atlas-card p.note { color: var(--ink-soft); }
-.info p.fact, #atlas-card p.fact { margin-top: 10px; background: var(--paper-2); border-radius: 11px; padding: 8px 11px; font-size: 0.78rem; color: var(--ink-soft); }
-.info p.fact strong, #atlas-card p.fact strong { color: var(--ink); font-weight: 800; }
-.info a.source, #atlas-card a.source { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 0.72rem; text-decoration: underline dotted; text-underline-offset: 2px; }
-.info a.source:hover, #atlas-card a.source:hover { color: var(--accent); }
+.info header { display: flex; align-items: center; gap: 8px; font-size: 1.12rem; }
+.info header strong { font-family: var(--display); font-weight: 600; overflow-wrap: anywhere; }
+.info header .ico { width: 1.9em; height: 1.9em; vertical-align: -0.6em; margin: -0.35em 0.1em -0.2em -0.15em; }
+.info .tag { margin-left: auto; background: var(--green-soft); color: #3f7327; }
+.info p { margin: 6px 0 0; font-size: 0.84rem; line-height: 1.42; }
+.info p.now { color: var(--ink); }
+.info p.desc { color: var(--ink-soft); }
+p.fact { margin-top: 10px; background: var(--paper-2); border-radius: 11px; padding: 8px 11px; font-size: 0.78rem; color: var(--ink-soft); }
+p.fact strong { color: var(--ink); font-weight: 800; }
+a.source { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 0.72rem; text-decoration: underline dotted; text-underline-offset: 2px; }
+a.source:hover { color: var(--accent); }
 .info h3 { font-size: 0.98rem; margin: 14px 0 6px; }
 .info .needs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
 .info .needs li { background: var(--card); border: 1.5px solid var(--line); border-radius: 11px; padding: 5px 10px 6px 33px; font-size: 0.83rem; font-weight: 700; position: relative; }
@@ -329,57 +328,6 @@ dialog button.danger { background: none; box-shadow: none; color: var(--accent-d
 .card.info { box-shadow: 0 2px 0 rgba(150, 112, 58, 0.16); border-color: var(--line); border-radius: 15px; padding: 10px 12px; background: var(--card); }
 .card.info header { font-size: 0.96rem; }
 .card.info p.fact { margin: 8px 0 0; }
-
-/* The world map: the canvas takes all the room, the creator's hand over the pioneers stands beside it. */
-#atlas { width: min(1640px, calc(100vw - 20px)); max-width: none; height: calc(100vh - 20px); max-height: none; padding: 0; overflow: hidden; }
-#atlas[open] { display: grid; grid-template-columns: minmax(0, 1fr) 308px; grid-template-rows: minmax(0, 1fr); }
-#atlas-map { position: relative; min-width: 0; min-height: 0; background: #2f8fc0; overflow: hidden; }
-/* The edges of the map sink a little, as if looked at through a spyglass. */
-#atlas-map::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px rgba(16, 44, 74, 0.34), inset 0 0 18px rgba(16, 44, 74, 0.24); }
-#atlas-known, #atlas-hint { position: absolute; z-index: 1; left: 10px; max-width: calc(100% - 20px); margin: 0; border-radius: 15px; pointer-events: none; }
-#atlas-known { top: 10px; padding: 4px 13px 5px; background: rgba(255, 250, 238, 0.94); border: 1.5px solid var(--edge); box-shadow: 0 2px 6px rgba(40, 30, 18, 0.22); font-family: var(--display); font-weight: 500; font-size: 0.88rem; }
-#atlas-hint { bottom: 10px; padding: 3px 11px 4px; background: rgba(38, 34, 40, 0.5); color: #fff; font-size: 0.76rem; font-weight: 700; }
-#atlas-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-#atlas-canvas.pointing { cursor: pointer; }
-#atlas-side { min-height: 0; overflow-y: auto; padding: 16px 15px 18px; border-left: 1.5px solid var(--edge); }
-#atlas-side .sheet-head { margin: 0; padding: 0; background: none; position: static; }
-#atlas-side .sheet-head h1 { font-size: 1.3rem; }
-#atlas-side .note { margin: 6px 0; }
-#atlas-lead { font-weight: 700; overflow-wrap: anywhere; }
-#atlas-side .figures { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; margin: 12px 0 4px; background: var(--paper-2); border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 13px; font-size: 0.87rem; }
-#atlas-side .figures dt { color: var(--ink-soft); white-space: nowrap; }
-#atlas-side .figures dd { margin: 0; font-family: var(--display); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#atlas-side .steer { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 9px 0 13px; }
-#atlas-side .steer button { display: flex; align-items: center; gap: 6px; background: var(--card); border: 1.5px solid var(--line); box-shadow: 0 2px 0 rgba(150, 112, 58, 0.2); padding: 6px 8px; text-align: left; font-size: 0.86rem; font-weight: 500; }
-#atlas-side .steer button .ico { width: 26px; height: 26px; }
-#atlas-side .steer button:hover:not(:disabled) { border-color: var(--gold); }
-#atlas-side .steer button[aria-pressed='true'] { background: var(--gold-soft); border-color: var(--gold-deep); }
-#atlas-side button.bless { width: 100%; padding: 10px 12px 11px; font-size: 0.98rem; }
-#atlas-side .steer button:disabled { background: var(--paper-2); box-shadow: none; }
-#atlas-side .purse { white-space: nowrap; }
-#atlas-fact { margin-top: 12px; }
-#atlas-card { position: absolute; z-index: 2; left: 12px; top: 12px; width: min(300px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; animation: pop 0.2s ease-out; }
-#atlas-card[hidden] { display: none; }
-#atlas-card header { padding-right: 32px; flex-wrap: wrap; }
-#atlas-card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 8px 0 0; font-size: 0.83rem; }
-#atlas-card dt { color: var(--ink-soft); }
-#atlas-card dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-#atlas-card .bar { margin-top: 9px; }
-#atlas-card button.primary { margin-top: 12px; width: 100%; padding: 8px 10px 9px; }
-@media (max-width: 980px) {
-  #atlas[open] { grid-template-columns: minmax(0, 1fr) 256px; }
-  #atlas-side { padding: 12px 11px 14px; }
-  #atlas-side .sheet-head h1 { font-size: 1.08rem; white-space: nowrap; }
-  #atlas-side button.bless { font-size: 0.84rem; padding: 8px 6px; }
-  #atlas-side .figures { padding: 8px 10px; font-size: 0.82rem; }
-}
-@media (max-width: 760px) {
-  /* A narrow screen stacks: the map on top, the creator's hand under it. */
-  #atlas[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 58%) minmax(0, 1fr); }
-  #atlas-side { border-left: 0; border-top: 1.5px solid var(--edge); }
-  #atlas-known { font-size: 0.78rem; }
-  #atlas-hint { display: none; }
-}
 
 /* The world stands still without its mind: said in the middle of the screen, for as long as it lasts. */
 #mind-wait {

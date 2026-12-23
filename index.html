@@ -67,7 +67,7 @@
         <button type="button" id="person-follow" aria-pressed="false" title="Garder cette personne à l’écran, où qu’elle aille">👣 Suivre</button>
         <button type="button" id="person-close" title="Fermer la fiche">✕</button>
         <div id="person-head"></div>
-        <div id="person-tabs" role="tablist" aria-label="Sur cette personne">
+        <div id="person-tabs" class="tabs" role="tablist" aria-label="Sur cette personne">
           <button type="button" role="tab" data-side="kin" aria-controls="person-body" aria-selected="true">Les siens</button>
           <button type="button" role="tab" data-side="life" aria-controls="person-body" aria-selected="false">Sa vie</button>
           <button type="button" role="tab" data-side="self" aria-controls="person-body" aria-selected="false">Son caractère</button>
@@ -202,28 +202,42 @@
       <div id="shrine-annals" class="annals" role="tabpanel" hidden></div>
     </dialog>
 
-    <!-- The world map: its own canvas, a card for what was clicked on it, and a side panel to guide the pioneers. -->
+    <!-- The world map: its own canvas, and a column beside it for its lists and for the card of what was picked. -->
     <dialog id="atlas" data-key="m" aria-labelledby="atlas-title">
       <div id="atlas-map">
         <canvas id="atlas-canvas" role="img" aria-label="Carte du monde : la grande terre, les îles, les villages-filles et les pionniers en route"></canvas>
-        <p id="atlas-known"></p>
-        <p id="atlas-hint">Glisser pour parcourir le monde · molette ou deux doigts pour zoomer</p>
-        <aside id="atlas-card" aria-live="polite" hidden>
-          <button type="button" id="atlas-card-close" title="Fermer la fiche">✕</button>
-          <div id="atlas-card-body"></div>
-        </aside>
+        <p id="atlas-hint">Glisser pour parcourir le monde · molette pour zoomer</p>
+        <div id="atlas-tools" role="group" aria-label="Vue de la carte">
+          <button type="button" data-view="in" aria-label="Voir de plus près" data-tip="Voir de plus près." data-key="+"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" data-view="out" aria-label="Voir de plus loin" data-tip="Voir de plus loin." data-key="-"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <button type="button" data-view="home" aria-label="Revenir sur leur île" data-tip="Revenir sur leur île." data-key="0">⭐</button>
+        </div>
       </div>
       <aside id="atlas-side">
         <header class="sheet-head">
+          <button type="button" id="atlas-back" title="Revenir aux listes (Échap)"><span aria-hidden="true">←</span> Tout le monde connu</button>
           <div>
             <h1 id="atlas-title">🗺️ Carte du monde</h1>
             <p id="atlas-lead" class="note"></p>
           </div>
-          <button type="button" id="atlas-close" class="sheet-close" aria-label="Fermer" title="Revenir au village (Échap)">✕</button>
+          <button type="button" id="atlas-close" class="sheet-close" aria-label="Fermer" title="Revenir au village">✕</button>
         </header>
-        <div id="atlas-summary"></div>
-        <div id="atlas-steer"></div>
-        <div id="atlas-fact"></div>
+        <div id="atlas-known"></div>
+        <div id="atlas-tabs" class="tabs" role="tablist" aria-label="Le monde">
+          <button type="button" role="tab" id="atlas-tab-places" data-tab="places" aria-controls="atlas-page">Villages <b hidden></b></button>
+          <button type="button" role="tab" id="atlas-tab-trips" data-tab="trips" aria-controls="atlas-page">En route <b hidden></b></button>
+          <button type="button" role="tab" id="atlas-tab-steer" data-tab="steer" aria-controls="atlas-page">Montrer la voie</button>
+        </div>
+        <div id="atlas-page" role="tabpanel">
+          <div id="atlas-rows"></div>
+          <button type="button" id="atlas-more" hidden></button>
+          <div id="atlas-nobody" hidden></div>
+          <div id="atlas-steer" hidden></div>
+        </div>
+        <section id="atlas-card" aria-live="polite">
+          <img id="atlas-picture" alt="" width="320" height="168" />
+          <div id="atlas-card-body"></div>
+        </section>
       </aside>
     </dialog>
 

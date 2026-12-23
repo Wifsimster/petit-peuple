@@ -95,7 +95,7 @@ export const knows = (state: GameState, id: SkillId): boolean => state.known.inc
 export const hasTool = (state: GameState, id: ToolId): boolean => state.tools.includes(id);
 export const dayPhase = (state: GameState): number => (state.time % DAY_LENGTH) / DAY_LENGTH;
 export const isNight = (state: GameState): boolean => dayPhase(state) >= NIGHT_START;
-export const dayNumber = (state: GameState): number => Math.floor(state.time / DAY_LENGTH) + 1;
+export const dayNumber = ({ time }: { time: number }): number => Math.floor(time / DAY_LENGTH) + 1;
 
 export function missingFor(state: GameState, requires: readonly SkillId[]): SkillId[] {
   return requires.filter((r) => !knows(state, r));

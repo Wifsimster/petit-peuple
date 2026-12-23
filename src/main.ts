@@ -255,17 +255,7 @@ const hud = new Hud({
     sound.ui('open');
     newsstand.open(since);
   },
-  viewSettlement: (id) => {
-    const settlement = state.realm.settlements.find((d) => d.id === id);
-    if (!settlement) return;
-    if (settlement.local) {
-      hud.closeMap();
-      renderer.centerOn(settlement.local.x, settlement.local.y);
-    } else {
-      hud.focusSettlement(id);
-    }
-    sound.ui('open');
-  },
+  visit: (x, y) => renderer.centerOn(x, y),
   ui: (kind) => sound.ui(kind),
 }, sound);
 

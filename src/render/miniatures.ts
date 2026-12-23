@@ -160,6 +160,19 @@ export function place(rank: number, speciality: Speciality | null, seed: number)
   return (shelf) => things.forEach((t) => shelf.batch(t.model).add(t.at, t.look));
 }
 
+/** The trodden earth a place stands on, or its paving once it is a town: a disc around the origin, `r` across to its houses. */
+export function trodden(ctx: CanvasRenderingContext2D, r: number, town: boolean, snowy: boolean): void {
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.1);
+  const [red, green, blue] = snowy ? [226, 228, 232] : town ? [193, 180, 158] : [205, 174, 122];
+  g.addColorStop(0, `rgba(${red}, ${green}, ${blue}, 0.96)`);
+  g.addColorStop(town ? 0.84 : 0.55, `rgba(${red}, ${green}, ${blue}, ${town ? 0.92 : 0.8})`);
+  g.addColorStop(1, `rgba(${red}, ${green}, ${blue}, 0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.1, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 // ---------------------------------------------------------- on their way
 
 /** Phases of a step photographed for those who walk. */

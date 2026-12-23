@@ -3,7 +3,7 @@ import { CHART, HOME_SCALE, LAND, SITES, convoyPhase, partyAt, placeOf, relief, 
 import { seasonIndex, seasonOf } from '../sim/seasons';
 import type { GameState, Party, Scout, Settlement, Site, Speciality } from '../sim/types';
 import { dice, hash, smoothstep } from './engine/math';
-import { place, plots, rock, roomOf, STEPS, tree, TREE_KINDS, vessel, wagon, walkers, type Pose } from './miniatures';
+import { place, plots, rock, roomOf, STEPS, tree, TREE_KINDS, trodden, vessel, wagon, walkers, type Pose } from './miniatures';
 import { Studio } from './studio';
 import { Worldscape } from './worldscape';
 
@@ -96,6 +96,13 @@ interface Mark {
   label: Label | null;
 }
 
+/** One way to look at the world: how much it is magnified, and the point of it (0..1) in the middle of the canvas. */
+interface Eye {
+  z: number;
+  x: number;
+  y: number;
+}
+
 interface Route {
   ax: number;
   ay: number;
@@ -126,10 +133,11 @@ export class WorldMap {
   private k = 1;
   /** How large the interface is drawn: what comes from the pointer or goes to a card is in the screen's pixels, `ui` times ours. */
   private ui = 1;
-  /** The view: how much the world is magnified, and the point of the world (0..1) at the centre of the canvas. */
+  /** The view, as an `Eye` has it; and where it is being taken, from one look to another, since when. */
   private z = 1;
   private cx = 0.5;
   private cy = 0.5;
+  private flight: { from: Eye; to: Eye; since: number | null } | null = null;
   /** The world's pixel at the canvas' corner. */
   private camX = 0;
   private camY = 0;
@@ -219,27 +227,88 @@ export class WorldMap {
   /** Opens the view on the home island, the home region around it. */
   focus(state: GameState): void {
     if (!this.w) this.resize();
-    const home = placeOf(state, 0);
-    this.z = 0.9;
-    this.cx = home.x;
-    this.cy = home.y;
+    this.land();
+    this.gaze(this.framed(state, { kind: 'home' }) as Eye);
+  }
+
+  /** Takes the view to something of the map, by the air: one sees where it is from where one was. `close` goes as near as the map allows. */
+  show(state: GameState, target: MapTarget, close = false): void {
+    if (!this.w) this.resize();
+    const eye = this.framed(state, target, close);
+    if (eye) this.fly(eye);
+  }
+
+  /** True when the view is, or will be in a moment, as `show` would leave it. */
+  showing(state: GameState, target: MapTarget, close = false): boolean {
+    const eye = this.framed(state, target, close);
+    if (!eye) return false;
+    const want = this.within(eye);
+    const is = this.flight?.to ?? { z: this.z, x: this.cx, y: this.cy };
+    return Math.abs(want.z / is.z - 1) < 0.02 && Math.hypot((want.x - is.x) * this.mw, (want.y - is.y) * this.mh) * is.z < 24;
+  }
+
+  /** One step nearer or further, for the buttons and the keys. */
+  step(factor: number): void {
+    const { z, x, y } = this.flight?.to ?? { z: this.z, x: this.cx, y: this.cy };
+    this.fly({ z: z * factor, x, y });
+  }
+
+  /** The same for a part of what the canvas shows, to the side or up and down. */
+  stride(dx: number, dy: number): void {
+    const { z, x, y } = this.flight?.to ?? { z: this.z, x: this.cx, y: this.cy };
+    this.fly({ z, x: x + (dx * this.w) / z / this.mw, y: y + (dy * this.h) / z / this.mh });
+  }
+
+  /** How to look at something: a place in its surroundings; those who travel with both ends of their way. */
+  private framed(state: GameState, target: MapTarget, close = false): Eye | null {
+    const near = (p: { x: number; y: number }, z: number): Eye => ({ z, x: p.x, y: p.y });
+    if (target.kind === 'home') return near(placeOf(state, 0), 0.9);
+    if (target.kind === 'settlement') return settlementById(state, target.id) ? near(placeOf(state, target.id), close ? ZOOM_MAX : 1.25) : null;
+    const site = target.kind === 'site' ? state.realm.sites[target.id] : null;
+    if (target.kind === 'site') return site ? near(site, close ? ZOOM_MAX : 1.25) : null;
+    const party = target.kind === 'party' ? state.realm.parties.find((p) => p.id === target.id) : null;
+    const goer = party ?? (target.kind === 'scout' ? state.realm.scouts.find((s) => s.id === target.id) : null);
+    if (!goer) return null;
+    const a = placeOf(state, goer.from);
+    const b = party ? siteOf(state, party.to) : (goer as Scout);
+    const z = Math.min((this.w * 0.62) / (Math.abs(a.x - b.x) * this.mw + 1), (this.h * 0.56) / (Math.abs(a.y - b.y) * this.mh + 1), 1.25);
+    return { z, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+
+  private gaze(eye: Eye): void {
+    this.z = eye.z;
+    this.cx = eye.x;
+    this.cy = eye.y;
     this.look();
   }
 
-  /** Recentre la carte sur un village-fille, assez près pour que son nom reste lisible. */
-  focusSettlement(state: GameState, id: number): void {
-    if (!this.w) this.resize();
-    const settlement = settlementById(state, id);
-    if (!settlement) return;
-    const at = placeOf(state, id);
-    this.z = Math.max(this.z, 1.8);
-    this.cx = at.x;
-    this.cy = at.y;
-    this.look();
+  private fly(eye: Eye): void {
+    const to = this.within(eye);
+    this.flight = matchMedia('(prefers-reduced-motion: reduce)').matches ? null : { from: { z: this.z, x: this.cx, y: this.cy }, to, since: null };
+    if (!this.flight) this.gaze(to);
+  }
+
+  /** The view a little further on its way, at each frame. */
+  private glide(t: number): void {
+    const f = this.flight;
+    if (!f) return;
+    f.since ??= t;
+    const done = Math.min(1, (t - f.since) / FLIGHT);
+    const e = smoothstep(0, 1, 1 - (1 - done) ** 1.7);
+    const mix = (a: number, b: number): number => a + (b - a) * e;
+    if (done >= 1) this.land();
+    this.gaze(done >= 1 ? f.to : { z: f.from.z * (f.to.z / f.from.z) ** e, x: mix(f.from.x, f.to.x), y: mix(f.from.y, f.to.y) });
+  }
+
+  /** Stops the view where it is: the ways are drawn again as they should be from there. */
+  private land(): void {
+    if (this.flight) this.waysKey = '';
+    this.flight = null;
   }
 
   /** Moves the view by so many screen pixels: the map follows the hand. */
   pan(dx: number, dy: number): void {
+    this.land();
     this.cx -= dx / this.ui / this.z / this.mw;
     this.cy -= dy / this.ui / this.z / this.mh;
     this.look();
@@ -247,6 +316,7 @@ export class WorldMap {
 
   /** Zooms by `factor` around a point of the canvas, which stays under the pointer. */
   zoom(factor: number, px = (this.w * this.ui) / 2, py = (this.h * this.ui) / 2): void {
+    this.land();
     const x = px / this.ui;
     const y = py / this.ui;
     const before = this.z;
@@ -259,16 +329,23 @@ export class WorldMap {
     this.look();
   }
 
+  /** The nearest view to that one that shows nothing but the world. */
+  private within(eye: Eye): Eye {
+    const least = Math.max(this.w / this.mw, this.h / this.mh);
+    const z = Math.max(least, Math.min(Math.max(least, ZOOM_MAX), eye.z));
+    const halfW = this.w / z / 2 / this.mw;
+    const halfH = this.h / z / 2 / this.mh;
+    return { z, x: Math.max(halfW, Math.min(1 - halfW, eye.x)), y: Math.max(halfH, Math.min(1 - halfH, eye.y)) };
+  }
+
   /** Keeps the view inside the world, and works out everything that depends on it. */
   private look(): void {
-    const least = Math.max(this.w / this.mw, this.h / this.mh);
-    this.z = Math.max(least, Math.min(Math.max(least, ZOOM_MAX), this.z));
-    const halfW = this.w / this.z / 2;
-    const halfH = this.h / this.z / 2;
-    this.camX = Math.max(0, Math.min(this.mw - halfW * 2, this.cx * this.mw - halfW));
-    this.camY = Math.max(0, Math.min(this.mh - halfH * 2, this.cy * this.mh - halfH));
-    this.cx = (this.camX + halfW) / this.mw;
-    this.cy = (this.camY + halfH) / this.mh;
+    const eye = this.within({ z: this.z, x: this.cx, y: this.cy });
+    this.z = eye.z;
+    this.cx = eye.x;
+    this.cy = eye.y;
+    this.camX = this.cx * this.mw - this.w / this.z / 2;
+    this.camY = this.cy * this.mh - this.h / this.z / 2;
     // Zoomed out, pictures and names shrink less than the land does: there are fewer pixels, not fewer things to read.
     this.u = Math.max(0.74, Math.min(1.12, this.z ** 0.35)) / this.z;
     this.ko = (this.k * Math.max(0.6, Math.min(1.1, this.z ** 0.5))) / this.z;
@@ -279,7 +356,8 @@ export class WorldMap {
       this.viewKey = key;
       this.routes.clear();
       this.marksKey = '';
-      this.waysKey = '';
+      // While the view flies the ways keep the breadth they had: the whole world would be painted again at every frame.
+      if (!this.flight) this.waysKey = '';
     }
   }
 
@@ -667,17 +745,8 @@ export class WorldMap {
     const unit = TILE * m.scale;
     const { x, z } = roomOf(m.rank);
     const p = this.picture(`place ${m.rank} ${m.speciality} ${m.seed}`, unit, () => place(m.rank, m.speciality, m.seed), 0.3, 0.72, (ctx) => {
-      const town = m.rank >= 5;
       ctx.scale(1, (z * Math.sin(PITCH)) / x);
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, x * 1.1);
-      const [r, v, b] = this.snowy ? [226, 228, 232] : town ? [193, 180, 158] : [205, 174, 122];
-      g.addColorStop(0, `rgba(${r}, ${v}, ${b}, 0.96)`);
-      g.addColorStop(town ? 0.84 : 0.55, `rgba(${r}, ${v}, ${b}, ${town ? 0.92 : 0.8})`);
-      g.addColorStop(1, `rgba(${r}, ${v}, ${b}, 0)`);
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(0, 0, x * 1.1, 0, Math.PI * 2);
-      ctx.fill();
+      trodden(ctx, x, m.rank >= 5, this.snowy);
     });
     this.stamp(this.ctx, p, m.x, m.y, unit);
   }
@@ -803,14 +872,7 @@ export class WorldMap {
     return null;
   }
 
-  /** Where something is on the canvas, and how much room it takes: for a card to open beside it. */
-  anchor(state: GameState, target: MapTarget): { x: number; y: number; r: number } | null {
-    const at = this.spot(state, target);
-    const px = this.z * this.ui;
-    return at ? { x: (at.x - this.camX) * px, y: (at.y - this.camY) * px, r: at.r * px } : null;
-  }
-
-  /** The same, in the world's own pixels. */
+  /** Where something is in the world's own pixels, and how much room it takes. */
   private spot(state: GameState, target: MapTarget): { x: number; y: number; r: number } | null {
     if (target.kind === 'party') {
       const p = state.realm.parties.find((o) => o.id === target.id);
@@ -830,15 +892,6 @@ export class WorldMap {
     }
     const m = this.marks.find((o) => sameTarget(o.target, target));
     return m ? { x: m.x, y: m.box.y + m.box.h / 2, r: Math.max(m.box.w, m.box.h) / 2 + 4 } : null;
-  }
-
-  /** The room a settlement takes on the canvas, its label included: what a card opened beside it should leave in view. */
-  extent(target: MapTarget): { left: number; right: number } | null {
-    const m = this.marks.find((o) => sameTarget(o.target, target));
-    if (!m) return null;
-    const l = m.label?.rect;
-    const px = this.z * this.ui;
-    return { left: (Math.min(m.box.x, l ? l.x : Infinity) - this.camX) * px, right: (Math.max(m.box.x + m.box.w, l ? l.x + l.w : -Infinity) - this.camX) * px };
   }
 
   private freeSites(state: GameState): Site[] {
@@ -892,6 +945,7 @@ export class WorldMap {
   draw(state: GameState, t: number): void {
     if (!this.w) this.resize();
     this.taken = 0;
+    this.glide(t);
     this.paintBase(state);
     this.layout(state);
     this.paintFog(state);
@@ -1189,7 +1243,7 @@ export class WorldMap {
   /** A word next to what the pointer is on, when the map does not already say it. */
   private drawHover(state: GameState): void {
     const target = this.hover;
-    // What is picked has its card open: no need to name it twice.
+    // What is picked is told beside the map: no need to name it twice.
     if (!target || sameTarget(target, this.selected)) return;
     let text = '';
     if (target.kind === 'home') text = 'Retourner au village';
@@ -1241,6 +1295,8 @@ const PICTURES = 320;
 const GROUND_PIXELS = 2.6e6;
 /** The closest look: a little nearer than the home region filling the canvas. */
 const ZOOM_MAX = 1.6;
+/** Seconds the view takes to go somewhere. */
+const FLIGHT = 0.7;
 
 /** Labels are served in order of size: the real headcount, not the rounded text. */
 function parsePop(state: GameState, m: Mark): number {
