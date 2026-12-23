@@ -8,6 +8,7 @@ import { Camera, ZOOM_CLOSE, ZOOM_MIN } from './camera';
 import type { GL } from './engine/gl';
 import { clamp, ease, type Vec3 } from './engine/math';
 import { Stage } from './engine/stage';
+import { Ear, type Heard, type Speech } from './hearing';
 import { Overlay } from './overlay';
 import { loadQuality, Pace, saveQuality, TIERS, type Quality, type Tier } from './quality';
 import { FILE_GAP, Scene, type Farewell } from './scene';
@@ -61,6 +62,11 @@ export class Renderer {
 
   private readonly camera = new Camera();
   private readonly overlay: Overlay;
+  private readonly ear = new Ear();
+  /** What is said for all to hear, from its first word on. */
+  private readonly loud = new WeakSet<object>();
+  /** What is written over whose head: one conversation at a time (see hearing.ts). */
+  heard: ReadonlyMap<number, Heard> = new Map();
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly pace: Pace;
   private quality: Quality;
@@ -217,6 +223,23 @@ export class Renderer {
     return Math.abs(px - foot.x) < r && py < foot.y + r * 0.45 && py > top.y - r * 0.25;
   }
 
+  /** Whoever speaks where one can see them, neither off the picture nor behind a panel. */
+  private speeches(state: GameState): Speech[] {
+    const near = this.following ?? this.selected;
+    return state.settlers.flatMap((s) => {
+      const d = s.say && this.scene.folk.drawn.get(s.id);
+      if (!s.say || !d) return [];
+      const at = this.camera.screen(d.x, d.y + d.tall, d.z);
+      const hidden = at.x < 24 || at.y < this.headroom + 24 || at.x > innerWidth - 24 || at.y > innerHeight - 8 || this.sheets.some((p) => at.x > p.x0 && at.x < p.x1 && at.y > p.y0 && at.y < p.y1);
+      const first = s.id === near || (near !== null && s.task.kind === 'life' && s.task.other === near);
+      if (hidden && !first) return [];
+      const other = s.task.kind === 'life' ? s.task.other : undefined;
+      const circle = s.task.kind === 'life' && s.task.act === 'vigil' ? 'fire' : other === undefined ? `${s.id}` : `${Math.min(s.id, other)}-${Math.max(s.id, other)}`;
+      if (s.say.ttl > 5.5 && other === undefined) this.loud.add(s.say);
+      return [{ id: s.id, text: s.say.text, first, aloud: this.loud.has(s.say), circle, far: Math.hypot(at.x - innerWidth / 2, at.y - innerHeight / 2) }];
+    });
+  }
+
   /** True when the pointer is on the sanctuary. */
   shrineAt(state: GameState, px: number, py: number): boolean {
     return state.buildings.some((b) => b.kind === 'shrine' && b.progress >= 1 && this.hits(px, py, b.x, b.y, 0.6, 0.95));
@@ -315,6 +338,7 @@ export class Renderer {
     const now = SEASON_IDS.indexOf(seasonOf(state));
     const fresh = this.world !== state.tiles;
     this.world = state.tiles;
+    if (fresh) this.ear.clear();
     if (!this.season || fresh) this.season = [0, 1, 2, 3].map((k) => (k === now ? 1 : 0)) as [number, number, number, number];
     const step = dt / SEASON_FADE;
     for (let k = 0; k < 4; k++) this.season[k] = clamp(this.season[k] + (k === now ? step : -step), 0, 1);
@@ -388,6 +412,7 @@ export class Renderer {
 
     // Above the night: what must stay readable.
     overlay.begin(t);
+    this.heard = this.cinematic ? new Map() : this.ear.listen(this.speeches(state), dt);
     if (!this.cinematic) {
       const { zoom } = camera;
       for (const z of scene.sleepers) overlay.sleep(camera.screen(z.x, z.y, z.z), z.text, t, z.id, zoom);
@@ -397,11 +422,12 @@ export class Renderer {
       for (const s of state.settlers) {
         const d = scene.folk.drawn.get(s.id);
         if (!d) continue;
-        const talks = !!s.say || this.thinking === s.id;
+        const line = this.heard.get(s.id);
+        const talks = !!line || this.thinking === s.id;
         if (!talks && !notion?.includes(s.id)) continue;
         const at = camera.screen(d.x, d.y + d.tall * (s.age < ADULT_AGE ? 1.16 : 1.06), d.z);
         const first = s.id === near || (near !== null && s.task.kind === 'life' && s.task.other === near);
-        if (s.say) overlay.bubble(s.id, at, s.say.text, Math.min(1, s.say.ttl / 0.4), first);
+        if (line) overlay.bubble(s.id, at, line.text, line.alpha, first);
         else if (talks) overlay.bubble(s.id, at, null, 1, first);
         else overlay.idea(at, t, s.id);
       }

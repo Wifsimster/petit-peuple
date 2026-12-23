@@ -37,6 +37,7 @@ const KEYS: ReadonlyArray<readonly [string, string]> = [
   ['Espace', 'Pause'],
   ['1 2 3', 'Vitesse du temps'],
   ['F', 'Flâner'],
+  ['T', 'Ce que tu transmets'],
   ['P', 'Habitants'],
   ['G', 'Gazette'],
   ['J', 'Journal'],
@@ -108,7 +109,7 @@ interface Stop {
 
 const STOPS: readonly Stop[] = [
   { target: '#prayers', filled: true, title: 'Leurs prières', text: 'Quand ils ont besoin de toi, ils le disent ici. C’est le meilleur indice de ce qu’il faut leur apprendre ensuite.' },
-  { target: '#purse', title: 'Ton inspiration', text: 'Ta seule monnaie ✨. Elle vient toute seule, plus vite quand ils sont nombreux et heureux, et se dépense juste en dessous.' },
+  { target: '#purse', title: 'Ton inspiration', text: 'Ta seule monnaie ✨. Elle vient toute seule, plus vite quand ils sont nombreux et heureux, et se dépense juste en dessous. La croix range ce volet, la touche T le ramène.' },
   { target: '#teachable', title: 'Ce que tu peux transmettre', text: 'Des savoirs à enseigner, des outils et des miracles à offrir, chacun avec son prix. « Dans l’histoire » raconte quand et comment les humains l’ont vraiment trouvé. Commence par la cueillette : elle est offerte.' },
   { target: '#research', title: 'Ce qu’ils cherchent seuls', text: 'Ils réfléchissent aussi par eux-mêmes, lentement. Ce que tu n’enseignes pas, ils finiront souvent par le trouver.' },
   {
@@ -120,9 +121,9 @@ const STOPS: readonly Stop[] = [
   { target: '#resources', title: 'Leurs réserves', text: 'Nourriture, bois, pierre, et leur humeur. Une flèche dit ce qui monte ou descend ; passe la souris sur un chiffre pour le détail.' },
   { target: '#pop', title: 'Combien ils sont', text: 'Du campement à la mégalopole : clique pour voir ce qu’il leur manque pour franchir le prochain palier.' },
   { target: '#to-folk', title: 'Leurs visages', text: 'Foyer par foyer, ce que chacun fait à l’instant ; choisis quelqu’un et l’image reste à ses côtés. « Flâner », ou la touche F, laisse le regard aller tout seul de l’un à l’autre : de quoi les regarder vivre pendant des heures.' },
-  { target: '#speed', title: 'Le temps', text: 'Pause, vitesse normale, ou accélérée. La barre d’espace met en pause, les touches 1, 2 et 3 règlent la vitesse. Quand tu quittes, la vie continue un peu sans toi.' },
+  { target: '#speed', title: 'Le temps', text: 'Pause, vitesse normale, ou accélérée. À ×1, une journée dure un quart d’heure : de quoi lire tout ce qu’ils se disent. La barre d’espace met en pause, les touches 1, 2 et 3 règlent la vitesse. Quand tu quittes, la vie continue un peu sans toi.' },
   { target: '#say', title: 'Leur parler', text: 'Écris-leur en français, comme tu veux : « cueillez les baies », « comment ça va ? ». Plus tard, un sanctuaire permettra de vraies conversations.' },
-  { target: '#to-journal', title: 'Le journal', text: 'Tout ce qui leur arrive s’écrit juste au-dessus, puis s’efface : naissances, découvertes, saisons, départs de pionniers. Ce bouton, ou la touche J, le rouvre en entier.' },
+  { target: '#to-journal', title: 'Le journal', text: 'Les grandes nouvelles s’écrivent juste au-dessus, puis s’effacent. Ce bouton, ou la touche J, ouvre le journal entier. La croix range tout : le parchemin compte alors ce que tu n’as pas lu.' },
   { target: '#to-civ', title: 'Leur civilisation', text: 'Religion, politique, sciences, arts… huit axes qui avancent avec eux, chacun avec son histoire et ses sources.' },
   { target: '#to-home', title: 'Le menu', text: 'La touche Échap ouvre le menu : sauvegarder, charger, paramètres, quitter. La partie s’enregistre aussi toute seule, et Ctrl+S pose une sauvegarde à tout moment. Bon jeu !' },
 ];

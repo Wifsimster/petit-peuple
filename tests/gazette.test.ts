@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEEDS, gazetteOf, headline, lasting, pageOf, spell, worthTelling } from '../src/sim/gazette';
+import { DEEDS, gazetteOf, headline, lasting, newsworthy, pageOf, spell, worthTelling } from '../src/sim/gazette';
 import { DAY_LENGTH } from '../src/sim/seasons';
 import { LOG_RECENT, LOG_SIZE, createGame, pushLog, step, teach } from '../src/sim/sim';
 import type { Deed, GameEvent, GameState, LogEntry } from '../src/sim/types';
@@ -18,6 +18,13 @@ function journal(...days: Array<Deed | LogEntry['kind'] | Array<Deed | LogEntry[
   );
   return { log, time: days.length * DAY_LENGTH };
 }
+
+describe('a word over the village', () => {
+  it('is for what one would tell a friend: presents and squabbles wait in the journal', () => {
+    const { log } = journal('birth', 'death', 'union', 'learn', 'creator', 'settler', 'gift', 'quarrel', 'bond', 'craft');
+    expect(log.filter(newsworthy).map((e) => e.what ?? e.kind)).toEqual(['birth', 'death', 'union', 'learn', 'creator', 'settler']);
+  });
+});
 
 describe('the gazette', () => {
   it('puts the greatest news on the front page, and of two alike the latest', () => {

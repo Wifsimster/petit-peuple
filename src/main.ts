@@ -15,7 +15,7 @@ import { vantage } from './render/lookout';
 import { Renderer } from './render/renderer';
 import { applyCommunion, applyIntent, awake, sanctuaryListener } from './sim/creator';
 import { absorb, addReflection, emptyLore, legendOf, lessonsFor, loadLore, saveLore, type Lore } from './save/lore';
-import { bootSaves, flushSaves, newWorld, startSaves } from './save/saves';
+import { bootSaves, flushSaves, hasLeft, newWorld, startSaves } from './save/saves';
 import { initUpdate } from './ui/update';
 import { showFallen } from './ui/fallen';
 import { showLore } from './ui/lore';
@@ -26,6 +26,7 @@ import { beliefFallback, foundBelief, nameFallback, namePeople, needsBelief, nee
 import { TOOLS, MANNA } from './sim/catalog';
 import { bless, steer } from './sim/realm';
 import type { GameEvent, GameState, Settler } from './sim/types';
+import { PACE } from './sim/seasons';
 import { pick } from './sim/world';
 import { Hands } from './ui/hands';
 import { initShortcuts, walking, wantsPause } from './ui/keys';
@@ -36,7 +37,9 @@ import { startSize } from './ui/size';
 import { Stroll } from './ui/stroll';
 import { startTips } from './ui/tips';
 
+/** Real seconds between two steps of the world at ×1, and what each is worth over there. */
 const STEP = 1 / 30;
+const TICK = STEP * PACE;
 const CHOICE_KEY = 'petit-peuple-mind';
 
 const canvas = document.getElementById('world') as HTMLCanvasElement;
@@ -99,6 +102,11 @@ mind.onSpend = () => saveBook(mind.book);
 let started = false;
 /** The game is not played without a mind: the world only moves while the chosen one answers, within the day's limit. */
 const minded = (): boolean => !!mind.model && !mind.capped;
+/** The guided tour, with everything it points at in its place. */
+function showAround(): void {
+  hud.spread();
+  startTour();
+}
 /** What the home screen offers to continue, or null for a world that has not begun. */
 const resume = (): string | null =>
   saved || state.time > 0 ? `${state.people ? `${state.people.name} · ` : ''}Jour ${dayNumber(state)} · ${state.settlers.length} habitants` : null;
@@ -168,7 +176,7 @@ function mourn(): void {
     started = false;
     openIntro((tour) => {
       meetThem();
-      if (tour) startTour();
+      if (tour) showAround();
     });
   });
   if (reflected.has(world)) return;
@@ -216,13 +224,13 @@ const hud = new Hud({
       presence.back(state.time);
       const since = leftAt;
       leftAt = null;
-      if (tour) startTour();
+      if (tour) showAround();
       // The village first, for a breath; then what it did without its creator.
       else if (!fresh && since !== null && !state.doom.fallen && newsstand.missed(since)) window.setTimeout(() => newsstand.open(), 900);
     } else
       openIntro((tour) => {
         meetThem();
-        if (tour) startTour();
+        if (tour) showAround();
       });
   },
   home: () => {
@@ -445,16 +453,16 @@ async function murmur(): Promise<void> {
   if (world === state) chatter.add(world, lines);
 }
 
-/** Each settler's bubble at the last frame, to tell a new one from one still up. */
-const speaking = new Map<number, NonNullable<Settler['say']>>();
+/** What was written over each head at the last frame, to tell a new line from one still up. */
+const speaking = new Map<number, string>();
 /** Gives a voice to every bubble that has just appeared. */
 function voices(): void {
-  for (const s of state.settlers) {
-    if (!s.say) speaking.delete(s.id);
-    else if (speaking.get(s.id) !== s.say) {
-      speaking.set(s.id, s.say);
-      sound.babble(s.id, s.say.text, s.age < ADULT_AGE);
-    }
+  for (const id of speaking.keys()) if (!renderer.heard.has(id)) speaking.delete(id);
+  for (const [id, { text }] of renderer.heard) {
+    if (speaking.get(id) === text) continue;
+    speaking.set(id, text);
+    const who = state.settlers.find((s) => s.id === id);
+    if (who) sound.babble(id, text, who.age < ADULT_AGE);
   }
 }
 
@@ -519,7 +527,7 @@ const back = (run: () => void) => (): void => {
 const press = (id: string): (() => void) => back(() => document.getElementById(id)?.click());
 initShortcuts({
   1: pace(1), 2: pace(2), 3: pace(4),
-  m: press('to-map'), c: press('to-civ'), j: press('to-journal'), p: press('to-folk'),
+  m: press('to-map'), c: press('to-civ'), j: press('to-journal'), p: press('to-folk'), t: back(() => hud.togglePanel()),
   g: back(() => {
     if (!started) return;
     sound.ui('open');
@@ -581,10 +589,12 @@ let wasCapped = false;
 function frame(now: number): void {
   let elapsed = (now - last) / 1000;
   last = now;
+  // The player is leaving: what is being written is what is on the screen.
+  if (hasLeft()) return void requestAnimationFrame(frame);
   if (elapsed > 0.5) {
     // The tab was in the background: the village lived on meanwhile.
     if (speed > 0 && started && minded()) {
-      fastForward(state, elapsed * speed);
+      fastForward(state, elapsed * speed * PACE);
       // What was waiting to be said has aged with the village.
       chatter.tick(elapsed);
     }
@@ -595,10 +605,10 @@ function frame(now: number): void {
   if (alive) acc += elapsed * speed;
   let guard = 0;
   while (acc >= STEP && guard++ < 20) {
-    step(state, STEP, events);
+    step(state, TICK, events);
     acc -= STEP;
     // Their record: which model thought for them, and for how long.
-    if (state.led && mind.model) noteModel(state, mind.model, STEP);
+    if (state.led && mind.model) noteModel(state, mind.model, TICK);
   }
   if (acc >= STEP) acc = 0;
   const playing = alive && speed > 0;

@@ -9,8 +9,15 @@ import type { GameState, HappeningKind, SeasonId } from './types';
  * anyone away, and every number here is bounded.
  */
 
-/** Six minutes: long enough to see a morning's work, a shared meal, an afternoon of one's own and an evening by the fire. */
+/** Seconds of the village's own time, long enough for a morning's work, a shared meal, an afternoon of one's own and an evening by the fire. */
 export const DAY_LENGTH = 360;
+/**
+ * Seconds of the village that go by in one real second, at ×1. People half a
+ * tile tall who cover two tiles in a second run rather than walk, and thirty of
+ * them say more than anyone can read: at this pace they stroll, a line has the
+ * time to be read, and a day lasts a quarter of an hour.
+ */
+export const PACE = 0.4;
 /** The hours of a day, as shares of it: when they eat together at noon, when the day's work is done, when supper is ready… */
 export const MIDDAY = [0.35, 0.43] as const;
 export const DUSK = 0.6;
@@ -18,7 +25,7 @@ export const SUPPER = 0.65;
 export const NIGHT_START = 0.72;
 /** … and when the evening by the fire is over. */
 export const BEDTIME = 0.86;
-/** Three days a season: a year lasts 72 minutes, long enough to prepare for winter, short enough to see it come back. */
+/** Three days a season: a year lasts three hours, long enough to prepare for winter, short enough to see it come back. */
 export const SEASON_DAYS = 3;
 export const SEASON_LENGTH = SEASON_DAYS * DAY_LENGTH;
 export const YEAR_LENGTH = 4 * SEASON_LENGTH;

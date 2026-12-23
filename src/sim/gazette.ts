@@ -57,6 +57,9 @@ export const DEEDS: Record<Deed, DeedDef> = {
 /** Worth keeping in the journal long after the day it was written. */
 export const lasting = (e: Pick<LogEntry, 'what'>): boolean => !!e.what && DEEDS[e.what].weight >= 5;
 
+/** Worth a word over the village the moment it happens: what is said to the player and by them, the seasons, and what one would tell a friend. Presents and squabbles are for whoever opens the journal. */
+export const newsworthy = (e: Pick<LogEntry, 'what' | 'kind'>): boolean => (e.what ? DEEDS[e.what].weight >= 4 : e.kind !== 'bond' && e.kind !== 'craft');
+
 /** Where a line that says nothing of itself belongs; what the player said and was told stays in the journal. */
 const KINDS: Record<LogEntry['kind'], Page | null> = { story: 'world', learn: 'mind', build: 'hands', craft: 'hands', birth: 'folk', bond: 'folk', creator: null, settler: null, system: null };
 

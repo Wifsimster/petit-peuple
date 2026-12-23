@@ -20,7 +20,7 @@ import { pictureFor, questPicture } from '../sim/pictures';
 import { syncKnowledgeMap } from './knowledge';
 import { leaveBeside, sure } from './dialog';
 import { HISTORY_AGES, MONUMENTS, SPECIALITIES, annalDate, monumentCost, monuments } from '../sim/history';
-import type { Gazette } from '../sim/gazette';
+import { newsworthy, type Gazette } from '../sim/gazette';
 import { LAST_RANK, RANKS, formatPop, missingNeeds, needLabel, population, rankDef } from '../sim/ranks';
 import { DAY_LENGTH, SEASONS, SEASON_DAYS, SEASON_IDS, seasonOf, seasonProgress, yearNumber } from '../sim/seasons';
 import {
@@ -40,7 +40,7 @@ import {
 } from '../sim/sim';
 import { SITES, localDaughter, realmPopulation, siteOf } from '../sim/realm';
 import { SOURCES } from '../sim/sources';
-import type { Building, GameEvent, GameState, SiteKind } from '../sim/types';
+import type { Building, GameEvent, GameState, LogEntry, SiteKind } from '../sim/types';
 import type { Sheet } from '../render/bubbles';
 
 /** The lever a skill raises, and its step on it, for its card. */
@@ -137,6 +137,12 @@ export class Hud {
   private readonly talk = el('talk');
   private readonly toJournal = el<HTMLButtonElement>('to-journal');
   private readonly journal = el('journal');
+  /** When each recent line was first seen here, in the page's own milliseconds: it stays as long as a reader needs, whatever the pace of the village. */
+  private readonly told = new Map<number, number>();
+  /** The last line seen while the talk was in sight: what came since is counted on the scroll. */
+  private seenTo = 0;
+  /** The world whose journal is being told: what another one had already written is no news. */
+  private read: GameState | null = null;
   /** The lines of the journal as they stand on screen, by what they were written from. */
   private lines: ReadonlyMap<string, Element> = new Map();
   private readonly input = el<HTMLTextAreaElement>('say-input');
@@ -245,12 +251,17 @@ export class Hud {
     });
     new Composer(el<HTMLFormElement>('say'), (text) => actions.say(text));
     el('to-home').addEventListener('click', () => actions.home());
-    this.toTeach.addEventListener('click', () => {
-      this.sheet(!document.body.classList.contains('sheet'));
-      actions.ui('click');
-    });
+    this.toTeach.addEventListener('click', () => this.togglePanel());
+    el('panel-close').addEventListener('click', () => this.togglePanel());
+    document.body.classList.toggle('folded', stored(PANEL_KEY) === 'shut');
     this.toJournal.addEventListener('click', () => this.unrollJournal());
-    this.journal.addEventListener('click', (e) => (e.target as Element).closest('#to-gazette') && actions.gazette());
+    el('talk-close').addEventListener('click', () => this.tuckTalk(true));
+    this.talk.classList.toggle('shut', stored(TALK_KEY) === 'shut');
+    this.journal.addEventListener('click', (e) => {
+      const { id } = (e.target as Element).closest('button') ?? {};
+      if (id === 'to-gazette') actions.gazette();
+      else if (id === 'journal-close') this.unrollJournal(false);
+    });
     // On a phone one prayer shows, and the others behind it: a touch spreads them out, another puts them away.
     this.prayers.addEventListener('click', () => this.prayers.classList.toggle('all'));
     this.wireEscape();
@@ -405,10 +416,43 @@ export class Hud {
     if (up) this.unrollJournal(false);
   }
 
+  /** What can be passed on, there or put away: a choice that is kept on a computer, a sheet that comes and goes on a phone. */
+  togglePanel(): void {
+    const { classList } = document.body;
+    const up = classList.contains('sheet') || (!narrow() && !classList.contains('folded'));
+    if (!narrow()) {
+      classList.toggle('folded', up);
+      store(PANEL_KEY, up ? 'shut' : '');
+    }
+    this.sheet(!up && narrow());
+    this.toTeach.setAttribute('aria-expanded', String(!up));
+    this.actions.ui('click');
+  }
+
+  /** Everything that can be put away, back in its place: one is about to be shown around. */
+  spread(): void {
+    if (document.body.classList.contains('folded')) this.togglePanel();
+    this.tuckTalk(false);
+  }
+
+  /** The words at the bottom of the screen, put away behind their scroll, or back. */
+  private tuckTalk(away: boolean): void {
+    if (this.talk.classList.contains('shut') === away) return;
+    if (away) this.unrollJournal(false);
+    this.talk.classList.toggle('shut', away);
+    store(TALK_KEY, away ? 'shut' : '');
+    this.actions.ui('click');
+    if (this.state) this.updateJournal(this.state);
+    if (away) this.toJournal.focus({ preventScroll: true });
+  }
+
   /** The journal, from its last lines to everything it still remembers, and back. */
   unrollJournal(open = !this.talk.classList.contains('open')): void {
     if (this.talk.classList.contains('open') === open) return;
-    if (open) this.sheet(false);
+    if (open) {
+      this.sheet(false);
+      this.tuckTalk(false);
+    }
     this.talk.classList.toggle('open', open);
     this.toJournal.setAttribute('aria-expanded', String(open));
     this.actions.ui('click');
@@ -874,8 +918,22 @@ export class Hud {
     const atEnd = this.journal.scrollHeight - this.journal.scrollTop - this.journal.clientHeight < 24;
     let day = 0;
     const about = topics(state);
-    // Left folded, it says what is new and then makes way for the island: nothing is lost, the scroll beside the field has it all.
-    const shown = open ? state.log : state.log.slice(-6).filter((e) => state.time - e.time < NEWS_LIFE);
+    // Left folded, it says what is new, long enough to be read, then makes way for the island: nothing is lost, the scroll beside the field has it all.
+    const now = performance.now();
+    const recent = state.log.slice(-12);
+    for (const id of this.told.keys()) if (!recent.some((e) => e.id === id)) this.told.delete(id);
+    for (const e of recent) if (!this.told.has(e.id)) this.told.set(e.id, state === this.read ? now : -Infinity);
+    const last = state.log[state.log.length - 1]?.id ?? 0;
+    if (state !== this.read) this.seenTo = last;
+    this.read = state;
+    const left = (e: LogEntry): number => stayOf(e) - (now - this.told.get(e.id)!);
+    const shut = this.talk.classList.contains('shut');
+    if (!shut) this.seenTo = last;
+    const unread = shut ? state.log.filter((e) => e.id > this.seenTo && newsworthy(e)).length : 0;
+    const badge = this.toJournal.querySelector('.badge')!;
+    const missed = unread ? String(Math.min(99, unread)) : '';
+    if (badge.textContent !== missed) badge.textContent = missed;
+    const shown = open ? state.log : shut ? [] : recent.filter((e) => newsworthy(e) && left(e) > 0).slice(-NEWS_SHOWN);
     const lines = shown.flatMap((e) => {
       // A line that names something they learnt, made or reached opens its explanation; one about people leads to them.
       const more = !!about(e.text);
@@ -891,10 +949,10 @@ export class Hud {
       day = its;
       return [`<p class="journal-day">${SEASONS[seasonOf(e)].name}, jour ${its}</p>`, line];
     });
-    if (open) lines.unshift('<header class="journal-head"><strong>Le journal</strong><button type="button" id="to-gazette" aria-keyshortcuts="G" title="L’essentiel de ces jours sur une page (G)">🗞️ La gazette</button></header>');
+    if (open) lines.unshift('<header class="journal-head"><strong>Le journal</strong><button type="button" id="to-gazette" aria-keyshortcuts="G" title="L’essentiel de ces jours sur une page (G)">🗞️ La gazette</button><button type="button" id="journal-close" class="tuck" title="Refermer le journal (J)" aria-label="Refermer le journal">✕</button></header>');
     if (this.hearing) lines.push(typing(this.hearing));
     this.lines = relay(this.journal, this.lines, lines);
-    const old = new Set(open ? [] : shown.filter((e) => state.time - e.time > NEWS_LIFE / 3).map((e) => String(e.id)));
+    const old = new Set(open ? [] : shown.filter((e) => left(e) < NEWS_FADE).map((e) => String(e.id)));
     for (const node of this.journal.children) node.classList.toggle('old', old.has((node as HTMLElement).dataset.entry ?? ''));
     if (open && atEnd) this.journal.scrollTop = this.journal.scrollHeight;
   }
@@ -1070,11 +1128,31 @@ export class Hud {
 
 /** The way to what is missing, on the home screen. */
 const CHOOSE_MIND = '<button type="button" data-mind>🧠 Choisir un esprit</button>';
-/** How long a line stays over the map, in the village's own time: about two minutes at an ordinary pace. */
-const NEWS_LIFE = 120;
+/** Lines over the map at once, and the milliseconds a leaving one takes to fade. */
+const NEWS_SHOWN = 2;
+const NEWS_FADE = 1200;
+/** How long a line stays over the map, in real milliseconds: the time to notice it and to read it twice; longer when it is an answer to the player. */
+const stayOf = (e: Pick<LogEntry, 'kind' | 'text'>): number => (e.kind === 'settler' || e.kind === 'creator' ? 26_000 : 9000) + e.text.length * 110;
 /** Customs listed above the conversation of the sanctuary; the others are one click away. */
 const CUSTOMS_SHOWN = 5;
 const VOICE_KEY = 'petit-peuple-voice';
+/** What the player has put away, to be found so the next day. */
+const PANEL_KEY = 'petit-peuple-panel';
+const TALK_KEY = 'petit-peuple-talk';
+function stored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function store(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // It simply will not be remembered.
+  }
+}
 
 /** What is said of the direction they pursue, by what it will become. */
 const QUEST_LEADS = {

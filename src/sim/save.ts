@@ -7,7 +7,7 @@ import { ELDER_AGE, PASSING_AGE } from './life';
 import { backfillSettler } from './people';
 import { backfillRun } from './run';
 import { backfillTrails } from './trails';
-import { DAY_LENGTH } from './seasons';
+import { DAY_LENGTH, PACE } from './seasons';
 import { ADULT_AGE, pushLog, step } from './sim';
 import type { GameEvent, GameState } from './types';
 
@@ -171,12 +171,14 @@ export function fastForward(state: GameState, seconds: number): number {
   return away;
 }
 
-/** Lets the village live through the time the game was closed. Returns the seconds simulated. */
+/** Lets the village live through the time the game was closed. Returns the real seconds it made up for. */
 export function catchUp(state: GameState, now: number): number {
   if (!state.savedAt) return 0;
   const gap = (now - state.savedAt) / 1000;
   if (gap < 20) return 0;
-  const away = fastForward(state, gap);
+  // The village went on at the pace it has under one's eyes.
+  const away = Math.min(MAX_OFFLINE_SECONDS, gap);
+  fastForward(state, away * PACE);
   for (const s of state.settlers) s.say = null;
   pushLog(state, 'system', `Pendant ton absence (${Math.max(1, Math.round(away / 60))} min), la vie a continué au village.`);
   return away;

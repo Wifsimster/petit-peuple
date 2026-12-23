@@ -111,9 +111,12 @@ export function queued<T extends Pick<News, 'weight'>>(waiting: readonly T[], fr
   return all;
 }
 
-const STAY = { find: 5200, joy: 6500, grief: 8000 } as const;
+/** Long enough to be noticed, read, and looked at once more. */
+const STAY = { find: 9000, joy: 11_000, grief: 14_000 } as const;
+/** Under the pointer it stays; this long after the pointer has left. */
+const AFTER = 3000;
 /** What waited longer than this behind a dialog is no longer news. */
-const STALE = 25_000;
+const STALE = 45_000;
 
 export class Herald {
   private waiting: Array<News & { at: number }> = [];
@@ -130,6 +133,8 @@ export class Herald {
       this.leave();
       if (what) this.open(what);
     });
+    this.card.addEventListener('pointerenter', () => clearTimeout(this.timer));
+    this.card.addEventListener('pointerleave', () => this.shown && this.wait(AFTER));
   }
 
   private shown: News | null = null;
@@ -162,7 +167,12 @@ export class Herald {
     this.card.className = news.tone;
     this.card.title = news.opens === 'map' ? 'Voir sur la carte du monde' : !news.opens ? 'Fermer' : 'since' in news.opens ? 'Ouvrir la gazette' : 'person' in news.opens ? 'Faire connaissance' : 'En savoir plus';
     this.card.hidden = false;
-    this.timer = window.setTimeout(() => this.leave(), news.stay ?? STAY[news.tone]);
+    this.wait(news.stay ?? STAY[news.tone]);
+  }
+
+  private wait(ms: number): void {
+    clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => this.leave(), ms);
   }
 
   private leave(): void {

@@ -170,10 +170,10 @@ export function goesOn(state: GameState, shot: Shot): boolean {
 }
 
 /** Seconds a shot lasts at most, and at least, were it over at once. */
-const MOST = { village: 13, fire: 46, people: 28 } as const;
-const LEAST = 5;
+const MOST = { village: 16, fire: 80, people: 50 } as const;
+const LEAST = 8;
 /** Seconds the eye lingers once the scene is over. */
-const LINGER = 2.2;
+const LINGER = 3;
 /** Beyond this many tiles one does not walk there: the picture closes, and opens elsewhere. */
 const WALK = 8;
 /** Seconds without a move of the hand before the pointer and the buttons fade. */

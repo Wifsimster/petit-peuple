@@ -39,12 +39,13 @@
     <!-- One column on the right: the purse and what it buys, then the ways out of the village. On a phone they part: a bar of tabs at the bottom, and a sheet above it. -->
     <div id="side">
       <aside id="panel" aria-label="Ce que tu peux faire pour eux">
+        <button type="button" id="panel-close" class="tuck" aria-label="Ranger ce panneau" data-tip="Il laisse la place au village. Le bouton ✨ Enseigner le ramène." data-tip-name="Ranger ce panneau" data-key="T">✕</button>
         <header id="purse"></header>
         <section id="research"></section>
         <div id="teachable"></div>
       </aside>
       <nav id="dock" aria-label="Aller voir">
-        <button id="to-teach" class="dock-button" type="button" aria-expanded="false" aria-controls="panel">✨<span class="dock-name">Enseigner</span><b class="badge"></b></button>
+        <button id="to-teach" class="dock-button" type="button" aria-expanded="false" aria-controls="panel" aria-keyshortcuts="T" data-tip="Ce qu’ils cherchent, et ce que tu peux leur apprendre ou leur offrir." data-tip-name="Enseigner" data-key="T">✨<span class="dock-name">Enseigner</span><b class="badge"></b></button>
         <button id="to-folk" class="dock-button" type="button" aria-expanded="false" aria-controls="folk" aria-keyshortcuts="P" data-tip="Tous leurs visages, foyer par foyer, et ce que chacun fait à l’instant." data-tip-name="Habitants" data-key="P">👪<span class="dock-name">Habitants</span><b class="badge"></b></button>
         <button id="to-knowledge" class="dock-button" type="button" data-know-open aria-keyshortcuts="S" data-tip-name="Arbre des savoirs" data-key="S" hidden>🌳<span class="dock-name">Savoirs</span><b class="badge"></b></button>
         <button id="to-shrine" class="dock-button" type="button" hidden></button>
@@ -77,8 +78,9 @@
       <section id="talk">
         <div id="journal" role="log" aria-live="polite" aria-label="Journal du village"></div>
         <form id="say" class="composer" autocomplete="off">
-          <button type="button" id="to-journal" aria-label="Tout le journal" aria-expanded="false" aria-controls="journal" aria-keyshortcuts="J" data-tip="Relire tout ce qui est arrivé ces derniers jours." data-tip-name="Tout le journal" data-key="J">📜</button>
+          <button type="button" id="to-journal" aria-label="Tout le journal" aria-expanded="false" aria-controls="journal" aria-keyshortcuts="J" data-tip="Relire tout ce qui est arrivé ces derniers jours." data-tip-name="Tout le journal" data-key="J">📜<b class="badge"></b></button>
           <textarea id="say-input" rows="1" maxlength="300" placeholder="Parle à ton peuple…" aria-label="Parler à ton peuple" enterkeyhint="send"></textarea>
+          <button type="button" id="talk-close" class="tuck" aria-label="Ranger le journal" data-tip="Plus rien ne s’affiche ici : le parchemin garde le compte des nouvelles, et ramène tout." data-tip-name="Ranger le journal">✕</button>
           <div class="composer-addon">
             <button type="submit" class="composer-send" title="Dire (Entrée)" aria-label="Dire">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>

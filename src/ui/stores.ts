@@ -1,4 +1,4 @@
-import { DAY_LENGTH } from '../sim/seasons';
+import { DAY_LENGTH, PACE } from '../sim/seasons';
 import { MAX_INSPIRATION, averageMood, foodDays, inspirationRate, stockCap } from '../sim/sim';
 import type { GameState, ResourceKind } from '../sim/types';
 
@@ -143,7 +143,7 @@ export class Stores {
   private fill(state: GameState): void {
     const have = Math.floor(state.inspiration);
     const full = state.inspiration >= MAX_INSPIRATION - 0.5;
-    const rate = Math.max(1, Math.round(inspirationRate(state) * 60));
+    const rate = Math.max(1, Math.round(inspirationRate(state) * 60 * PACE));
     put(this.sum, String(have));
     put(this.rate, full ? 'pleine\u00a0!' : `+${rate} par minute`);
     this.purse.style.setProperty('--full', String(Math.min(1, state.inspiration / MAX_INSPIRATION)));

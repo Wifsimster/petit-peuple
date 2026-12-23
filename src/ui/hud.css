@@ -67,10 +67,28 @@
 #side > * { pointer-events: auto; }
 #panel { flex: 0 1 auto; min-height: 0; padding: 0 14px 12px; overflow-y: auto; overscroll-behavior: contain; }
 #panel h2 { margin: 15px 0 2px; font-size: 1.02rem; }
+/* What puts a panel away, in its corner. */
+.tuck {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; font: inherit; font-size: 0.82rem; line-height: 1; cursor: pointer; color: #6b5241; background: none; transition: background 0.15s, color 0.15s;
+}
+.tuck:hover { background: rgba(255, 253, 246, 0.95); color: var(--accent-deep); }
+.tuck:focus-visible { outline: 3px solid color-mix(in srgb, var(--gold-deep) 80%, transparent); outline-offset: -1px; }
+/* It floats over the purse without taking any room from it. */
+#panel-close { position: sticky; top: 9px; z-index: 3; float: right; margin: 9px -7px -37px 0; }
+@media (min-width: 761px) {
+  #panel { transition: opacity 0.2s, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), display 0.2s allow-discrete; }
+  body.folded:not(.sheet) #panel { display: none; opacity: 0; transform: translateX(18px); }
+  @starting-style { body:not(.folded) #panel { opacity: 0; transform: translateX(18px); } }
+  /* Put away, it leaves its button in the row, as on a phone. */
+  body.folded:not(.sheet) #to-teach { display: flex; }
+  #to-teach .badge { background: #a8650a; }
+}
+/* One more button in the row, and the field to its left: they share what a small window has. */
+@media (min-width: 761px) and (max-width: 1040px) { body.folded #talk { max-width: calc(100vw - 530px); } }
 
 /* The purse: what everything here is paid with. It stays in sight while the rest goes by. */
 #purse {
-  position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 42px auto 1fr auto; grid-template-rows: auto 9px; align-items: center; gap: 1px 8px; margin: 0 -14px; padding: 9px 15px 11px 10px;
+  position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 42px auto 1fr auto; grid-template-rows: auto 9px; align-items: center; gap: 1px 8px; margin: 0 -14px; padding: 9px 44px 11px 10px;
   background: linear-gradient(180deg, #fff3cd, #ffe6a4); border-bottom: 1.5px solid #dfb968; border-radius: 16px 16px 0 0; cursor: default;
 }
 .purse-star { grid-row: 1 / 3; display: grid; place-items: center; }
@@ -196,8 +214,21 @@ button.seeking:hover { background: rgba(255, 255, 255, 0.75); }
 #talk { flex: 0 0 auto; width: 100%; display: flex; flex-direction: column; gap: 7px; pointer-events: none; }
 #person[hidden] + #talk { margin-top: auto; }
 
+/* At rest the field is a small thing on the edge of the picture; it opens up for whoever writes in it. */
+#say { align-self: flex-start; width: 100%; box-sizing: border-box; transition: width 0.22s cubic-bezier(0.16, 1, 0.3, 1), background 0.15s, border-color 0.12s, box-shadow 0.12s; }
+#talk:not(.open, .shut) #say:not(:has(textarea:is(:focus, :not(:placeholder-shown)))) {
+  width: 246px; padding-block: 1px; background: rgba(255, 249, 235, 0.86); border-color: rgba(176, 138, 84, 0.55); box-shadow: 0 2px 8px rgba(52, 34, 12, 0.18);
+  & .composer-addon { display: none; }
+}
+#say:has(textarea:is(:focus, :not(:placeholder-shown))) #talk-close, #talk.open #talk-close { display: none; }
+#talk-close { align-self: center; }
+/* Put away: the scroll alone, with the count of what was not read. */
+#talk.shut #journal { display: none; }
+#talk.shut #say { width: auto; padding: 3px; border-radius: 50%; cursor: default; & :is(textarea, #talk-close, .composer-addon) { display: none; } }
+#talk.shut #to-journal { width: 40px; height: 40px; margin: 0; & .badge { top: -9px; right: -11px; background: #8a5a17; } }
+
 /* The journal, unrolled: everything it still remembers, day after day. */
-#to-journal { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-left: -9px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 1.3rem; cursor: pointer; }
+#to-journal { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-left: -9px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 1.3rem; cursor: pointer; }
 #to-journal .ico { width: 27px; height: 27px; }
 #to-journal:hover, #to-journal[aria-expanded='true'] { background: #f3dfae; }
 #talk.open { flex: 0 1 auto; min-height: 0; }
@@ -208,7 +239,8 @@ button.seeking:hover { background: rgba(255, 255, 255, 0.75); }
 #talk.open #journal > * { flex: none; }
 /* Its name, and the way to the same days sorted out: in view however far one reads back. */
 .journal-head { position: sticky; top: -12px; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -12px -12px 0; padding: 9px 10px 8px 16px; background: linear-gradient(180deg, #fffaf0 calc(100% - 8px), rgba(255, 250, 240, 0)); }
-.journal-head strong { font-family: var(--display); font-weight: 600; font-size: 1.12rem; }
+.journal-head strong { margin-right: auto; font-family: var(--display); font-weight: 600; font-size: 1.12rem; }
+#talk.open #say { width: 100%; }
 #to-gazette {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 1px 8px; border: 1.5px solid var(--edge); border-radius: 99px; cursor: pointer; white-space: nowrap;
   font-family: var(--display); font-weight: 600; font-size: 0.88rem; color: var(--ink); background: linear-gradient(180deg, #fffdf6, #f6e6c2); box-shadow: 0 1.5px 0 #c7a873; transition: filter 0.12s, transform 0.08s;

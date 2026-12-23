@@ -54,7 +54,7 @@ Tu veilles sur un petit peuple dont tu connais chaque visage, de ses premiers pa
 
 ## Ce que tu y trouves
 
-- 🕰️ **Un temps long** : une journée dure six minutes, et les nouveaux venus arrivent un par un, enfant d'un couple ou voyageur venu de la mer. Vingt habitants au bout de quatre à cinq heures, et chacun a un visage et un nom.
+- 🕰️ **Un temps long** : une journée dure un quart d'heure, et chaque phrase reste le temps d'être lue. Les nouveaux venus arrivent un par un, enfant d'un couple ou voyageur venu de la mer, et chacun a un visage et un nom.
 - 🔥 **Des journées à regarder** : repas partagés, études, petites tâches, objets faits à la main et offerts, jeux des enfants, veillées. La fiche de chacun raconte sa vie depuis le premier jour.
 - 🔭 **Le jeu tourne, tu regardes** : lance « Flâner », et l'image passe d'une dispute à une flûte qu'on taille, d'une étude à la veillée. Ou choisis quelqu'un et suis sa journée pas à pas.
 - 🖥️ **Du portable au grand écran** : l'interface et le village grandissent avec la fenêtre, et la taille se règle dans *Paramètres › Image*.

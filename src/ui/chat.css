@@ -104,7 +104,16 @@ dialog .composer:focus-within { box-shadow: 0 0 0 3.5px rgba(238, 172, 51, 0.38)
 #journal .message { max-width: min(92%, 30rem); }
 #journal .message-header { padding: 0 9px; border-radius: 99px; color: var(--ink); background: rgba(255, 248, 232, 0.92); }
 #journal .bubble { padding: 5px 12px 6px; font-size: 0.86rem; font-weight: 600; }
-#journal .entry.old { opacity: 0.84; }
+/* Folded, a line or two at the edge of the picture: small, dark and see-through, there to be glanced at. */
+#talk:not(.open) #journal { gap: 4px; }
+#talk:not(.open) #journal .entry { transition: opacity 0.6s; animation: told 0.45s ease-out; }
+#talk:not(.open) #journal .entry.old { opacity: 0; }
+#talk:not(.open) #journal .marker {
+  max-width: min(100%, 25rem); padding: 3px 11px 4px; border-radius: 10px; font-size: 0.8rem; font-weight: 600; line-height: 1.35; color: #fff6e4; background: rgba(44, 30, 18, 0.72); box-shadow: none;
+}
+#talk:not(.open) #journal .marker.typing { color: #f3e2c4; }
+#talk:not(.open) #journal .entry-faces img { width: 22px; height: 22px; border-radius: 7px; border-color: rgba(255, 246, 228, 0.8); box-shadow: none; }
+@keyframes told { from { opacity: 0; transform: translateY(5px); } }
 /* Those it is about, before what is said of them. */
 .marker.faced .marker-content { display: flex; align-items: center; gap: 9px; }
 .entry-faces { flex: none; display: flex; margin: -1px 0 -2px -5px; }
@@ -122,3 +131,4 @@ dialog .composer:focus-within { box-shadow: 0 0 0 3.5px rgba(238, 172, 51, 0.38)
 @media (max-width: 760px) {
   .composer textarea { max-height: 4.2rem; }
 }
+@media (prefers-reduced-motion: reduce) { #talk:not(.open) #journal .entry { animation: none; } }

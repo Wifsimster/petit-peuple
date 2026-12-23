@@ -78,7 +78,9 @@ sous Linux, `~/Library/Application Support/PetitPeuple/saves` sous macOS.
 - **Automatiques** : trois sauvegardes tournantes par monde, une toutes les 5 minutes, pour revenir
   en arrière.
 - **Manuelles** : bouton 💾 ou `Ctrl+S`, avec un nom ; elles restent jusqu'à ce qu'on les supprime.
-- **Enregistrer et quitter** : écrit la partie, attend la confirmation du disque, puis arrête le jeu.
+- **Enregistrer et quitter** : un voile « À bientôt » se pose sur le village, la partie s'écrit, le disque
+  confirme, puis le jeu s'arrête. La croix de la fenêtre fait la même chose sans rien montrer : la fenêtre
+  disparaît aussitôt, et la partie s'écrit derrière elle (`leave_quietly` dans `src-tauri/src/main.rs`).
 - **Export / import** d'une partie dans un fichier, pour la copier sur une autre machine.
 
 Chaque écriture passe par un fichier temporaire vidé sur le disque puis renommé : une coupure laisse
@@ -213,9 +215,9 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
 | --- | --- |
 | En haut à gauche | La **plaque** du village (nom, rang, habitants ; un clic montre le prochain palier) et les **réserves** : la barre dit si elles sont pleines, la flèche ce qui monte ou descend sur une journée |
 | En haut à droite | La saison et le jour, la vitesse, 🔭 **Flâner**, le menu |
-| À droite | L'**inspiration**, puis tout ce qu'elle achète. « Dans l'histoire » déplie le récit et la source d'un savoir |
+| À droite | L'**inspiration**, puis tout ce qu'elle achète. « Dans l'histoire » déplie le récit et la source d'un savoir. La croix range le volet : il devient le bouton **Enseigner** du quai |
 | En bas à droite | Le **quai** : Habitants, Savoirs, Civilisation, Sanctuaire, Carte |
-| À gauche | Leurs prières (à côté d'une liste ou d'une fiche, une seule, les autres d'un clic), la liste des **habitants** ou la fiche de l'un d'eux, les dernières lignes du **journal** (elles s'effacent au bout de deux minutes ; un visage mène à la personne, un ⓘ à la fiche de la découverte) et le champ pour leur parler |
+| À gauche | Leurs prières (à côté d'une liste ou d'une fiche, une seule, les autres d'un clic), la liste des **habitants** ou la fiche de l'un d'eux, les deux dernières grandes nouvelles du **journal** (elles s'effacent une fois lues ; un visage mène à la personne, un ⓘ à la fiche de la découverte) et le champ pour leur parler |
 | Au centre, un instant | Les **grands moments** : savoir acquis, rang franchi, village fondé, malheur. Une naissance, une arrivée, une union, un deuil montrent le visage de qui les vit. Un clic en dit plus, ou mène à la personne |
 
 | Touche | Effet |
@@ -223,11 +225,20 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
 | `Espace` | Pause, ou reprise |
 | `1` `2` `3` | Vitesse ×1, ×2, ×4 |
 | `P` `S` `C` `M` | Habitants, Savoirs, Civilisation, Carte (la même touche referme) |
+| `T` | Range le volet de droite, ou le ramène |
 | `F` | Flâner : le regard va tout seul de l'un à l'autre ; `→` passe à la suite, `F` ou `Échap` quitte |
 | `J` | Tout le journal, jour après jour |
 | `G` | La gazette : ce qui s'est passé pendant ton absence, ou ces derniers jours |
 | `H` | Cache l'interface, pour regarder ; `H` ou `Échap` la ramène |
 | `Échap` | Referme ce qui est ouvert, puis ouvre le menu |
+
+![Le volet et le journal rangés](degage.webp)
+
+**De la place pour le village.** Le volet de droite et le journal se rangent d'une croix, et le restent d'une
+partie à l'autre. Au repos, le champ pour leur parler n'est qu'une petite ligne au bord de l'image ; il
+s'ouvre quand on écrit. Au-dessus ne passent que les grandes nouvelles (`newsworthy()` dans
+`src/sim/gazette.ts`) : naissances, unions, découvertes, malheurs, réponses. Les cadeaux et les disputes
+attendent dans le journal. Rangé, le parchemin compte les nouvelles qu'on n'a pas lues.
 
 Toutes les fenêtres se quittent de la même façon (`src/ui/dialog.ts`) : la croix en haut à droite,
 toujours à portée même quand on a fait défiler, `Échap`, ou un clic à côté. Avant ce qui ne se défait
@@ -361,23 +372,28 @@ les peintures de Sulawesi sont plus anciennes que la période où la carte « ar
 4. Entre deux gestes, tu les **regardes vivre** : voir « Leur quotidien ».
 5. La population plafonne tant qu'il leur manque un savoir vital : 4 sans feu, 10 sans
    agriculture. L'écriture est un savoir comme un autre : elle ne débloque ni n'attend rien.
-6. Le monde continue onglet fermé (rattrapage jusqu'à 2 h, sans malheur ni départ pendant ton
+6. Le monde continue onglet fermé (rattrapage jusqu'à 2 h, au pas de ×1, sans malheur ni départ pendant ton
    absence).
 
-**Un temps long.** Une journée dure six minutes, une saison trois jours, une année 72 minutes. Le jeu se
-laisse tourner quelques heures : on suit l'histoire d'un village dont on connaît chaque visage.
+**Un temps long.** À ×1, une journée dure un quart d'heure, une saison 45 minutes, une année trois heures. Les
+gens marchent d'un pas de promenade, et chaque phrase reste le temps d'être lue. Le jeu se laisse tourner
+des heures : on suit l'histoire d'un village dont on connaît chaque visage. ×2 et ×4 sont là pour qui veut
+avancer ; les bulles et les nouvelles y restent affichées aussi longtemps.
 
-| Le peuple | Avec un joueur attentif |
-| --- | --- |
-| Deux êtres, seuls au monde | la première demi-heure |
-| Le premier enfant | vers 31 min |
-| 5 habitants | vers 1 h |
-| 10 | vers 2 h |
-| 20 | entre 4 et 5 h |
-| 25 | entre 7 et 8 h |
-| 34, tous avec un visage et un nom | vers 12 h |
+| Le peuple, avec un joueur attentif | À ×1 | À ×4 |
+| --- | --- | --- |
+| Le premier enfant | vers 1 h 20 | vers 20 min |
+| 5 habitants | vers 2 h 30 | vers 40 min |
+| 10 | vers 5 h | vers 1 h 15 |
+| 20 | entre 10 et 12 h | vers 3 h |
+| 25 | vers 19 h | vers 5 h |
+| 34, tous avec un visage et un nom | vers 30 h | vers 7 h 30 |
 
-Les nouveaux venus arrivent **un par un** : environ neuf minutes entre deux au tout début, un quart
+Le rythme tient en un nombre, `PACE` (`src/sim/seasons.ts`) : 0,4 seconde au village par seconde réelle.
+**Toutes les durées mesurées plus bas dans cette page sont en heures du village** (une journée y fait six
+minutes) : à ×1, il faut les multiplier par 2,5 ; à ×2, par 1,25 ; à ×4, par 0,6.
+
+Les nouveaux venus arrivent **un par un** : environ neuf minutes du village entre deux au tout début, un quart
 d'heure dans un village de vingt. C'est l'enfant d'un couple, ou quelqu'un qui a vu la fumée depuis la
 mer et demande à rester (une fois sur quatre, quand les deux sont possibles).
 
@@ -414,8 +430,8 @@ réunit les moments qui vont ensemble).
 
 ![La fiche d'un colon, dans le village](colon.webp)
 
-On grandit pendant six jours (36 minutes, un peu moins avec de bons maîtres), les cheveux blanchissent à
-36 jours (3 h 36), et nul ne rejoint les ancêtres avant 60 jours (6 h).
+On grandit pendant six jours (1 h 30 à ×1, un peu moins avec de bons maîtres), les cheveux blanchissent à
+36 jours (9 h), et nul ne rejoint les ancêtres avant 60 jours (15 h).
 
 ## Leur quotidien
 
@@ -450,7 +466,15 @@ sont les uns pour les autres (`src/sim/daily.ts`).
 Rien de tout cela n'est nécessaire à la survie, et rien n'est un décor : les idées viennent de l'étude,
 les familles viennent des liens. Une journée se partage en sommeil (14 %), petites tâches (16 %), étude
 (12 %), fabrication (12 %), veillée (10 %) et bavardages (10 %) ; le reste est travail, chemin et repas.
-Le journal en dit environ une ligne par minute.
+Le journal en dit environ une ligne toutes les deux ou trois minutes.
+
+**On entend une conversation à la fois** (`src/render/hearing.ts`). À trente, ils ont plus de soixante
+répliques par minute du village : personne ne peut lire cela. Une seule conversation s'écrit donc au-dessus
+des têtes, celle qui se tient le plus près du milieu de l'image, jusqu'à ce qu'elle s'éteigne. Chaque
+phrase reste au moins le temps d'être lue (de 3 à 7 secondes selon sa longueur), même si la vie est déjà
+passée à autre chose. Une réponse au joueur, une découverte ou la personne que l'on suit passent toujours,
+sans dépasser trois bulles. Mesuré à ×1 dans un village de trente-six : six bulles par minute au lieu de
+soixante-sept.
 
 ![La veillée](veillee.webp)
 
@@ -726,7 +750,7 @@ lui donne, il en garde un souvenir, le journal le dit et son humeur monte (`src/
 
 ## Du campement à la mégalopole
 
-Pendant une douzaine d'heures, **chaque habitant a un visage et un nom**, jusqu'à trente-quatre. Au-delà,
+Pendant une trentaine d'heures à ×1, **chaque habitant a un visage et un nom**, jusqu'à trente-quatre. Au-delà,
 une foule grandit derrière eux et ceux que l'on voit deviennent un **échantillon** (jusqu'à quarante
 visages à l'écran, des millions d'habitants dans le compteur). Elle croît au rythme de ce
 que le village visible réussit vraiment : réserves, place pour les garder, humeur, toits, santé,
@@ -802,7 +826,7 @@ De proche en proche, l'agriculture a traversé l'Europe à 0,6–1,3 km par an
 
 **Le long jeu, mesuré** (`pnpm pacing:long`, sans LLM, médianes sur trois graines) :
 
-| Rang | Heures de jeu |
+| Rang | Heures du village |
 | --- | --- |
 | hameau | 2 h |
 | village | 3 h 30 |
