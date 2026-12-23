@@ -158,6 +158,11 @@ export class Camera {
     return { eye, target, matrix, near, far, radius: Math.hypot(wide, deep), zoom, scale, right, up };
   }
 
+  /** Of the picture, in CSS pixels. */
+  get size(): readonly [number, number] {
+    return [this.width, this.height];
+  }
+
   /** CSS pixel of a point of the world; `w` tells how far it is, against the target. */
   screen(x: number, height: number, y: number): { x: number; y: number; k: number } {
     const p = project(this.view.matrix, x, height, y);

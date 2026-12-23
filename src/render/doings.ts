@@ -3,7 +3,7 @@ import type { ChoreId, WorkshopKind } from '../sim/types';
 import type { GearId } from './assets/gear';
 import { isGear } from './assets/gear';
 import type { Held, Tool } from './assets/people';
-import type { Vec3 } from './engine/math';
+import { hash, type Vec3 } from './engine/math';
 
 /**
  * How everything is gone about: what the body does, what the hands hold, and
@@ -29,6 +29,11 @@ export interface Doing {
   /** Which way they look there: 0 is away from the back wall. */
   turn?: number;
 }
+
+/** Seconds between two blows of a tool, how far each of them is into theirs, and where in a blow the tool lands. */
+export const BLOW = 0.95;
+export const LANDS = 0.73;
+export const blowAt = (t: number, id: number): number => (t / BLOW + hash(id, 3)) % 1;
 
 /** The small tasks of the day that ask for no place. */
 type Basic = Exclude<ChoreId, WorkshopKind | `use:${string}`>;

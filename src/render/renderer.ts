@@ -1,3 +1,4 @@
+import { CLEARING, type Scape, type Whence } from '../audio/scape';
 import { localDaughter } from '../sim/realm';
 import { ADULT_AGE, dayPhase } from '../sim/sim';
 import { SEASON_IDS, seasonOf } from '../sim/seasons';
@@ -11,6 +12,7 @@ import type { GL } from './engine/gl';
 import { clamp, ease, type Vec3 } from './engine/math';
 import { Stage } from './engine/stage';
 import { Ear, type Heard, type Speech } from './hearing';
+import { earshot, scapeOf } from './noises';
 import { Overlay } from './overlay';
 import { loadQuality, Pace, saveQuality, TIERS, type Quality, type Tier } from './quality';
 import { FILE_GAP, Scene, type Farewell } from './scene';
@@ -188,6 +190,19 @@ export class Renderer {
   standing(id: number): { x: number; y: number; face: number } | null {
     const at = this.scene.folk.drawn.get(id);
     return at ? { x: at.x, y: at.z, face: at.yaw } : null;
+  }
+  /** What there is to hear since it was last asked: each noise is told once. */
+  listen(): Scape {
+    const { scape } = this;
+    this.scape = { ...scape, noises: [] };
+    // Behind the map, only the wind is left.
+    return this.covered ? { ...scape, close: 0, crowd: 0, hums: new Map(), noises: [] } : scape;
+  }
+  private scape: Scape = CLEARING;
+  /** On which side someone is, and how near. */
+  earshot(id: number): Whence {
+    const at = this.scene.folk.drawn.get(id);
+    return at ? earshot(this.camera, at.x, at.y + at.tall, at.z) : { pan: 0, near: 0.4 };
   }
   /** Where someone stands on screen, or null when they are not to be seen. */
   whereIs(id: number): { x: number; y: number } | null {
@@ -401,6 +416,7 @@ export class Renderer {
     stage.clear();
     scene.set(state, camera, { season, rain: this.rain, frost: this.frost, dark, sun: light.sun }, t, dt);
     if (this.pending.length > 0) this.play(state);
+    this.scape = scapeOf(state, scene, camera, this.rain, season[3], t);
     const chosen = this.selected === null ? undefined : scene.folk.drawn.get(this.selected);
     if (chosen) scene.halo(chosen.x, chosen.y, chosen.z, 0.36 + Math.sin(t * 3) * 0.02, dark);
     stage.focus = this.cinematic ? 1.25 : clamp((camera.zoom - 0.75) / 1.4, 0, 1);

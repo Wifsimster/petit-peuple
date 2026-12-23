@@ -88,6 +88,7 @@ Le premier jour, ils ne connaissent que leur clairière. Le reste s'ouvre à mes
 
 - 🧠 **Un peuple qui pense par lui-même.** Un assistant (LLM) lui prête son esprit : il choisit sa voie, imagine et nomme ses découvertes, ses croyances, ses lois.
 - 🗿 **32 savoirs, 33 lieux et 34 outils tirés de l'archéologie**, du Paléolithique à l'âge du bronze, chacun avec sa source. La fiche d'une découverte dit comment notre histoire l'a appelée.
+- 🎵 **Un village qui s'écoute** : chaque coup de hache et chaque pas s'entendent d'où ils viennent, les oiseaux changent avec la saison et l'heure, et le village a sa propre mélodie. Tout est joué en direct, sans aucun fichier audio.
 - 🕯️ **Un peuple peut mourir** : faim, froid, épidémie, pillards… Le jeu s'en souvient, et chaque peuple disparu laisse ses leçons au suivant.
 - 🧪 **Une expérience** : la « Mémoire des mondes » compare jusqu'où chaque modèle a mené son peuple.
 - 💾 **Rien ne se perd** : la partie s'enregistre sur ton ordinateur toutes les 5 secondes, avec des sauvegardes automatiques et manuelles (`Ctrl+S`).

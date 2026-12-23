@@ -3,11 +3,13 @@ import type { Building, GameState, Settler, Task, ThingId, Tile, WorkKind, Works
 import { WAY, type GearId } from './assets/gear';
 import type { Hat, Held, Tool } from './assets/people';
 import { HAND, HIP, NECK, SHIN, SHOULDER, THIGH } from './assets/people';
-import { AT_PLACE, doingOf, making, type Doing, type Gesture, type Pose } from './doings';
+import { DANCE_BEAT, type Din } from '../audio/scape';
+import { AT_PLACE, blowAt, doingOf, making, type Doing, type Gesture, type Pose } from './doings';
 import { cadence, gaitOf, hipOn, running, stepAt, type Gait, type Leg } from './gait';
 import { ink, type Look } from './engine/gl';
 import { clamp, compose, ease, hash, lerp, placed, rotX, rotY, rotZ, smoothstep, translation, type Affine } from './engine/math';
 import { sandy, type Land } from './land';
+import { pulse } from './noises';
 import type { Shelf } from './studio';
 import { Tracks } from './tracks';
 
@@ -25,9 +27,6 @@ const WHITE_HAIR = '#f1f1ee';
 
 /** Height of a grown-up, in tiles. */
 export const TALL = 0.56;
-
-/** Seconds between two blows of a tool. */
-const BLOW = 0.95;
 
 /** What each trade wears on its head. */
 export const HATS: Partial<Record<WorkKind, Hat>> = { forage: 'wreath', wood: 'felt', stone: 'helmet', farm: 'straw', fish: 'bucket', build: 'helmet', shrine: 'hood' };
@@ -101,6 +100,9 @@ interface Body {
   since: number;
   before: Joints | null;
   joints: Joints | null;
+  /** What their hands were last heard doing, and which stroke it was. */
+  din: string;
+  stroke: number;
   seen: number;
 }
 
@@ -120,7 +122,6 @@ const SHOULDERED: ReadonlySet<Tool> = new Set(['hammer', 'axe', 'pick', 'hoe', '
 
 /** How a tool rises slowly and falls at once: 1 is up, 0 is on the wood. */
 const blow = (t: number): number => (t < 0.62 ? smoothstep(0, 0.55, t) : 1 - smoothstep(0.62, 0.74, t));
-export const blowAt = (t: number, id: number): number => (t / BLOW + hash(id, 3)) % 1;
 
 const spread = (id: number): number => hash(id, 17);
 
@@ -135,6 +136,10 @@ export class Folk {
   private t = 0;
   /** Tiles someone is striking right now, and how far the blow is: what stands there trembles. */
   readonly struck = new Map<number, number>();
+  /** Every step and every blow of this frame, where it was struck. */
+  readonly noises: Array<{ din: Din; x: number; y: number; z: number; force: number }> = [];
+  /** Tiles where the ground is stone. */
+  street: ReadonlySet<number> = new Set();
   /** What their feet leave behind. */
   readonly tracks = new Tracks();
   /** Where each settler was drawn, for the pointer and for what floats above heads. */
@@ -155,6 +160,7 @@ export class Folk {
     this.t = t;
     this.struck.clear();
     this.drawn.clear();
+    this.noises.length = 0;
   }
   /** Forgets those who have not been seen for a while. */
   end(): void {
@@ -164,7 +170,7 @@ export class Folk {
   /** Eases someone towards where they should stand; `face` is where to look once arrived. */
   private body(id: number, x: number, z: number, face: number | null, size: number, gait: Gait, dt: number, rate = 9): Body {
     let b = this.bodies.get(id);
-    if (!b) this.bodies.set(id, (b = { x, z, yaw: face ?? hash(id, 5) * 6.28, stride: hash(id, 7) * 6.28, pace: 0, run: 0, bank: 0, fell: 0, doing: '', since: 0, before: null, joints: null, seen: this.t }));
+    if (!b) this.bodies.set(id, (b = { x, z, yaw: face ?? hash(id, 5) * 6.28, stride: hash(id, 7) * 6.28, pace: 0, run: 0, bank: 0, fell: 0, doing: '', since: 0, before: null, joints: null, din: '', stroke: 0, seen: this.t }));
     if (Math.hypot(x - b.x, z - b.z) > 3.5) {
       b.x = x;
       b.z = z;
@@ -553,10 +559,12 @@ export class Folk {
       const there = !spot.going && Math.hypot(spot.x - b.x, spot.z - b.z) < 0.09;
       const pose: Pose = !there && b.pace > 0.3 ? 'walk' : spot.pose;
       const y = Math.max(0.02, this.land.height(b.x, b.z)) + Folk.raised(state, byId, b.x, b.z);
-      if (b.fell) this.press(state, b, y, size, winter);
+      if (b.fell) this.press(state, b, y, size, winter, pose === 'walk');
       const craft = child ? null : s.craft;
       if ((pose === 'swing' || pose === 'reach') && s.task.kind === 'gather') this.struck.set(s.task.ty * state.w + s.task.tx, pose === 'swing' ? blowAt(this.t, s.id) : 0.2);
       this.drawn.set(s.id, { x: b.x, y, z: b.z, tall: size * (pose === 'lie' ? 0.35 : pose === 'ground' || pose === 'kneel' ? 0.8 : 1), yaw: b.yaw });
+      const [tool, gear] = [this.toolOf(s), Folk.gearOf(s)];
+      this.strike(s.id, b, y, child ? 0.55 : 1, pose === 'walk' ? (spot.gesture === 'glee' ? { pose, gesture: 'glee' } : null) : { pose, gesture: spot.gesture, held: spot.held, tool: tool ?? undefined, gear: gear ?? undefined });
       this.person({
         id: s.id,
         x: b.x,
@@ -575,8 +583,8 @@ export class Folk {
         pace: b.pace,
         run: b.run,
         bank: b.bank,
-        tool: this.toolOf(s),
-        gear: Folk.gearOf(s),
+        tool,
+        gear,
         hat: craft ? (HATS[craft] ?? null) : winter > 0.5 ? 'cap' : null,
         scarf: s.sick > 0 || winter > 0.55,
         carrying: s.carrying?.res ?? null,
@@ -591,11 +599,25 @@ export class Folk {
     }
   }
 
+  /** Is heard when the tool lands, or when the hand turns back. */
+  private strike(id: number, b: Body, y: number, force: number, how: Doing | null): void {
+    const beat = how && pulse(id, how, this.t);
+    if (!beat) {
+      b.din = '';
+      return;
+    }
+    if (b.din === beat.din && b.stroke !== beat.turn) this.noises.push({ din: beat.din, x: b.x, y, z: b.z, force });
+    b.din = beat.din;
+    b.stroke = beat.turn;
+  }
+
   /** The mark of the foot that has just come down, where the ground takes one. */
-  private press(state: GameState, b: Body, y: number, size: number, winter: number): void {
-    const tile = state.tiles[Math.round(b.z) * state.w + Math.round(b.x)];
-    if (tile && tile.building !== null) return;
+  private press(state: GameState, b: Body, y: number, size: number, winter: number, walks: boolean): void {
+    const at = Math.round(b.z) * state.w + Math.round(b.x);
+    const tile = state.tiles[at];
     const ground = winter > 0.5 ? 'snow' : sandy(this.land, b.x, b.z) > 0.6 ? 'sand' : 'grass';
+    if (walks) this.noises.push({ din: this.street.has(at) ? 'street' : ground, x: b.x, y, z: b.z, force: (0.5 + b.run * 0.5) * (size / TALL) });
+    if (tile && tile.building !== null) return;
     const side = b.fell * 0.055 * size;
     this.tracks.press({ x: b.x + Math.cos(b.yaw) * side, y, z: b.z - Math.sin(b.yaw) * side, yaw: b.yaw + b.fell * 0.12, size, ground, force: b.run, born: this.t });
   }
@@ -789,18 +811,19 @@ export class Folk {
           roll = Math.sin(t * 1.9) * 0.09;
           break;
         case 'dance': {
-          arms = [2.55 + Math.sin(t * 6.3 + s) * 0.35, 2.55 - Math.sin(t * 6.3 + s) * 0.35];
+          // All on the same beat, the one the music is played on; every other one starts with the left foot.
+          const kick = Math.sin((t / DANCE_BEAT) * Math.PI) * (p.id % 2 ? 1 : -1);
+          arms = [2.55 + kick * 0.35, 2.55 - kick * 0.35];
           out = 0.45;
-          hop = Math.abs(Math.sin(t * 6.3 + s)) * 0.075;
-          twist = Math.sin(t * 3.15 + s) * 0.45;
-          const kick = Math.sin(t * 6.3 + s);
+          hop = Math.abs(kick) * 0.075;
+          twist = Math.sin((t / DANCE_BEAT) * (Math.PI / 2) + s) * 0.45;
           legs = [[kick * 0.5, 0.2 + Math.max(0, -kick) * 0.8, Math.min(0, kick) * 0.6], [-kick * 0.5, 0.2 + Math.max(0, kick) * 0.8, Math.min(0, -kick) * 0.6]];
           hip = hipOn(...legs);
           break;
         }
         case 'clap':
           arms = [1.35, 1.35];
-          out = -0.28 + Math.abs(Math.sin(t * 6.3)) * 0.42;
+          out = -0.28 + Math.abs(Math.sin((t / DANCE_BEAT) * Math.PI)) * 0.42;
           roll = Math.sin(t * 3.15 + s) * 0.05;
           break;
         case 'sway':

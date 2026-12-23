@@ -554,7 +554,7 @@ function voices(): void {
     if (speaking.get(id) === text) continue;
     speaking.set(id, text);
     const who = state.settlers.find((s) => s.id === id);
-    if (who) sound.babble(id, text, who.age < ADULT_AGE);
+    if (who) sound.babble(id, text, who.age < ADULT_AGE, renderer.earshot(id));
   }
 }
 
@@ -730,7 +730,8 @@ function frame(now: number): void {
   }
   if (acc >= STEP) acc = 0;
   const playing = alive && speed > 0;
-  sound.update(state, elapsed, playing);
+  // Before the game begins, the island behind the menu is heard as well as seen.
+  sound.update(state, elapsed, playing || !started, renderer.listen());
   remember();
   afar.length = 0;
   // The home village has grown up to the hamlet one was visiting: they are one now, and one is in it.

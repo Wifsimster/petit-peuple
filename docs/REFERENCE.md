@@ -138,8 +138,8 @@ Tout le paramétrage se fait depuis le menu (« Paramètres »), jamais pendant 
 - **Bavardage** (Discret / Normal / Bavard) : combien les colons parlent d'eux-mêmes. Leurs
   répliques spontanées sont demandées par lots (une requête pour plusieurs colons), ce qui coûte
   près de trois fois moins par réplique. Quand c'est toi qui parles, ils répondent toujours.
-- **Son** : volume et sourdine, puis trois curseurs pour doser la **musique**, la **nature** (vent, oiseaux,
-  grillons, feu) et le **village** (bruitages, voix). De quoi ne garder que les oiseaux pendant des heures.
+- **Son** : volume et sourdine, puis trois curseurs pour doser la **musique**, la **nature** (vent, mer, pluie,
+  bêtes, feu) et le **village** (gestes, pas, voix, nouvelles). De quoi ne garder que les oiseaux pendant des heures.
 - **Un assistant est requis** : sans LLM, le jeu ne démarre pas (le bouton attend, et dit quoi
   connecter). S'il tombe en cours de partie, ou si la limite du jour est atteinte, le monde se
   met en pause, l'annonce à l'écran, et reprend seul dès que l'assistant répond de nouveau.
@@ -811,6 +811,36 @@ les peint).
 - Vérifié dans `tests/veil.test.ts` : ils couvrent tout l'inconnu et rien d'autre, s'ouvrent de
   proche en proche, ne reviennent jamais en arrière et ne bougent pas quand rien n'est découvert.
 
+### Ce qu'on entend
+
+Aucun fichier audio : tout est calculé en direct, à partir d'oscillateurs et de bruit. Le son ne
+fait que lire la partie ; il n'y change jamais rien.
+
+- **Les gestes s'entendent quand ils touchent.** L'image et le son comptent le même temps : la hache
+  sonne quand elle entre dans le bois, le pas quand le pied se pose (herbe, sable, neige ou pavé).
+  32 bruits en tout, du tour de potier à l'arbre qui tombe.
+- **De là où l'on regarde.** Chaque bruit vient de son côté de l'image. De près on entend le grain,
+  de loin il s'assourdit et prend l'écho ; du ciel il ne reste que le vent.
+- **Les lieux vivent seuls** : l'eau du puits et des bains, les abeilles, les moutons, les poules, le
+  bœuf, l'écho de l'école, le souffle de ceux qui dorment.
+- **Le temps qu'il fait** : rafales, feuillages, ressac près de la côte, pluie et tonnerre ; la neige
+  étouffe tout sauf la musique.
+- **14 bêtes, chacune à son heure** : merle à l'aube et au crépuscule, coucou au printemps, pigeon et
+  martinets l'été, corneilles à l'automne, mouettes sur la côte, chouette et grillons la nuit, loup
+  au loin l'hiver, coq au réveil dès qu'on élève des bêtes.
+- **Des voix** : une par personne, pour la vie. Elles suivent les voyelles de ce qui est écrit,
+  montent quand on demande, et sont plus aiguës chez les enfants.
+- **De vrais morceaux** (`compose` dans `src/audio/score.ts`) : une ouverture, un thème qui revient,
+  un passage du milieu, une fin. La saison choisit le mode, la nuit et le deuil ralentissent, le rang
+  ajoute des instruments (flûte et bois au campement, puis lyre, tambour, cordes et cloches). Chaque
+  village a **sa mélodie**, tirée de sa graine, qui revient environ une fois sur deux. Entre deux
+  morceaux, 40 à 150 secondes sans musique.
+- **On danse en mesure** : à la veillée, la musique part sur le pas des danseurs, et ne s'en écarte pas
+  de plus d'une image.
+- **L'oreille s'habitue** : un bruit qui se répète s'efface peu à peu. 72 voix au plus, avec une part
+  réservée à la musique et une autre aux nouvelles.
+- Vérifié dans `tests/score.test.ts`, `tests/noises.test.ts` et `tests/sound.test.ts`.
+
 ## Un monde immense à découvrir
 
 Au-delà de l'île, le monde est immense : jusqu'à **150 sites** sur plusieurs terres et archipels,
@@ -1037,7 +1067,7 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | `src/render/engine/` | Moteur 3D WebGL 2 : maillages en code (`mesh.ts`), nuanceurs (`shaders.ts`), ombres, eau, herbe et post-traitement (`stage.ts`). |
 | `src/render/assets/` | Les modèles : maisons, monuments, nature, objets, colons et bêtes. |
 | `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), leur démarche (`gait.ts`) et leurs traces (`tracks.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`) ; les nuages de l'inconnu et leur départ (`veil.ts`). |
-| `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
+| `src/audio/` | Son entièrement synthétisé (Web Audio) : table de mixage (`sound.ts`), instruments (`kit.ts`), temps et bêtes (`air.ts`), gestes et lieux (`foley.ts`), voix (`voices.ts`), nouvelles (`events.ts`), composition (`score.ts`) et musiciens (`band.ts`). Ce que l'image dit à l'oreille : `scape.ts`, rempli par `src/render/noises.ts`. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
 | `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`) et son carnet (`diary.ts`), bâtiments et outils (`works.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), mémoire des mondes (`lore.ts`), carte du monde (`atlas.ts`, et ce qu'elle dit dans `places.ts`), passage d'un village à l'autre (`passage.ts`), fenêtres et questions (`dialog.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |
 | `scripts/pacing.ts` | Mesure du rythme par profils de joueur. |

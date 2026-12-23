@@ -119,6 +119,9 @@ export class Scene {
   names: Mark[] = [];
   sleepers: Array<Mark & { id: number }> = [];
   farewells: Farewell[] = [];
+  /** Where the hens and the sheep are, for whoever listens. */
+  hens: Array<{ x: number; z: number }> = [];
+  sheep: Array<{ x: number; z: number }> = [];
   hearts: (x: number, y: number, n: number) => void = () => undefined;
 
   private tiles: Tile[] | null = null;
@@ -217,6 +220,7 @@ export class Scene {
       solid.set(o.y * state.w + o.x, o.kind === 'home' ? 0.74 : 0.5);
     }
     this.folk.solid = solid;
+    this.folk.street = this.town?.paved && this.town.streets ? this.town.streets.tiles : new Set();
     for (const p of homes) taken.add(p.y * state.w + p.x);
     const tufts: number[] = [];
     this.plants = [];
@@ -308,6 +312,8 @@ export class Scene {
     }));
     this.names = [];
     this.sleepers = [];
+    this.hens = [];
+    this.sheep = [];
 
     const byId = new Map<number, Building>();
     for (const b of state.buildings) byId.set(b.id, b);
@@ -390,7 +396,10 @@ export class Scene {
       const strike = folk.struck.get(i);
       if (node.kind === 'tree') {
         const stands = node.amount >= 3;
-        if (!stands && grown[i] >= 0.6 && !this.falling.has(i)) this.falling.set(i, 0);
+        if (!stands && grown[i] >= 0.6 && !this.falling.has(i)) {
+          this.falling.set(i, 0);
+          folk.noises.push({ din: 'fell', x, y, z, force: 1 });
+        }
         if (stands) grown[i] = Math.min(1, grown[i] + dt * 0.35);
         const fall = this.falling.get(i);
         if (!stands && fall === undefined) grown[i] = 0;
@@ -980,6 +989,7 @@ export class Scene {
           hens++;
           const p = this.stroll(h + k * 0.31, b.x + Math.sin(yaw) * 0.95, b.y + Math.cos(yaw) * 0.95, 0.34, 3.4 + k);
           if (!this.inSight(p.x, p.z)) continue;
+          this.hens.push(p);
           const peck = !p.moving && Math.sin(t * 2 + k * 3 + h * 50) > 0 ? Math.max(0, Math.sin(t * 9 + k)) * 0.75 : 0;
           this.put(`chicken${(k + Math.floor(h * 20)) % 3}`, compose(placed(p.x, this.height(p.x, p.z) + p.moving * Math.abs(Math.sin(t * 14)) * 0.015, p.z, p.yaw, 1.05), rotX(peck)), { alpha: day });
         }
@@ -997,6 +1007,7 @@ export class Scene {
             flock++;
             const p = this.stroll(hash(b.id, k), b.x + dx, b.y + dy, 0.36, 9 + k * 2);
             if (!this.inSight(p.x, p.z)) continue;
+            this.sheep.push(p);
             this.put('sheep', compose(placed(p.x, this.height(p.x, p.z) + p.moving * Math.abs(Math.sin(t * 7)) * 0.02, p.z, p.yaw, 1.1), rotX(p.moving ? 0 : 0.09 + Math.sin(t * 1.5 + k) * 0.05)), { seed: k * 0.4 });
           }
           break;
