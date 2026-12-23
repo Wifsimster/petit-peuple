@@ -237,6 +237,7 @@ vec3 draw(vec2 c, float salt) {
 }
 // Balls of cotton, one in each cell of a grid. They melt into one another where they meet: sum gathers how high
 // they all stand (as exponentials, so that the highest one leads), face which way they turn, rim how full they are.
+// Where the clouds part, each of them shrinks and drifts off towards the open.
 const float MELT = .42;
 const float SHADOW = 26.; // how far a cloud throws its shadow, in details
 void puffs(vec2 q, float cell, float lift, float salt, inout float sum, inout vec3 face, inout float rim) {
@@ -246,16 +247,24 @@ void puffs(vec2 q, float cell, float lift, float salt, inout float sum, inout ve
     vec2 c = g + vec2(i, j);
     vec3 h = draw(c, salt);
     vec2 o = c + .5 + (h.xy - .5) * .7 + .07 * vec2(sin(u_time * .31 + h.x * 40.), cos(u_time * .27 + h.y * 40.));
-    float size = (.68 + .34 * h.z) * smoothstep(.3, .7, unseen(o * cell * u_size.z) + (h.x - .5) * .2);
+    float left = smoothstep(.2 + cell * .005, .7 + cell * .003, unseen(o * cell * u_size.z) + (h.x - .5) * .2);
+    float size = (.66 + .38 * h.z) * mix(.45, 1., left);
     vec2 d = p - o;
-    float left = size * size - dot(d, d);
-    if (left <= 0. || size < .4) continue;
-    float up = sqrt(left);
-    float w = exp((up + (h.y - .5) * .5 + lift) * cell * MELT);
+    float room = size * size - dot(d, d);
+    if (room <= 0. || left <= .02) continue;
+    float up = sqrt(room);
+    float w = exp((up + (h.y - .5) * .5 + lift) * cell * MELT) * left;
     sum += w;
     face += vec3(d, up) / size * w;
-    rim = max(rim, up / size);
+    rim = max(rim, up / size * smoothstep(0., .55, left));
   }
+}
+// The long swells under the balls: how high the bank stands at a place. Two sheets turned against one another, so
+// that the picture they are drawn from never shows that it repeats.
+const mat2 ONE = mat2(.8, .6, -.6, .8);
+const mat2 TWO = mat2(.28, .96, -.96, .28);
+float swell(vec2 q) {
+  return texture(u_noise, ONE * q * .0031 - u_time * .0004).r * .6 + texture(u_noise, TWO * q * .0053 + u_time * .0003).g * .4;
 }
 void main() {
   vec2 P = here() + vec2(sin(u_time * .21) * 3., cos(u_time * .17) * 2.) * u_size.z;
@@ -274,35 +283,40 @@ void main() {
   }
   vec2 q = P / k;
   // No ball is quite round: its outline is teased out like wool.
-  vec2 wool = vec2(texture(u_noise, q * .016).g, texture(u_noise, q * .016 + .43).g) - .5;
-  vec2 fluff = vec2(texture(u_noise, q * .061).r, texture(u_noise, q * .061 + .27).r) - .5;
-  vec2 t = q + wool * 13. + fluff * 1.3;
+  vec2 wool = vec2(texture(u_noise, ONE * q * .0093).g + texture(u_noise, TWO * q * .0137).r, texture(u_noise, ONE * q * .0093 + .43).g + texture(u_noise, TWO * q * .0137 + .61).r) - 1.;
+  vec2 fluff = vec2(texture(u_noise, TWO * q * .053).r, texture(u_noise, ONE * q * .053 + .27).r) - .5;
+  float grain = texture(u_noise, ONE * q * .021 + u_time * .002).g;
+  vec2 t = q + wool * 6. + fluff * 1.8;
   float sum = 0., rim = 0.;
   vec3 face = vec3(0.);
-  puffs(t, 46., 0., 5., sum, face, rim);
-  puffs(t, 27., .5, 61., sum, face, rim);
-  puffs(t, 15., 1.5, 113., sum, face, rim);
-  float solid = smoothstep(.62, .9, around);
+  puffs(t, 72., -.26, 5., sum, face, rim);
+  puffs(t, 42., .2, 61., sum, face, rim);
+  puffs(t, 24., .95, 113., sum, face, rim);
+  float solid = smoothstep(.72, .97, around);
+  // The shadow the bank throws on the world, where nothing hides it.
+  float s = 0., full = 0.;
+  vec3 f = vec3(0.);
+  if (solid < 1.) puffs(t - u_sun.xy * SHADOW, 72., 0., 5., s, f, full);
+  vec4 under = vec4(vec3(.03, .08, .15), 1.) * smoothstep(0., .75, full) * .34;
   if (sum <= 0. && solid <= 0.) {
-    // Nothing overhead: the shadow the bank throws on the world.
-    float s = 0.;
-    vec3 f = vec3(0.);
-    float full = 0.;
-    puffs(t - u_sun.xy * SHADOW, 46., 0., 5., s, f, full);
-    float a = smoothstep(0., .75, full) * .36;
-    o_col = vec4(vec3(.03, .08, .15) * a, a);
+    o_col = under;
     return;
   }
   float top = sum > 0. ? log(sum) / MELT : 0.;
-  vec3 N = sum > 0. ? normalize(face / sum + vec3(fluff * .35, 0.)) : vec3(0., 0., 1.);
-  float lit = smoothstep(-.35, .95, dot(N, u_sun));
-  float high = smoothstep(2., 44., top);
-  // Warm where the sun falls, a clear blue in the folds and underneath.
-  vec3 c = mix(vec3(.5, .67, .87), vec3(.83, .9, .97), smoothstep(.08, .6, lit));
-  c = mix(c, vec3(1., .985, .945), smoothstep(.58, .93, lit));
-  c = mix(c, vec3(.64, .78, .92), (1. - high) * .5);
-  float a = max(smoothstep(.0, .3, rim), solid);
-  o_col = vec4(c * a, a);
+  float high = swell(q);
+  vec2 slope = vec2(high - swell(q + vec2(9., 0.)), high - swell(q + vec2(0., 9.)));
+  vec3 N = sum > 0. ? normalize(face / sum + vec3(slope * 2.2 + fluff * .16, 0.)) : normalize(vec3(slope * 5., 1.));
+  float lit = smoothstep(-.45, .95, dot(N, u_sun));
+  // How deep between the balls, and in the hollow of the swells.
+  float open = smoothstep(14., 50., top) * smoothstep(.12, .55, high + (grain - .5) * .22);
+  // Cream where the sun falls, a soft blue in the folds and underneath.
+  vec3 c = mix(vec3(.62, .74, .89), vec3(.86, .915, .97), smoothstep(.05, .58, lit));
+  c = mix(c, vec3(.995, .972, .925), smoothstep(.48, .94, lit) * mix(.45, 1., open));
+  c = mix(c * vec3(.8, .87, .96), c, .2 + .8 * open);
+  // Thin where they come apart, and torn rather than cut.
+  float thin = smoothstep(.02, .42, rim + (grain - .5) * .3 * (1. - solid) + fluff.x * .22);
+  float a = max(thin * smoothstep(0., .12, rim), solid);
+  o_col = vec4(c * a, a) + under * (1. - a);
 }
 `;
 
@@ -374,11 +388,11 @@ export class Worldscape {
     this.clouds(2, 2, view, 0, { x: 0, y: 0, rx: 1, ry: 1 });
   }
 
-  /** What has been seen of the world: a square grid, true where the clouds have parted. */
-  chart(side: number, charted: ArrayLike<number | boolean>): void {
+  /** What has been seen of the world: a square grid, from 0 under the clouds to 1 where they have parted. */
+  chart(side: number, open: ArrayLike<number>): void {
     const { gl } = this;
     const data = new Uint8Array(side * side * 4);
-    for (let k = 0; k < side * side; k++) data[k * 4] = charted[k] ? 255 : 0;
+    for (let k = 0; k < side * side; k++) data[k * 4] = Math.round(open[k] * 255);
     fill(gl, this.seen, side, side, data);
   }
 

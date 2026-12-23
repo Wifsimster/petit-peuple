@@ -65,6 +65,10 @@ Neuf rangs à gravir, des pionniers qui partent fonder des villages où tu peux 
 
 ![Le même peuple à quatre âges : un campement, un hameau, un village, une métropole](docs/grandir.webp)
 
+Le premier jour, ils ne connaissent que leur clairière. Le reste s'ouvre à mesure que quelqu'un ose y aller.
+
+![Les nuages s'écartent devant quelqu'un qui s'avance dans l'inconnu](docs/brouillard.webp)
+
 ## À l'écran
 
 | | |

@@ -196,7 +196,9 @@ La carte montre le même monde, de plus haut (`src/render/worldmap.ts`).
   leurs ombres portées, plages, mer animée, écume, glace en hiver. Tout part des hauteurs du jeu
   (`relief`), calculées une seule fois ; une image ne fait que les colorer.
 - **Les nuages** sont des boules de laine fondues les unes dans les autres, posées sur ce que personne
-  n'a vu ; ils jettent leur ombre et s'écartent quand les explorateurs avancent.
+  n'a vu ; de longues houles les soulèvent et ils jettent leur ombre. Ce qui vient d'être découvert
+  s'ouvre de proche en proche, depuis le bord connu, et ce qui l'a été pendant que personne ne
+  regardait s'ouvre sous tes yeux au retour sur la carte (`Parting` dans `src/render/veil.ts`).
 - **Les miniatures** (`src/render/miniatures.ts`) sont des photos prises par le studio avec les modèles
   de l'île : un hameau a ses huttes, une ville sa palissade, une cité ses remparts. La couleur des toits
   dit la spécialité du lieu : bleu pour les pêcheurs, or pour les fermiers, vert pour les bûcherons,
@@ -789,7 +791,25 @@ sous les nuages (`state.seen`, `tickFog` et `startExplore` dans `src/sim/sim.ts`
 - Le jour où tout est vu, le journal le dit et le brouillard disparaît. Les mondes d'avant cette
   version sont considérés comme déjà parcourus.
 
-![Le brouillard au premier jour](brouillard.webp)
+![Quelqu'un avance dans l'inconnu, et les nuages s'écartent](brouillard.webp)
+
+### Les nuages, et comment ils s'en vont
+
+Un nuage n'est pas un solide : c'est un amas de touffes molles, tournées vers l'œil, dont les bords
+se perdent (`src/render/veil.ts` dit où elles sont, `FLUFF_FS` dans `src/render/engine/shaders.ts`
+les peint).
+
+- **Quatre touffes** sont calculées une fois au lancement (`src/render/assets/fluff.ts`) : pour
+  chaque point, vers où la surface se tourne, son épaisseur, et les creux entre les bosses. La même
+  touffe sert donc à midi et au clair de lune ; un bruit en mouvement en ronge les bords.
+- **Dessous, une brume** couvre le sol, l'herbe et la mer (`u_veil`, un point par case) : rien de ce
+  que personne n'a vu ne transparaît entre deux nuages.
+- **Ils sont poussés** par la personne qui arrive, un peu déviés par le vent : le nuage se soulève,
+  s'étale, se défait en lambeaux et fond, en 2,7 à 3,6 secondes. La vague part du plus proche
+  (0,13 seconde par case) ; personne n'attend plus de quatre secondes.
+- **Les arbres sortent de la brume** en silhouettes pâles, puis prennent leurs couleurs.
+- Vérifié dans `tests/veil.test.ts` : ils couvrent tout l'inconnu et rien d'autre, s'ouvrent de
+  proche en proche, ne reviennent jamais en arrière et ne bougent pas quand rien n'est découvert.
 
 ## Un monde immense à découvrir
 
@@ -1016,7 +1036,7 @@ semaines. Un peuple laissé seul avance au même pas : le créateur guide et bé
 | `src-tauri/` | L'application à fenêtre (Rust, Tauri) : elle lance le serveur de `server/` avec le Node embarqué, ouvre la fenêtre dessus, et se met à jour (`src/main.rs`). |
 | `src/render/engine/` | Moteur 3D WebGL 2 : maillages en code (`mesh.ts`), nuanceurs (`shaders.ts`), ombres, eau, herbe et post-traitement (`stage.ts`). |
 | `src/render/assets/` | Les modèles : maisons, monuments, nature, objets, colons et bêtes. |
-| `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), leur démarche (`gait.ts`) et leurs traces (`tracks.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`). |
+| `src/render/` | Ce qu'on voit d'une partie : terrain (`land.ts`), plan de ville (`town.ts`), scène (`scene.ts`), colons animés (`folk.ts`), leur démarche (`gait.ts`) et leurs traces (`tracks.ts`), heure et saisons (`sky.ts`), caméra et point de vue (`camera.ts`, `lookout.ts`), bulles et noms (`overlay.ts`, `bubbles.ts`) ; la carte du monde (`worldmap.ts`), son sol et ses nuages (`worldscape.ts`), ses miniatures (`miniatures.ts`) ; les nuages de l'inconnu et leur départ (`veil.ts`). |
 | `src/audio/` | Son entièrement synthétisé (Web Audio) : ambiance, musique générative, bruitages, babil. |
 | `src/render/studio.ts` | Photographie les modèles pour les icônes, les portraits et la carte du monde. |
 | `src/ui/` | Interface DOM autour du canvas : écran de jeu (`hud.ts`), réserves et tendances (`stores.ts`), grands moments (`herald.ts`), liste des habitants (`roster.ts`), fiche d'un colon (`person.ts`) et son carnet (`diary.ts`), bâtiments et outils (`works.ts`), promenade du regard (`stroll.ts`), gazette (`gazette.ts`), mémoire des mondes (`lore.ts`), carte du monde (`atlas.ts`, et ce qu'elle dit dans `places.ts`), passage d'un village à l'autre (`passage.ts`), fenêtres et questions (`dialog.ts`), taille de l'interface (`size.ts`), bulles d'aide (`tips.ts`), touches (`keys.ts`), icônes (`icons.ts`) et petits dessins (`drawn.ts`). |

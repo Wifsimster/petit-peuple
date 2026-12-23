@@ -5,6 +5,7 @@ import type { GameState, Party, Scout, Settlement, Site, Speciality } from '../s
 import { dice, hash, smoothstep } from './engine/math';
 import { place, plots, rock, roomOf, STEPS, tree, TREE_KINDS, trodden, vessel, wagon, walkers, type Pose } from './miniatures';
 import { Studio } from './studio';
+import { Parting } from './veil';
 import { Worldscape } from './worldscape';
 
 /**
@@ -184,7 +185,9 @@ export class WorldMap {
   /** The ways between settlements, painted once for as long as no settlement appears or moves: dashes are dear to draw. */
   private ways: HTMLCanvasElement | null = null;
   private waysKey = '';
-  /** How much of the world the clouds were last told of, and whether there are any left. */
+  /** How the clouds part, when that was last looked at, for what base they were last told, and whether there are any left. */
+  private readonly parting = new Parting();
+  private looked = 0;
   private fogKey = '';
   private veiled = false;
   /** The home island as the base painted it: the clouds never hide it. */
@@ -957,7 +960,7 @@ export class WorldMap {
     this.glide(t);
     this.paintBase(state);
     this.layout(state);
-    this.paintFog(state);
+    this.paintFog(state, t);
     const { ctx, canvas } = this;
     const scape = this.scape as Worldscape;
     const realm = state.realm;
@@ -1206,15 +1209,16 @@ export class WorldMap {
   }
 
   /** Tells the clouds what has been seen, each time more of the world has. */
-  private paintFog(state: GameState): void {
+  private paintFog(state: GameState, t: number): void {
     const charted = state.realm.charted;
     let seen = 0;
     for (const c of charted) if (c) seen++;
-    const key = `${this.baseKey}|${seen}`;
-    if (key === this.fogKey) return;
-    this.fogKey = key;
-    this.veiled = seen < charted.length;
-    if (this.veiled) this.scape?.chart(CHART, charted);
+    const moved = this.parting.tick(state.seed, charted, Math.min(0.1, Math.max(0, t - this.looked)));
+    this.looked = t;
+    this.veiled = seen < charted.length || moved;
+    if (!moved && this.baseKey === this.fogKey) return;
+    this.fogKey = this.baseKey;
+    if (this.veiled) this.scape?.chart(CHART, this.parting.open);
   }
 
   private strokeRoute(ctx: CanvasRenderingContext2D, r: Route, alpha: number): void {

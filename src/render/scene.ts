@@ -10,12 +10,13 @@ import { lampLight } from './assets/props';
 import { PLACE_LIFE } from './assets/workshops';
 import type { Camera } from './camera';
 import { ink, type Look } from './engine/gl';
-import { approach, clamp, compose, ease, framing, hash, inFrame, lerp, placed, rotX, rotY, rotZ, smoothstep, translation, type Affine, type Framing, type Vec3 } from './engine/math';
+import { clamp, compose, ease, framing, hash, inFrame, lerp, placed, rotX, rotY, rotZ, smoothstep, translation, type Affine, type Framing, type Vec3 } from './engine/math';
 import { mix } from './engine/mesh';
 import type { Rgb, Stage } from './engine/stage';
 import { Folk, TALL } from './folk';
 import { paintWays, shapeLand, WAY_FINE, type Land } from './land';
 import { frontOf, HAMLET, heading, METROPOLIS, planTown, townKey, type Town, type Yard } from './town';
+import { Veil, type Tuft } from './veil';
 
 /**
  * Sets the scene for one frame: reads the state of the world and lays out
@@ -125,11 +126,13 @@ export class Scene {
   private places: Place[] = [];
   private plants: Plant[] = [];
   private fronts = new Map<number, number>();
-  private cleared = new Float32Array(0);
-  /** `near` eases to 1 at the edge of what is known, where each tile has its own cloud; further in, one does for two. */
-  private banks: Array<Place & { tile: number; kind: number; spare: boolean; near: number }> = [];
-  private crowded = new Uint8Array(0);
-  private fogMark = -1;
+  /** The clouds over what nobody has seen, and the mist under them, one texel a tile. */
+  private readonly veil = new Veil();
+  private mist = new Uint8Array(0);
+  /** For each tile, how much of it shows. */
+  private get cleared(): Float32Array {
+    return this.veil.cleared;
+  }
   /** How much of a grown tree stands on each tile, and the falling ones. */
   private grown = new Float32Array(0);
   private falling = new Map<number, number>();
@@ -169,9 +172,7 @@ export class Scene {
     this.memories.clear();
     this.caravan = null;
     this.farewells = [];
-    this.fogMark = -1;
     const n = state.tiles.length;
-    this.cleared = Float32Array.from({ length: n }, (_, i) => (state.seen[i] || state.mapped ? 1 : 0));
     this.grown = Float32Array.from({ length: n }, (_, i) => ((state.tiles[i].node?.amount ?? 0) >= 3 ? 1 : 0));
     this.places = state.tiles.map((_, i) => {
       const x = i % state.w;
@@ -181,27 +182,8 @@ export class Scene {
       const pz = y + (hash(x + 50, y) - 0.5) * 0.36;
       return { x: px, z: pz, y: land.height(px, pz), h, yaw: hash(y, x) * 6.283, size: 0.88 + hash(x + 9, y + 2) * 0.28 };
     });
-    // Banks of cloud over what nobody has seen, and a ring of them around the edge of the world.
-    this.banks = [];
-    // A daughter village on the great land has country all around it, not the sea: the clouds go on much further, but over its own shore.
-    const { town } = state;
-    const inland = !!town && town.kind !== 'island';
-    const reach = inland ? 14 : 5;
-    for (let y = -reach; y < state.h + reach; y++) {
-      for (let x = -reach; x < state.w + reach; x++) {
-        const inside = x >= 0 && y >= 0 && x < state.w && y < state.h;
-        const h = hash(x + 11, y + 5);
-        if (!inside) {
-          const out = Math.max(-x, -y, x - state.w + 1, y - state.h + 1);
-          if (h < (inland ? (out - 9) / 6.5 : out / (reach + 1.5))) continue;
-          if (town?.kind === 'coast' && state.tiles[clamp(y, 0, state.h - 1) * state.w + clamp(x, 0, state.w - 1)].terrain === 'water') continue;
-        }
-        const k = hash(x + 70, y + 31);
-        // They roll in long swells rather than lie flat.
-        const swell = 0.5 + 0.25 * Math.sin(x * 0.55 + y * 0.21 + state.seed) + 0.25 * Math.sin(y * 0.47 - x * 0.18 + state.seed * 0.7);
-        this.banks.push({ x: x + (h - 0.5) * 0.5, z: y + (k - 0.5) * 0.5, y: 0.34 + k * 0.3 + swell * 0.75, h, yaw: h * 6.283, size: 0.82 + k * 0.4 + swell * 0.34, tile: inside ? y * state.w + x : -1, kind: h > 0.5 ? 1 : 0, spare: ((x + y) & 1) !== 0, near: -1 });
-      }
-    }
+    this.veil.lay(state, (x, y) => state.town?.kind === 'coast' && state.tiles[clamp(y, 0, state.h - 1) * state.w + clamp(x, 0, state.w - 1)].terrain === 'water', (x, z) => land.height(x, z));
+    this.mist = new Uint8Array(n * 4);
   }
 
   /** The streets, the meadow and the undergrowth: again whenever the village changes. */
@@ -333,7 +315,7 @@ export class Scene {
     this.folk.begin(t);
     this.folk.settlers(state, byId, front, weather.season[3], dt);
     this.folk.tracks.draw(this.stage, t);
-    this.clouds(state);
+    this.clouds(state, camera);
     this.nature(state);
     const inside = new Map<number, number>();
     for (const s of state.settlers) {
@@ -366,48 +348,26 @@ export class Scene {
 
   // ------------------------------------------------------- the unknown
 
-  private clouds(state: GameState): void {
-    const { cleared, stage, dt } = this;
-    if (state.fog !== this.fogMark || this.crowded.length !== cleared.length) {
-      // Which banks stand at the edge of what is known: only those need to look their best.
-      this.fogMark = state.fog;
-      this.crowded = new Uint8Array(cleared.length);
-      for (let i = 0; i < cleared.length; i++) {
-        const x = i % state.w;
-        const y = (i - x) / state.w;
-        let edge = false;
-        for (let j = -2; j <= 2 && !edge; j++) {
-          for (let k = -2; k <= 2 && !edge; k++) {
-            const a = x + k;
-            const b = y + j;
-            if (a >= 0 && b >= 0 && a < state.w && b < state.h && state.seen[b * state.w + a]) edge = true;
-          }
-        }
-        this.crowded[i] = edge ? 0 : 1;
-      }
+  private clouds(state: GameState, camera: Camera): void {
+    const { veil, stage, dt } = this;
+    veil.tick(state, dt);
+    if (veil.stale) {
+      veil.paint(this.mist);
+      stage.setVeil(state.w, state.h, this.mist);
     }
-    const f = dt * 0.8;
-    for (let i = 0; i < cleared.length; i++) {
-      const goal = state.mapped || state.seen[i] ? 1 : 0;
-      if (cleared[i] !== goal) cleared[i] = goal > cleared[i] ? Math.min(1, cleared[i] + f) : 0;
+    const { eye, target } = camera.view;
+    const [ax, ay, az] = [target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]];
+    const tufts: Array<Tuft & { far: number }> = [];
+    for (const b of veil.banks) {
+      if (!this.inSight(b.x, b.z, 1)) continue;
+      veil.tufts(b, (t) => void tufts.push({ ...t, far: t.x * ax + t.y * ay + t.z * az }));
+      const left = b.going === null ? 1 : 1 - smoothstep(0, 1.4, b.going);
+      if (left > 0.05 && veil.isEdge(b) && (!b.spare || b.near > 0.5)) stage.puff(b.h > 0.5 ? 1 : 0, b.x, b.y, b.z, b.size * 0.8, b.h * 6.283, b.h, left, 0.78);
     }
-    // The ring around the world goes last, once the whole island has been walked.
-    let around = 0;
-    if (state.mapped) for (let i = 0; i < cleared.length; i += 37) around = Math.max(around, 1 - cleared[i]);
-    else around = 1;
-    this.ring = lerp(this.ring, around, ease(1.2, dt));
-    for (const b of this.banks) {
-      const gone = b.tile < 0 ? 1 - this.ring : cleared[b.tile];
-      if (gone >= 1 || !this.inSight(b.x, b.z)) continue;
-      const edge = b.tile >= 0 && !this.crowded[b.tile];
-      const goal = edge ? 1 : 0;
-      b.near = b.near < 0 ? goal : approach(b.near, goal, dt * 1.5);
-      const left = (1 - smoothstep(0, 1, gone)) * (b.spare ? b.near : 1);
-      if (left < 0.03) continue;
-      stage.puff((edge ? 0 : 2) + b.kind, b.x, b.y, b.z, b.size * (b.spare ? 1 : lerp(1.42, 1, b.near)), b.yaw, b.h, left, 0.78);
-    }
+    // The nearest ones over the others.
+    tufts.sort((p, q) => q.far - p.far);
+    for (const t of tufts) stage.fluff(t.x, t.y, t.z, t.size, t.turn, t.seed, t.gone);
   }
-  private ring = 1;
 
   // ----------------------------------------------------------- nature
 
@@ -426,7 +386,7 @@ export class Scene {
         if (node.kind === 'tree') grown[i] = node.amount >= 3 ? 1 : 0;
         continue;
       }
-      const appear = smoothstep(0.35, 0.8, cleared[i]);
+      const appear = smoothstep(0, 0.45, cleared[i]);
       const strike = folk.struck.get(i);
       if (node.kind === 'tree') {
         const stands = node.amount >= 3;

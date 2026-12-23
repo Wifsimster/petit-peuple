@@ -117,6 +117,32 @@ vec3 meadow(vec2 p) {
 }
 `;
 
+/** What hides what nobody has seen: the tone of the clouds, and the mist they leave on the ground. */
+const MIST = /* glsl */ `
+uniform sampler2D u_veil;
+uniform vec4 u_known;       // one over the tiles of the land
+/** The colour of a cloud that faces up by \`up\`, with so much sun and so much sky on it. */
+vec3 cloudy(float up, float sun, float sky) {
+  vec3 low = u_gnd.rgb * .3 + u_sky.rgb * vec3(.42, .5, .7);
+  vec3 c = mix(low, u_sky.rgb * 1.04, clamp(up * .5 + .5, 0., 1.)) * mix(vec3(.74, .8, .95), vec3(1.), sky) * sky;
+  c += u_sunCol.rgb * sun * .5;
+  // At night they are a grey sea, darker than what the fires still show.
+  c = mix(c, dot(c, vec3(.3, .55, .15)) * vec3(.62, .74, 1.05), u_sunCol.w * .6) * (1. - .38 * u_sunCol.w);
+  return c * vec3(.965, .975, 1.);
+}
+/** How thick the mist lies at a place, 0..1. */
+float mistAt(vec2 p) {
+  float v = textureLod(u_veil, (p + .5) * u_known.xy, 0.).r;
+  float n = textureLod(u_noise, p * .23 - u_wind.xy * u_eye.w * .01, 0.).r;
+  return smoothstep(.34, .8, v + (n - .5) * .6 * smoothstep(0., .25, v));
+}
+/** Mist over whatever was going to be seen there. */
+vec3 misted(vec3 c, vec3 P) {
+  float m = mistAt(P.xz);
+  return m > 0. ? mix(c, haze(cloudy(.6, u_sun.y * .5 * (.6 + .8 * textureLod(u_noise, P.xz * .31 - u_wind.xy * u_eye.w * .008, 0.).g), .86), P), m) : c;
+}
+`;
+
 // -------------------------------------------------------------- things
 // What varies is read inside the triangle (centroid): on the edge of a blade
 // or a leaf seen from the side, the middle of a pixel can lie so far outside
@@ -140,6 +166,11 @@ centroid out vec4 v_col;
 centroid out vec4 v_mat;
 centroid out vec3 v_own;
 flat out vec4 v_par;              // alpha, lit, clip, snow (below 0: what never thins out)
+#ifndef SHADOW
+uniform sampler2D u_veil;
+uniform vec4 u_known;
+flat out float v_mist;            // how much of the mist of the unknown still lies on it
+#endif
 void main() {
   vec4 p = vec4(a_pos, 1.);
   vec3 P = vec3(dot(i_x, p), dot(i_y, p), dot(i_z, p));
@@ -168,6 +199,9 @@ void main() {
   vec3 tint = a_mat.w > .75 ? i_b.rgb : a_mat.w > .25 ? i_a.rgb : vec3(1.);
   v_col = vec4(lin(a_col.rgb) * lin(tint), a_col.a);
   gl_Position = u_vp * vec4(P, 1.);
+  // Told by where it stands, all of it at once: a branch over the unknown is still a branch.
+  vec2 at = (vec2(i_x.w, i_z.w) + .5) * u_known.xy;
+  v_mist = clamp(at, 0., 1.) == at ? smoothstep(.1, .8, textureLod(u_veil, at, 0.).r) : 0.;
 #endif
   v_mat = a_mat;
   v_par = vec4(i_a.a, i_b.a, i_p.y, i_p.w);
@@ -189,12 +223,14 @@ ${GLOBALS}
 uniform float u_soft;
 uniform float u_texel;
 ${LIGHT}
+${MIST}
 centroid in vec3 v_pos;
 centroid in vec3 v_nrm;
 centroid in vec4 v_col;
 centroid in vec4 v_mat;
 centroid in vec3 v_own;
 flat in vec4 v_par;
+flat in float v_mist;
 layout(location=0) out vec4 o_col;
 void main() {
   if (v_pos.y > v_par.z) discard;
@@ -236,6 +272,8 @@ void main() {
   } else if (glow == 3) {
     c = mix(c, vec3(1., .56, .2) * 4.5, smoothstep(.15, .6, u_sunCol.w));
   }
+  // Trees come out of the mist as shapes first.
+  if (v_mist > 0.) c = mix(c, cloudy(.35 + N.y * .4, u_sun.y * .62, .95), v_mist);
   o_col = vec4(haze(c, v_pos), 1.);
 }
 `;
@@ -263,6 +301,7 @@ ${GLOBALS}
 uniform float u_soft;
 uniform float u_texel;
 ${LIGHT}
+${MIST}
 ${GROUND}
 uniform sampler2D u_cobble;  // how far from a joint, a tone per stone
 in vec3 v_pos;
@@ -347,7 +386,7 @@ void main() {
   float glint = snow * step(.93, texture(u_noise, p * 5.3).b) * pow(clamp(dot(N, H), 0., 1.), 24.) * 3.;
   glint += (u_gnd.w * .5 + wet * .25) * (1. - snow) * pow(clamp(dot(N, H), 0., 1.), 60.) * 1.5;
   lightly += u_sunCol.rgb * glint;
-  o_col = vec4(haze(lightly, v_pos), 1.);
+  o_col = vec4(misted(haze(lightly, v_pos), v_pos), 1.);
 }
 `;
 
@@ -356,6 +395,8 @@ void main() {
 export const GRASS_VS = /* glsl */ `
 ${GLOBALS}
 ${GROUND}
+uniform sampler2D u_veil;
+uniform vec4 u_known;
 layout(location=0) in vec3 a_pos;    // across, up, blade
 layout(location=1) in vec4 i_at;     // x, height, z, seed
 centroid out vec3 v_pos;
@@ -370,6 +411,8 @@ void main() {
   vec2 dir = vec2(cos(a), sin(a));
   vec2 foot = i_at.xz + vec2(cos(a * 1.7), sin(a * 2.3)) * .11 * a_pos.z * .4;
   float up = a_pos.y;
+  // Nothing grows through the clouds.
+  tall *= 1. - smoothstep(.08, .45, textureLod(u_veil, (foot + .5) * u_known.xy, 0.).r);
   float t = u_eye.w;
   float gust = textureLod(u_noise, foot * .09 - u_wind.xy * t * .11, 0.).r;
   float k = u_wind.z * (.3 + u_wind.w * smoothstep(.35, .75, gust));
@@ -423,6 +466,7 @@ ${GLOBALS}
 uniform float u_soft;
 uniform float u_texel;
 ${LIGHT}
+${MIST}
 ${GROUND}
 in vec3 v_pos;
 layout(location=0) out vec4 o_col;
@@ -494,71 +538,111 @@ void main() {
   }
   float a = clamp(mix(.3, 1., smoothstep(0., .62, deep)) + foam + ice + fres * .4, 0., 1.);
   a *= smoothstep(0., .035, d);
-  c = haze(c, v_pos);
+  a = max(a, mistAt(p) * step(0., d));
+  c = misted(haze(c, v_pos), v_pos);
   o_col = vec4(c * a, a);
 }
 `;
 
 // ------------------------------------------- the clouds of the unknown
 
+/** Only their shadow is a solid: what the eye sees of them is made of soft tufts, see `FLUFF_VS`. */
 export const CLOUD_VS = /* glsl */ `
 ${GLOBALS}
 layout(location=0) in vec3 a_pos;
-layout(location=1) in vec4 a_nrm;
 layout(location=4) in vec4 i_at;    // xyz, size
 layout(location=5) in vec4 i_more;  // yaw, seed, how much of it is left, flatness
-out vec3 v_pos;
-out vec3 v_nrm;
-out float v_tone;
 void main() {
   float c = cos(i_more.x), s = sin(i_more.x);
-  float t = u_eye.w;
-  float left = i_more.z;
-  vec3 q = a_pos;
-  float breathe = 1. + .05 * sin(t * .5 + i_more.y * 30. + a_pos.x * 2.);
-  q = vec3(q.x * c + q.z * s, q.y * i_more.w, -q.x * s + q.z * c) * i_at.w * breathe * left;
-  vec3 n = vec3(a_nrm.x * c + a_nrm.z * s, a_nrm.y, -a_nrm.x * s + a_nrm.z * c);
-  vec3 P = i_at.xyz + q + vec3(sin(t * .12 + i_more.y * 9.), 0., cos(t * .1 + i_more.y * 7.)) * .12;
-  P.y += (1. - left) * 1.6;
-  v_pos = P;
-  v_nrm = n;
-  v_tone = a_pos.y;
-#ifdef SHADOW
-  gl_Position = u_shadow * vec4(P, 1.);
-#else
-  gl_Position = u_vp * vec4(P, 1.);
-#endif
+  vec3 q = vec3(a_pos.x * c + a_pos.z * s, a_pos.y * i_more.w, -a_pos.x * s + a_pos.z * c) * i_at.w * i_more.z;
+  gl_Position = u_shadow * vec4(i_at.xyz + q, 1.);
 }
 `;
 
-export const CLOUD_FS = /* glsl */ `
+export const FLUFF_VS = /* glsl */ `
+${GLOBALS}
+layout(location=0) in vec2 a_pos;
+layout(location=1) in vec4 i_at;    // xyz, size
+layout(location=2) in vec4 i_more;  // turn, seed, how much of it has melted
+uniform vec4 u_right;
+uniform vec4 u_up;
+out vec2 v_uv;
+out vec3 v_pos;
+flat out vec2 v_turn;
+flat out vec2 v_own;                // seed, melted
+void main() {
+  float t = u_eye.w;
+  float seed = i_more.y;
+  // Every tuft breathes and turns a little, at its own pace.
+  float size = i_at.w * (1. + .035 * sin(t * .45 + seed * 31.));
+  float a = i_more.x + .1 * sin(t * .11 + seed * 17.);
+  float c = cos(a), s = sin(a);
+  vec3 P = i_at.xyz + vec3(sin(t * .12 + seed * 9.), 0., cos(t * .1 + seed * 7.)) * .1;
+  P += u_right.xyz * a_pos.x * size + u_up.xyz * a_pos.y * size * .84;
+  v_uv = vec2(a_pos.x * c - a_pos.y * s, a_pos.x * s + a_pos.y * c);
+  v_turn = vec2(c, s);
+  v_own = vec2(seed, i_more.z);
+  v_pos = P;
+  gl_Position = u_vp * vec4(P, 1.);
+  // It bulges towards the eye: what stands within it does not show through its middle plane.
+  vec4 front = u_vp * vec4(P + cross(u_right.xyz, u_up.xyz) * size * .42 * (1. - i_more.z), 1.);
+  gl_Position.z = front.z / front.w * gl_Position.w;
+}
+`;
+
+export const FLUFF_FS = /* glsl */ `
 ${GLOBALS}
 uniform float u_soft;
 uniform float u_texel;
 ${LIGHT}
+${MIST}
+${GROUND}
+uniform sampler2D u_fluff;   // which way it faces, how thick it is, how open
+uniform vec4 u_right;
+uniform vec4 u_up;
+in vec2 v_uv;
 in vec3 v_pos;
-in vec3 v_nrm;
-in float v_tone;
+flat in vec2 v_turn;
+flat in vec2 v_own;
 layout(location=0) out vec4 o_col;
 void main() {
-  vec3 N = normalize(v_nrm);
-  float n = texture(u_noise, v_pos.xz * .22 + u_eye.w * .004).r;
-  N = normalize(N + (n - .5) * .35);
-  vec3 L = u_sun.xyz;
+  float t = u_eye.w;
+  float gone = v_own.y;
+  float kind = floor(v_own.x * 3.999);
+  vec2 cell = vec2(mod(kind, 2.), floor(kind * .5));
+  vec4 tuft = texture(u_fluff, (cell + clamp(v_uv * .5 + .5, .008, .992)) * .5);
+  if (tuft.b < .01) discard;
+  // Finer billows than the sheet holds, and the wind working at the edges.
+  vec2 drift = u_wind.xy * t * .012;
+  float big = texture(u_noise, v_pos.xz * .19 + v_pos.y * .13 - drift).r;
+  float fine = texture(u_noise, v_uv * .42 + v_own.x * 3.7 + drift * 1.6).g;
+  float tiny = texture(u_noise, v_uv * 1.1 - v_own.x * 5.1 - drift * 2.).r;
+  float thick = tuft.b + ((big - .5) * .3 + (fine - .5) * mix(.42, 1.1, gone) + (tiny - .5) * mix(.16, .5, gone)) * smoothstep(0., .3, tuft.b);
+  // It melts from its edges and from wherever it was thin.
+  float cut = mix(.14, .98, gone);
+  float a = smoothstep(cut, cut + mix(.3, .62, gone), thick) * (1. - smoothstep(.5, 1., gone));
+  // No line where it touches the ground.
+  float over = v_pos.y - max(0., texture(u_shape, mapAt(v_pos.xz)).b);
+  a *= smoothstep(.02, .62, over + (fine - .5) * .3);
+  if (a < .006) discard;
+
+  vec2 face = tuft.rg * 2. - 1.;
+  face += (vec2(fine, tiny) - .5) * .7;
+  // The tuft was turned, what it faces was not.
+  face = vec2(face.x * v_turn.x + face.y * v_turn.y, -face.x * v_turn.y + face.y * v_turn.x);
+  vec3 back = cross(u_right.xyz, u_up.xyz);
+  vec3 N = normalize(u_right.xyz * face.x + u_up.xyz * face.y + back * sqrt(max(.05, 1. - dot(face, face))) + vec3(0., .28, 0.));
+  float open = tuft.a;
+  float up = smoothstep(0., 1.7, over + N.y * .3);
+  float dif = clamp((dot(N, u_sun.xyz) + .12) / 1.12, 0., 1.);
+  vec3 c = cloudy(N.y, dif * mix(.35, 1., open) * mix(.6, 1., up), mix(.5, 1., open) * mix(.7, 1., up));
+  // Light comes through where they are thin, all the more when they stand against the sun.
   vec3 V = normalize(u_eye.xyz - v_pos);
-  float dif = clamp((dot(N, L) + .5) / 1.5, 0., 1.);
-  float sh = mix(1., shadowAt(v_pos, N), .55);
-  vec3 c = u_sunCol.rgb * dif * sh * .55;
-  c += mix(u_gnd.rgb * .6 + u_sky.rgb * .35, u_sky.rgb * 1.12, clamp(N.y * .5 + .5, 0., 1.));
-  // Light slips through the thin edges on the side of the sun.
-  float rim = pow(1. - clamp(dot(N, V), 0., 1.), 2.5);
-  c += u_sunCol.rgb * rim * pow(clamp(dot(-V, L) * .5 + .5, 0., 1.), 2.) * .5;
-  c += u_sky.rgb * rim * .35;
-  c *= mix(vec3(.6, .66, .82), vec3(1.), smoothstep(-.35, .7, v_tone));
-  // At night they are a grey sea, darker than what the fires still show.
-  c = mix(c, dot(c, vec3(.3, .55, .15)) * vec3(.62, .74, 1.05), u_sunCol.w * .6) * (1. - .38 * u_sunCol.w);
-  c += lightsAt(v_pos, N) * .35;
-  o_col = vec4(haze(c * vec3(.96, .97, 1.), v_pos), 1.);
+  float thin = 1. - smoothstep(cut, cut + .7, thick);
+  c += u_sunCol.rgb * thin * (.1 + .5 * pow(clamp(dot(-V, u_sun.xyz) * .5 + .5, 0., 1.), 3.)) * (1. - u_sunCol.w);
+  c *= .94 + .12 * big;
+  c += lightsAt(v_pos, N) * .4;
+  o_col = vec4(haze(c, v_pos) * a, a);
 }
 `;
 

@@ -1,3 +1,4 @@
+import { fluffData } from '../assets/fluff';
 import { cloud, tuft } from '../assets/nature';
 import type { Land } from '../land';
 import { landMesh } from '../land';
@@ -201,6 +202,11 @@ export class Stage {
   private readonly sheet: WebGLVertexArrayObject;
   private readonly lamps: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer };
   private readonly motes: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer };
+  /** The tufts the clouds are made of, from the farthest to the nearest. */
+  private readonly woolly: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer };
+  private readonly fluffs: WebGLTexture;
+  readonly tufts = new List();
+  private veil: { id: WebGLTexture; w: number; h: number } | null = null;
   private readonly puffs: Array<{ vao: WebGLVertexArrayObject; buffer: WebGLBuffer; length: number; list: List }>;
   private readonly lightMap: Target;
   private readonly tuft: ReturnType<typeof tuft>;
@@ -209,7 +215,7 @@ export class Stage {
   /** The last look from the sun: where from, and how wide a texel. */
   private cast: { matrix: Mat4; texel: number } | null = null;
   private turn = 0;
-  private programs!: Record<'thing' | 'thingShadow' | 'cloudShadow' | 'ground' | 'grass' | 'water' | 'cloud' | 'speck' | 'glow' | 'ao' | 'aoBlur' | 'down' | 'up' | 'grade', Program>;
+  private programs!: Record<'thing' | 'thingShadow' | 'cloudShadow' | 'ground' | 'grass' | 'water' | 'fluff' | 'speck' | 'glow' | 'ao' | 'aoBlur' | 'down' | 'up' | 'grade', Program>;
   private shadow: { fbo: WebGLFramebuffer; map: WebGLTexture; size: number } | null = null;
   private width = 0;
   private height = 0;
@@ -263,13 +269,15 @@ export class Stage {
     this.sheet = flat(corners.map((v) => v * 420)).vao;
     this.lamps = flat(corners, { first: 1, sizes: [4, 4] });
     this.motes = flat(corners, { first: 1, sizes: [4, 4, 4] });
-    // Two shapes of cloud, fine for those at the edge of the known world, plain for the crowd behind them.
-    this.puffs = [0, 1, 2, 3].map((v) => {
-      const mesh = cloud(v % 2, v < 2 ? 2 : 1);
+    this.woolly = flat(corners, { first: 1, sizes: [4, 4] });
+    const { size, data } = fluffData();
+    this.fluffs = texture(gl, size, size, data, { mipmaps: true });
+    // Two shapes for the shadows they cast.
+    this.puffs = [0, 1].map((v) => {
+      const mesh = cloud(v);
       const vao = gl.createVertexArray() as WebGLVertexArrayObject;
       gl.bindVertexArray(vao);
       this.attribute(0, mesh.pos, 3, gl.FLOAT, false);
-      this.attribute(1, mesh.nrm, 4, gl.BYTE, true);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.idx, gl.STATIC_DRAW);
       const buffer = gl.createBuffer() as WebGLBuffer;
@@ -322,7 +330,7 @@ export class Stage {
       ground: make('ground', S.GROUND_VS, S.GROUND_FS, taps),
       grass: make('grass', S.GRASS_VS, S.GRASS_FS, taps),
       water: make('water', S.WATER_VS, S.WATER_FS, taps),
-      cloud: make('cloud', S.CLOUD_VS, S.CLOUD_FS, taps),
+      fluff: make('cloud', S.FLUFF_VS, S.FLUFF_FS, taps),
       speck: make('speck', S.SPECK_VS, S.SPECK_FS),
       glow: make('glow', S.GLOW_VS, S.GLOW_FS),
       ao: make('contact shadows', S.SCREEN_VS, S.AO_FS),
@@ -432,7 +440,16 @@ export class Stage {
     else this.ways = texture(this.gl, size, size, data);
   }
 
-  /** Where every tuft stands: x, height, z, seed. */
+  /** How much of the unknown lies on each tile (red). */
+  setVeil(w: number, h: number, data: Uint8Array): void {
+    if (this.veil && this.veil.w === w && this.veil.h === h) fill(this.gl, this.veil.id, w, h, data);
+    else {
+      if (this.veil) this.gl.deleteTexture(this.veil.id);
+      this.veil = { id: texture(this.gl, w, h, data), w, h };
+    }
+  }
+
+  /** Where every tuft of grass stands: x, height, z, seed. */
   setMeadow(tufts: Float32Array): void {
     const { gl } = this;
     if (this.meadow) {
@@ -488,11 +505,17 @@ export class Stage {
     for (const b of this.batches.values()) b.count = 0;
     this.lights.length = 0;
     this.specks.length = 0;
+    this.tufts.length = 0;
     for (const p of this.puffs) p.list.length = 0;
   }
 
+  /** The shadow of a bank of clouds. */
   puff(kind: number, x: number, y: number, z: number, size: number, yaw: number, seed: number, left: number, flat: number): void {
     this.puffs[kind].list.push(x, y, z, size, yaw, seed, left, flat);
+  }
+  /** One tuft of cloud, to be given from the farthest to the nearest; `gone` is 0 when whole, 1 once melted. */
+  fluff(x: number, y: number, z: number, size: number, turn: number, seed: number, gone: number): void {
+    this.tufts.push(x, y, z, size, turn, seed, gone, 0);
   }
   /** Light on whatever stands within `radius` tiles; `power` 1 is a good fire. */
   glow(x: number, z: number, radius: number, color: Rgb, power: number): void {
@@ -591,8 +614,7 @@ export class Stage {
       this.programs.thingShadow.use().texture('u_noise', 0, this.noise);
       for (const b of things) b.draw(false);
       this.programs.cloudShadow.use().texture('u_noise', 0, this.noise);
-      // Only the banks at the edge cast one: the others only have each other to darken.
-      this.drawPuffs(2);
+      this.drawPuffs();
       gl.disable(gl.POLYGON_OFFSET_FILL);
     }
 
@@ -617,13 +639,12 @@ export class Stage {
     const ready = (p: Program): Program => {
       p.use().texture('u_noise', 0, this.noise).texture('u_lights', 2, this.lightMap.color).texture('u_shape', 3, this.shape).texture('u_ways', 4, this.ways).texture('u_cobble', 5, this.cobble);
       p.texture('u_shadowMap', 1, (this.shadow as { map: WebGLTexture }).map);
+      if (this.veil) p.texture('u_veil', 6, this.veil.id).set('u_known', 1 / this.veil.w, 1 / this.veil.h, 0, 0);
       return p.set('u_soft', 1).set('u_texel', 1 / size);
     };
     gl.enable(gl.CULL_FACE);
     ready(this.programs.thing);
     for (const b of things) b.draw(close);
-    ready(this.programs.cloud);
-    this.drawPuffs();
     gl.disable(gl.CULL_FACE);
     if (this.meadow && tier.grass > 0) {
       ready(this.programs.grass);
@@ -645,6 +666,12 @@ export class Stage {
     ready(this.programs.water);
     gl.bindVertexArray(this.sheet);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (this.tufts.length > 0) {
+      gl.depthMask(false);
+      ready(this.programs.fluff).texture('u_fluff', 7, this.fluffs).set('u_right', ...view.right, 0).set('u_up', ...view.up, 0);
+      this.drawList(this.woolly, this.tufts, 8);
+      gl.depthMask(true);
+    }
     if (this.specks.length > 0) {
       gl.depthMask(false);
       ready(this.programs.speck).set('u_right', ...view.right, 0).set('u_up', ...view.up, 0);
@@ -665,9 +692,9 @@ export class Stage {
     this.develop(frame);
   }
 
-  private drawPuffs(kinds = this.puffs.length): void {
+  private drawPuffs(): void {
     const { gl } = this;
-    for (const p of this.puffs.slice(0, kinds)) {
+    for (const p of this.puffs) {
       if (p.list.length === 0) continue;
       gl.bindVertexArray(p.vao);
       gl.drawElementsInstanced(gl.TRIANGLES, p.length, gl.UNSIGNED_INT, 0, p.list.length / 8);
