@@ -6,3 +6,4 @@ src-tauri/target
 src-tauri/resources
 src-tauri/gen
 bench-results.json
+/film

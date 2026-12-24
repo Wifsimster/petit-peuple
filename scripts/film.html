@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Film</title>
+<link rel="stylesheet" href="/src/style.css" />
+<body style="margin: 0; background: #000; overflow: hidden">
+<canvas id="world" style="position: fixed; left: 0; top: 0"></canvas>
+<script>
+  for (const e of ["error", "unhandledrejection"]) addEventListener(e, (x) => fetch("/film/done", { method: "POST", body: String(x.message ?? x.reason) }));
+</script>
+<script type="module" src="./film.ts"></script>

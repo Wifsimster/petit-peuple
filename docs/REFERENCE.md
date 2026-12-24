@@ -67,6 +67,11 @@ Le logo est la photo d'une habitante du jeu devant sa maison (`scripts/logo.ts`)
 prend avec Chrome et en tire le favicon, l'icône Windows des raccourcis (`favicon.ico`, 16 à 256 px ;
 en dessous de 40 px, il ne reste que le visage) et les PNG.
 
+La bande-annonce est tournée par le jeu lui-même (`scripts/film.ts`) : un seul peuple, du premier
+matin aux ruines, filmé image par image, avec ses vrais bruits et l'air de ses danses, sur lequel
+tombent les coupes. `pnpm film` laisse deux MP4 dans `film/` (carré et 16:9) ; il lui faut Chrome,
+une carte graphique et ffmpeg.
+
 ## Sauvegardes
 
 Les parties sont enregistrées **sur l'ordinateur**, par le petit serveur du jeu, et non plus seulement
